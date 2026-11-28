@@ -3116,7 +3116,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         canonicalPublication !== undefined ||
         path.startsWith('/build/') ||
         path.startsWith('/assets/') ||
-        /^\/(?:manifest\.webmanifest|sw\.js|favicon\.ico|apple-touch-icon\.png|icon-[^/]+|fonts\/)/.test(path);
+        /^\/(?:manifest\.webmanifest|sw\.js|favicon\.(?:ico|svg)|apple-touch-icon\.png|icon-[^/]+|fonts\/)/.test(path);
       if (!safe) {
         send(response, 404, { error: 'not found' });
         return;
@@ -3141,7 +3141,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const shellPath = path === '/login' || path.startsWith('/invite/') ||
         path.startsWith('/collective-invite/') || path.startsWith('/enroll-owner/');
       const staticPath = path.startsWith('/build/') || path.startsWith('/assets/') ||
-        /^\/(?:manifest\.webmanifest|sw\.js|favicon\.ico|apple-touch-icon\.png|icon-[^/]+|fonts\/)/.test(path);
+        /^\/(?:manifest\.webmanifest|sw\.js|favicon\.(?:ico|svg)|apple-touch-icon\.png|icon-[^/]+|fonts\/)/.test(path);
       if (staticPath && serveStatic(response, path, false)) return;
       if (shellPath && serveStatic(response, '/index.html', false)) return;
     }

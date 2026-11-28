@@ -8,11 +8,12 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Respaldo neutro antes de cargar el diseño local. applyTokens lo
          reemplaza por el fondo efectivo del tema activo. -->
-    <meta name="theme-color" content="#202224" />
+    <meta name="theme-color" content="#262626" />
 
-    <!-- La pestaña y la aplicación instalada llevan la misma marca. Se ofrecen
-         cortes raster propios para que el relieve sobreviva también en el
-         favicon mínimo, en vez de dejar que cada navegador reduzca el máster. -->
+    <!-- El SVG aparece antes de que arranque Vera. applyTokens lo reemplaza por
+         la misma marca pintada con el fondo y el texto del tema activo. Los PNG
+         quedan como respaldo para navegadores que no admiten favicon SVG. -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" data-theme-favicon />
     <link rel="icon" href="/icon-16.png" sizes="16x16" type="image/png" />
     <link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
