@@ -87,6 +87,20 @@ describe('qué espera', () => {
 });
 
 describe('lo retenido que dejó de estar al día', () => {
+  it('conserva la lápida de una página aunque la página ya no exista', () => {
+    const state = behind([op({
+      sequence: 10,
+      kind: 'remove_page',
+      subjectId: 'page:borrada',
+      page: 'page:borrada',
+    })], {
+      ...nada,
+      retained: new Set(['page:borrada']),
+    });
+    assert.deepEqual(state.deletedPages, ['page:borrada']);
+    assert.deepEqual(state.staleElsewhere, ['page:borrada']);
+  });
+
   it('una página guardada que otra mano tocó se anota', () => {
     const state = behind([op({ sequence: 10, page: 'page:vieja' })], {
       ...nada,

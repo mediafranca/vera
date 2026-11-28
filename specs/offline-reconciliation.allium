@@ -71,6 +71,15 @@ contract MaximallyFluidLocalFirstWorkspace {
         -- same stable identity. When title, visibility and identity agree, the
         -- canonical log recognises one creation and accepts both devices' later
         -- blocks beneath it; it never splits one day into parallel pages.
+
+    @invariant CanonicalDeletionTravelsAsATombstone
+        -- Removing a page also reaches every authorised retained replica as a
+        -- tombstone. The tombstone remains observable after the page itself is
+        -- no longer readable, removes the dead page from retained indexes and
+        -- navigation, and returns an idle reader to a living place. An editor
+        -- still under the participant's hand is preserved and the deletion is
+        -- announced until that gesture can be reconciled; synchronisation never
+        -- presents the retained copy as a living canonical page.
 }
 
 ------------------------------------------------------------

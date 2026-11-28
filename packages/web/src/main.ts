@@ -2518,6 +2518,20 @@ async function catchUpWithCorpus(): Promise<void> {
   });
 
   /*
+   * Una lápida no es una versión alternativa de una página.
+   *
+   * Si la página borrada está delante y no hay una caja de escritura abierta,
+   * conservarla hasta que alguien pulse «traer» la haría parecer viva. También
+   * se pueden tomar sin interrupción las eliminaciones de otras páginas cuando
+   * nada de lo que espera toca la página abierta: sólo invalidan copias locales.
+   * Un editor abierto manda y conserva el camino explícito de conciliación.
+   */
+  const deletedOpen = workspace.activePage !== null &&
+    waiting.deletedPages.includes(workspace.activePage);
+  const canConvergeDeletion = waiting.deletedPages.length > 0 &&
+    !hasLiveWritingSurface() && (deletedOpen || waiting.here === 0);
+
+  /*
    * Y se retiene lo que no puede salir todavía.
    *
    * Un bloque que este aparato tiene sin mandar y que el corpus ya cambió tiene dos
@@ -2547,6 +2561,9 @@ async function catchUpWithCorpus(): Promise<void> {
     waiting = null;
   }
   announce();
+  if (waiting !== null && canConvergeDeletion) {
+    await takeWaitingWork();
+  }
   // Una pantalla de día aún no iniciado no tiene `activePage`, pero eso no la
   // vuelve ajena a los cambios: el sondeo periódico debe sustituirla cuando el
   // día nace en otro aparato, aunque esta pestaña nunca haya ido al fondo.
@@ -2697,6 +2714,15 @@ async function takeWaitingWork(): Promise<void> {
 
 async function bringItOver(taking: Behind): Promise<void> {
 
+  const openBeforeTaking = workspace.activePage;
+  if (
+    openBeforeTaking !== null && taking.deletedPages.includes(openBeforeTaking) &&
+    hasLiveWritingSurface()
+  ) {
+    notice('Esta página fue borrada en el corpus. Termina la edición para conservar el borrador antes de salir.');
+    return;
+  }
+
   /*
    * Lo retenido de otras páginas que dejó de valer se suelta.
    *
@@ -2707,6 +2733,13 @@ async function bringItOver(taking: Behind): Promise<void> {
   for (const page of taking.staleElsewhere) await held.forgetPage(page);
 
   const open = workspace.activePage;
+  const deletedElsewhere = new Set(taking.deletedPages.filter((page) => page !== open));
+  if (deletedElsewhere.size > 0) {
+    pages = pages.filter((page) => !deletedElsewhere.has(page.id));
+    workspace.trace = workspace.trace.filter((step) => !deletedElsewhere.has(step.page));
+    saveTrace(workspace.trace);
+    await held.keepIndex(pages);
+  }
   if (taking.here > 0 && open !== null) {
     /*
      * Con plazo. Un `fetch` sin él no falla nunca sobre un túnel a medias: se queda.
@@ -2728,13 +2761,9 @@ async function bringItOver(taking: Behind): Promise<void> {
        */
       const gone = error instanceof Error && /no such page/i.test(error.message);
       if (gone) {
-        await held.forgetPage(open);
         await held.keepCursor(taking.upTo);
         waiting = null;
-        notice(
-          'La página que estabas leyendo ya no está en el corpus. Se soltó lo que ' +
-            'este aparato guardaba de ella; lo que escribiste sigue en la bandeja.',
-        );
+        await recoverDeletedRoute(open, error);
         return;
       }
       const why = error instanceof Error && error.name === 'TimeoutError'
