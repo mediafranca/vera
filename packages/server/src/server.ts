@@ -11327,6 +11327,14 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             .operations()
             .filter((op) => op.sequence > since)
             .filter((op) => {
+              // Una eliminación debe seguir viajando cuando su página ya no
+              // puede aparecer entre las páginas legibles. En la Vera personal
+              // el dueño conocía esa página y necesita la lápida para retirar
+              // las copias retenidas de sus otros aparatos. Otros lectores no
+              // reciben una identidad histórica que su alcance actual no prueba.
+              if (op.submission.change.kind === 'remove_page') {
+                return who.participant === owner.id;
+              }
               const page = pageTouchedBy(op.submission.change, op.subjectId, (id) => graph.block(id)?.page);
               return page !== null && isReadablePage(page);
             })

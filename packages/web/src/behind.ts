@@ -46,6 +46,8 @@ export interface Behind {
   upTo: number;
   /** Las páginas retenidas que dejaron de estar al día. */
   staleElsewhere: string[];
+  /** Páginas cuya eliminación canónica debe retirar toda copia retenida. */
+  deletedPages: string[];
   /** Quiénes escribieron lo que espera, sin repetir. */
   hands: string[];
 }
@@ -73,6 +75,7 @@ export function behind(
 ): Behind {
   const waiting: Waiting[] = [];
   const stale = new Set<string>();
+  const deleted = new Set<string>();
   const hands = new Set<string>();
   let upTo = 0;
 
@@ -83,6 +86,7 @@ export function behind(
     const expected = [...(what.requested ?? [])].some((request) =>
       op.originId.startsWith(`librarian:${request}:`)
     );
+    if (op.kind === 'remove_page' && op.page !== null) deleted.add(op.page);
     /*
      * Lo propio no se anuncia, pero sí vuelve vieja una copia retenida.
      *
@@ -108,6 +112,7 @@ export function behind(
     here: waiting.filter((one) => one.here).length,
     upTo,
     staleElsewhere: [...stale],
+    deletedPages: [...deleted],
     hands: [...hands],
   };
 }
