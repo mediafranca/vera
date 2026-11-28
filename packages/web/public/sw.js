@@ -41,7 +41,9 @@
 // v13 deja de tomar el control mientras una instalación abierta puede estar
 // escribiendo. La aplicación pide la activación sólo cuando no queda un editor
 // vivo; así una actualización no convierte un borrador local en daño colateral.
-const SHELL = 'vera-shell-v13';
+// v14 renueva el armazón e iconos y saca a las instalaciones que pudieran
+// conservar una generación incompleta después de los despliegues de hoy.
+const SHELL = 'vera-shell-v14';
 const ASSETS = [
   '/',
   '/map-frame.html',
@@ -49,6 +51,7 @@ const ASSETS = [
   '/icon-16.png',
   '/icon-32.png',
   '/icon-192.png',
+  '/favicon.svg',
   '/favicon.ico',
 ];
 

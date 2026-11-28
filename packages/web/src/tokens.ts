@@ -6,6 +6,8 @@
 //
 // @invariant DualColourScheme: cada token declara su valor claro y su oscuro.
 
+import { veraMarkDataUrl } from './vera-mark.ts';
+
 
 /** Qué clase de valor es, para saber con qué control se edita. */
 export type TokenKind = 'color' | 'font' | 'text';
@@ -735,6 +737,14 @@ export function applyTokens(tokens: DesignToken[], scheme: ColourScheme): void {
   const browserTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (background !== undefined && browserTheme !== null) {
     browserTheme.content = scheme === 'dark' ? background.dark : background.light;
+  }
+  const foreground = tokens.find((token) => token.name === '--text');
+  const favicon = document.querySelector<HTMLLinkElement>('link[data-theme-favicon]');
+  if (background !== undefined && foreground !== undefined && favicon !== null) {
+    favicon.href = veraMarkDataUrl(
+      scheme === 'dark' ? background.dark : background.light,
+      scheme === 'dark' ? foreground.dark : foreground.light,
+    );
   }
 }
 

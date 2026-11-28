@@ -223,10 +223,10 @@ const SHAPES = {
   // La marca: tres nodos en V y los vínculos entre ellos. Dice lo que Vera es —
   // cosas, y lo que las une.
   vera:
-    '<circle cx="6.75" cy="7.5" r="2.25"/><circle cx="12" cy="16.5" r="2.25"/>' +
-    '<circle cx="17.25" cy="7.5" r="2.25"/>' +
-    '<line x1="13.13" y1="14.55" x2="16.13" y2="9.45"/>' +
-    '<line x1="7.88" y1="9.45" x2="10.88" y2="14.55"/>',
+    '<path d="M5.88 6.48 L12 17.52 L18.12 6.48" stroke-width="0.84"/>' +
+    '<circle cx="5.88" cy="6.48" r="1.92" fill="currentColor" stroke="none"/>' +
+    '<circle cx="12" cy="17.52" r="1.92" fill="currentColor" stroke="none"/>' +
+    '<circle cx="18.12" cy="6.48" r="1.92" fill="currentColor" stroke="none"/>',
 
   // Tabler topology-star-3: la vista del mapa.
   map:
