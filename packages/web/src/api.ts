@@ -683,6 +683,13 @@ export type Change =
   | { kind: 'set_property'; page?: string; block?: string; propertyKey: string; propertyValue: string }
   | { kind: 'remove_property'; page?: string; block?: string; propertyKey: string };
 
+export interface SubmissionLineage {
+  relation: 'direct' | 'mediated' | 'derived' | 'coauthored';
+  relatedParticipant?: string;
+  sourceKind?: 'conversation' | 'recording' | 'page' | 'block' | 'document' | 'external';
+  sourceReference?: string;
+}
+
 /** Una página que cumple una pregunta, con lo que hace falta para leerla. */
 export interface QueryHit {
   id: string;
@@ -1935,6 +1942,7 @@ export const api = {
     entries: readonly {
       change: Change;
       channel?: 'typed_text' | 'drawn' | 'walked';
+      lineage?: SubmissionLineage;
     }[],
     expectedSequence?: number,
     ifRevisions?: Record<string, string>,
@@ -1955,6 +1963,9 @@ export const api = {
           originId: origin,
           changes: entries.map((entry) => named(entry.change)),
           channels: entries.map((entry) => entry.channel ?? 'typed_text'),
+          ...(entries.some((entry) => entry.lineage !== undefined)
+            ? { lineages: entries.map((entry) => entry.lineage ?? { relation: 'direct' }) }
+            : {}),
           ...(expectedSequence === undefined ? {} : { expectedSequence }),
           ...(ifRevisions === undefined ? {} : { ifRevisions }),
         }),

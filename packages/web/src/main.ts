@@ -62,6 +62,9 @@ import { is } from './bindings.ts';
 import { pageSearchResults } from './search-results.ts';
 import { createPage, dailyPageId } from './pages.ts';
 import { isMissingPageError, recoveryAfterPageDeletion } from './deleted-page-recovery.ts';
+import { forgetEditingDraft, recoverEditingDraft } from './editing-draft.ts';
+import { askDeletedPageDecision } from './deleted-page-resolution-dialog.ts';
+import { pendingTouchesDeletedPage, planRestoredPage } from './deleted-draft-resolution.ts';
 import { changesGraphMeaning } from './invalidation.ts';
 import { sameReadablePage } from './page-validation.ts';
 import { firstReadable } from './page-delivery.ts';
@@ -2529,7 +2532,7 @@ async function catchUpWithCorpus(): Promise<void> {
   const deletedOpen = workspace.activePage !== null &&
     waiting.deletedPages.includes(workspace.activePage);
   const canConvergeDeletion = waiting.deletedPages.length > 0 &&
-    !hasLiveWritingSurface() && (deletedOpen || waiting.here === 0);
+    !hasLocalWorkForDeletedOpenPage() && (deletedOpen || waiting.here === 0);
 
   /*
    * Y se retiene lo que no puede salir todavía.
@@ -2671,6 +2674,19 @@ async function resumeVisiblePage(): Promise<void> {
 
 /** Enciende —o apaga— el aviso de la barra. rule AnnounceWaitingCanonicalWork. */
 function announce(): void {
+  const deletedOpen = workspace.activePage !== null &&
+    waiting?.deletedPages.includes(workspace.activePage) === true && hasLocalWorkForDeletedOpenPage();
+  if (deletedOpen) {
+    announcing = {
+      state: 'attention-required',
+      message: 'página borrada · resolver',
+      title: 'El corpus borró esta página mientras había una edición local. Decide si aceptas el borrado o restituyes el texto como una página nueva.',
+    };
+    markDeletedPageAwaitingDecision();
+    paintSync();
+    return;
+  }
+  clearDeletedPageMark();
   const dicho = waiting === null ? null : said(waiting);
   announcing =
     dicho === null
@@ -2681,6 +2697,145 @@ function announce(): void {
           title: dicho.title,
         };
   paintSync();
+}
+
+function markDeletedPageAwaitingDecision(): void {
+  const text = $('#text');
+  text.classList.add('deleted-page-awaiting-decision');
+  if (text.querySelector('.deleted-page-warning') !== null) return;
+  const warning = document.createElement('p');
+  warning.className = 'deleted-page-warning';
+  warning.textContent = 'Borrada en el corpus · este aparato conserva una edición local. ';
+  const resolve = document.createElement('button');
+  resolve.type = 'button';
+  resolve.textContent = 'Resolver';
+  resolve.addEventListener('click', () => void takeWaitingWork());
+  warning.append(resolve);
+  (text.querySelector('.page-header') ?? text.firstElementChild)?.append(warning);
+}
+
+function clearDeletedPageMark(): void {
+  const text = $('#text');
+  text.classList.remove('deleted-page-awaiting-decision');
+  text.querySelector('.deleted-page-warning')?.remove();
+}
+
+function localDraftsFor(page: PageView): {
+  blocks: Map<string, string>;
+  glosses: Map<string, string>;
+} {
+  const blocks = new Map<string, string>();
+  const glosses = new Map<string, string>();
+  for (const block of page.blocks) {
+    const row = document.querySelector<HTMLElement>(`.block[data-id="${CSS.escape(block.stableId)}"]`);
+    const editor = row?.querySelector<HTMLTextAreaElement>('.body.editing textarea.editor');
+    const durable = recoverEditingDraft(block.stableId, block.content);
+    if (editor !== null && editor !== undefined) blocks.set(block.stableId, editor.value);
+    else if (durable !== null) blocks.set(block.stableId, durable.content);
+    const gloss = row?.querySelector<HTMLTextAreaElement>('.block-gloss.editing textarea.gloss-editor');
+    if (gloss !== null && gloss !== undefined) glosses.set(block.stableId, gloss.value);
+  }
+  return { blocks, glosses };
+}
+
+function localPageSnapshot(page: PageView): PageView {
+  const titleField = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    '#text .page-title .inline-edit',
+  );
+  const pendingTitle = [...(outbox?.pending() ?? [])].reverse().find((pending) =>
+    pending.change.kind === 'rename_page' && pending.change.page === page.id
+  );
+  const localPage = replica?.page === page.id ? replica.graph.page(page.id) : null;
+  return {
+    ...page,
+    title: titleField?.value.trim() ||
+      (pendingTitle?.change.kind === 'rename_page' ? pendingTitle.change.title : undefined) ||
+      localPage?.title || page.title,
+    ...(replica?.page === page.id
+      ? {
+          blocks: blocksOf(replica),
+          blockProperties: blockPropertiesOf(replica),
+          properties: pagePropertiesOf(replica),
+          visibility: localPage?.visibility ?? page.visibility,
+        }
+      : {}),
+  };
+}
+
+function pendingBelongsTo(page: PageView, pending: ReturnType<Outbox['pending']>[number]): boolean {
+  return pendingTouchesDeletedPage(
+    pending,
+    page.id,
+    new Set(page.blocks.map((block) => block.stableId)),
+  );
+}
+
+function hasLocalWorkForDeletedOpenPage(): boolean {
+  if (hasLiveWritingSurface()) return true;
+  const page = openView;
+  if (page === null || workspace.activePage !== page.id) return false;
+  if ((outbox?.pending() ?? []).some((pending) => pendingBelongsTo(page, pending))) return true;
+  return page.blocks.some((block) => recoverEditingDraft(block.stableId, block.content) !== null);
+}
+
+async function discardLocalWorkFor(page: PageView): Promise<void> {
+  for (const pending of outbox?.pending() ?? []) {
+    if (pendingBelongsTo(page, pending)) await outbox?.settle(pending.originId);
+  }
+  for (const block of page.blocks) forgetEditingDraft(block.stableId);
+}
+
+async function resolveDeletedPage(taking: Behind): Promise<void> {
+  const source = openView;
+  if (source === null || workspace.activePage !== source.id) return;
+  const decision = await askDeletedPageDecision(source.title);
+
+  if (decision === 'restore') {
+    const local = localPageSnapshot(source);
+    const drafts = localDraftsFor(local);
+    let plan;
+    try {
+      plan = planRestoredPage(local, drafts.blocks, drafts.glosses);
+    } catch (error) {
+      notice(`No se pudo preparar la restitución: ${error instanceof Error ? error.message : 'la copia local está incompleta'}.`);
+      return;
+    }
+    let result;
+    try {
+      result = await api.submitCanonicalBatch(plan.entries);
+    } catch {
+      notice('No se pudo restituir: se perdió la conexión. La copia local sigue intacta.');
+      return;
+    }
+    if (result.status === 'rejected') {
+      notice(`No se pudo restituir: ${result.reason}. La copia local sigue intacta.`);
+      return;
+    }
+    await discardLocalWorkFor(source);
+    await held.keepCursor(taking.upTo);
+    waiting = null;
+    contested = new Set();
+    pages = pages.filter((page) => page.id !== source.id);
+    workspace.trace = workspace.trace.filter((step) => step.page !== source.id);
+    saveTrace(workspace.trace);
+    await held.forgetPage(source.id);
+    pages.unshift({
+      id: plan.page, title: local.title, visibility: 'private',
+      blockCount: local.blocks.length, linkCount: 0,
+    });
+    await held.keepIndex(pages);
+    clearDeletedPageMark();
+    await openPage(plan.page, null, { replaceRoute: true });
+    notice(`«${local.title}» fue restituida como una página privada nueva; la identidad borrada permanece borrada.`);
+    return;
+  }
+
+  await discardLocalWorkFor(source);
+  await held.keepCursor(taking.upTo);
+  waiting = null;
+  contested = new Set();
+  clearDeletedPageMark();
+  await recoverDeletedRoute(source.id, new Error('no such page'));
 }
 
 /**
@@ -2717,9 +2872,9 @@ async function bringItOver(taking: Behind): Promise<void> {
   const openBeforeTaking = workspace.activePage;
   if (
     openBeforeTaking !== null && taking.deletedPages.includes(openBeforeTaking) &&
-    hasLiveWritingSurface()
+    hasLocalWorkForDeletedOpenPage()
   ) {
-    notice('Esta página fue borrada en el corpus. Termina la edición para conservar el borrador antes de salir.');
+    await resolveDeletedPage(taking);
     return;
   }
 
@@ -4430,7 +4585,12 @@ async function start(): Promise<void> {
    * presta al transporte.
    */
   api.holdsBack(
-    (pending) => pending.change.kind === 'edit_block' && contested.has(pending.change.block as string),
+    (pending) => {
+      if (pending.change.kind === 'edit_block' && contested.has(pending.change.block as string)) return true;
+      const page = openView;
+      return page !== null && waiting?.deletedPages.includes(page.id) === true &&
+        pendingBelongsTo(page, pending);
+    },
   );
 
   api.writesLocally((change, origin) => {

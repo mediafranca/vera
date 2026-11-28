@@ -12632,6 +12632,47 @@ html[data-working-slow='true']::after {
 }
 
 .external-editing-dialog h2 { margin: 0 0 .7rem; font-size: 1.05rem; }
+
+.deleted-page-warning {
+  margin: .45rem 0 0;
+  color: var(--danger, #a23535);
+  font-size: .82rem;
+  font-weight: 600;
+}
+
+.deleted-page-warning button {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  cursor: pointer;
+}
+
+.deleted-page-resolution-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  padding: 1.2rem;
+  color: var(--fg);
+  background: var(--bg);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / .22);
+}
+
+.deleted-page-resolution-dialog::backdrop { background: rgb(0 0 0 / .34); }
+.deleted-page-resolution-dialog h2 { margin: 0 0 .7rem; font-size: 1.08rem; }
+.deleted-page-resolution-dialog p { margin: .55rem 0; line-height: 1.45; }
+.deleted-page-resolution-consequence { color: var(--muted); }
+.deleted-page-resolution-dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .6rem;
+  margin-top: 1.2rem;
+}
+.deleted-page-resolution-dialog .deleted-page-accept { color: var(--danger, #a23535); }
 .external-editing-status { margin: 0; color: var(--text-dim); line-height: 1.45; }
 .external-editing-actions { display: flex; justify-content: flex-end; gap: .55rem; margin-top: 1.2rem; }
 .external-editing-actions button {
