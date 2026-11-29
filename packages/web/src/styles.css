@@ -1301,6 +1301,30 @@ button { touch-action: manipulation; }
   height: 1rem;
 }
 
+/*
+ * El ojo respira mientras el mapa pide o compone una entrega.
+ *
+ * La caja no cambia de tamaño: el pulso vive en color y halo para que trabajar
+ * no desplace el control que se está mirando o intentando pulsar.
+ */
+#map-panel-toggle[data-working='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  animation: map-eye-working 900ms ease-in-out infinite alternate;
+}
+
+@keyframes map-eye-working {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  to { box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--accent) 24%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #map-panel-toggle[data-working='true'] {
+    animation: none;
+    box-shadow: 0 0 0 0.18rem color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
 /* El menú: cae bajo el ojo y crece hacia abajo según le pongamos más cosas. */
 #map-panel {
   position: absolute;

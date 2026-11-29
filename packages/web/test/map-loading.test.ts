@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 describe('carga progresiva del mapa', () => {
   it('pide frases sólo cuando la vista D4 las necesita', () => {
@@ -33,6 +34,19 @@ describe('carga progresiva del mapa', () => {
       /\bawait\b/,
       'ninguna espera puede intercalarse mientras los controles están apartados',
     );
+  });
+
+  it('hace palpitar el ojo durante la entrega sin apagar otra más nueva', () => {
+    const draw = main.slice(
+      main.indexOf('async function drawGraph('),
+      main.indexOf('/**\n * Por dónde se ha pasado'),
+    );
+    assert.match(main, /eye\.dataset\['working'\] = String\(working\)/);
+    assert.match(main, /eye\.setAttribute\('aria-busy', String\(working\)\)/);
+    assert.match(draw, /setMapBusy\(true\)/);
+    assert.match(draw, /finally \{[\s\S]*?turn === graphTurn[\s\S]*?setMapBusy\(false\)/);
+    assert.match(styles, /#map-panel-toggle\[data-working='true'\][\s\S]*animation: map-eye-working/);
+    assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/);
   });
 
   it('inicia el mapa público conocido antes de esperar el índice', () => {

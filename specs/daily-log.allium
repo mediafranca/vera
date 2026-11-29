@@ -329,6 +329,12 @@ surface DailyLogView {
         -- When several days are read together, editing an earlier day redraws
         -- that day in place. Saving never navigates to the leading day, changes
         -- the address, or discards the reader's position in the continuous log.
+
+    @guarantee AContinuousJournalMovesTheMapWithReading
+        -- When text and map are visible together, the day crossing the middle of
+        -- the reading column becomes the map's focus. The map centres that day's
+        -- neighbourhood without changing the leading page, address, browser
+        -- history or walked trace; scrolling back restores the earlier focus.
 }
 
 ------------------------------------------------------------
