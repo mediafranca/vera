@@ -100,6 +100,22 @@ describe('retained page validation', () => {
     assert.match(main, /pages = byWeight\(fresh\);[\s\S]*held\.keepIndex\(fresh\)/);
   });
 
+  it('retira una página borrada al sincronizar sin desmontar un editor abierto', () => {
+    assert.match(main, /waiting\.deletedPages\.includes\(workspace\.activePage\)/);
+    assert.match(main, /canConvergeDeletion[\s\S]*!hasLiveWritingSurface\(\)/);
+    assert.match(main, /taking\.deletedPages\.includes\(openBeforeTaking\)[\s\S]*hasLocalWorkForDeletedOpenPage\(\)/);
+    assert.match(main, /deletedElsewhere[\s\S]*pages = pages\.filter[\s\S]*held\.keepIndex\(pages\)/);
+    assert.match(main, /await recoverDeletedRoute\(open, error\)/);
+  });
+
+  it('ofrece resolver una edición local sin revivir la identidad borrada', () => {
+    assert.match(main, /página borrada · resolver/);
+    assert.match(main, /askDeletedPageDecision\(source\.title\)/);
+    assert.match(main, /planRestoredPage\(local, drafts\.blocks, drafts\.glosses\)/);
+    assert.match(main, /await discardLocalWorkFor\(source\)/);
+    assert.match(main, /await recoverDeletedRoute\(source\.id, new Error\('no such page'\)\)/);
+  });
+
   it('abre el taller con el estado retenido sin esperar la salud canónica', () => {
     const start = main.slice(main.indexOf('async function start()'), main.indexOf('/**\n * Arrancar puede fallar'));
     assert.match(start, /const canonicalHealth = api\.health\(\)/);

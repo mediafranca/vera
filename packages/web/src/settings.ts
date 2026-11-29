@@ -18,6 +18,7 @@ import {
   type VoiceRuntimePaths,
 } from './api.ts';
 import { icon, type IconName } from './icons.ts';
+import { administrationIconButton } from './administration-controls.ts';
 import { openMediaDetails } from './media-dialog.ts';
 import { configurationField, createConfigurationSurface } from './configuration-surface.ts';
 import {
@@ -72,6 +73,7 @@ export interface SettingsHandlers {
   onImportDocuments(): void;
   sharedSpace(): { slug: string; name: string } | null;
   onOpenFiles(): void;
+  onOpenIdentity(): void;
   onOpenPeople(): void;
   onOpenAgents(): void;
   onOpenSharing(): void;
@@ -106,12 +108,12 @@ type CentreDestination = {
 const CENTRE_DESTINATIONS: CentreDestination[] = [
   { section: 'biblioteca', label: 'Archivos', note: 'Imágenes, audios, documentos y adjuntos', open: (h) => h.onOpenFiles() },
   { section: 'biblioteca', label: 'Registro de actividad', note: 'Cambios, eliminaciones y restauraciones', open: (h) => h.onOpenActivity() },
+  { section: 'personas', label: 'Mi perfil', note: 'Identidad, dispositivos, contacto, recuperación y agentes propios', terms: 'dispositivo acceso correo identidad recuperación agentes', open: (h) => h.onOpenIdentity() },
   { section: 'personas', label: 'Directorio', note: 'Personas y agentes, autoridad, credenciales, sesiones y roles', open: (h) => h.onOpenPeople() },
   { section: 'bibliotecario', label: 'Agente de biblioteca', note: 'Identidad, personalidad, harness, runtime y territorio' },
   { section: 'bibliotecario', label: 'Constitución y runtime', note: 'Fuentes editables, manifiesto, herramientas y ejecución', open: (h) => h.onOpenAgents() },
   { section: 'bibliotecario', label: 'Voz', note: 'Escuchar con STT y hablar con TTS local', terms: 'audio whisper kokoro micrófono transcripción' },
   { section: 'personas', label: 'Espacios compartidos', note: 'Superficies, invitaciones y permisos', open: (h) => h.onOpenSharing() },
-  { section: 'conexiones', label: 'Agentes y clientes MCP', note: 'Identidad, alcance, estado y revocación', terms: 'mcp inteligencia credencial', open: (h) => h.onOpenPage('VERA: Conexiones') },
   { section: 'conexiones', label: 'Zotero', note: 'Biblioteca, credencial y acceso de lectura o escritura', terms: 'bibliografía citas servicio' },
   { section: 'conexiones', label: 'Editores externos', note: 'Aplicaciones predeterminadas para cada archivo', terms: 'markdown pdf imagen audio' },
   { section: 'gobierno', label: 'Gobierno', note: 'Objetos, propiedades y relaciones de la biblioteca', terms: 'ontología plantillas composiciones' },
@@ -389,7 +391,7 @@ async function drawExternalEditors(host: HTMLElement): Promise<void> {
   host.append(list);
 }
 
-interface HumanIdentity {
+export interface HumanIdentity {
   participant: string;
   name: string;
   authenticators: number;
@@ -406,7 +408,13 @@ async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: H
   if (response === null || !response.ok) return;
   const identity = await response.json() as HumanIdentity;
   const familiar = identity.name.trim().split(/\s+/)[0] || identity.name;
-  title.textContent = `Hola, ${familiar}`;
+  title.replaceChildren('Hola, ');
+  const identityLink = document.createElement('a');
+  identityLink.className = 'settings-identity-link';
+  identityLink.href = '/mi-perfil';
+  identityLink.textContent = familiar;
+  identityLink.title = 'Abrir mi identidad en Vera';
+  title.append(identityLink);
 
   const add = document.createElement('button');
   add.type = 'button';
@@ -418,7 +426,7 @@ async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: H
   head.insertBefore(add, close);
 }
 
-async function openDeviceEnrollment(identity: HumanIdentity): Promise<void> {
+export async function openDeviceEnrollment(identity: HumanIdentity): Promise<void> {
   const dialog = document.createElement('dialog');
   dialog.className = 'device-enrollment-dialog';
   const heading = document.createElement('h2'); heading.textContent = 'Abrir Vera en otro dispositivo';
@@ -621,17 +629,17 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
     const row = document.createElement('li');
     const identity = document.createElement('span'); identity.textContent = person.name;
     const facts = document.createElement('small');
-    facts.textContent = `${person.roles.join(', ') || 'sin acceso'} · ${person.authenticators} passkey · ${person.activeSessions} sesiones`;
+    facts.textContent = `${person.roles.join(', ') || 'sin acceso'} · ${person.authenticators} dispositivos · ${person.activeSessions} sesiones`;
     identity.append(facts); row.append(identity);
     const actions = document.createElement('span'); actions.className = 'sharing-permissions';
     if (person.activeSessions > 0) {
-      const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Cerrar sesiones';
+      const close = administrationIconButton('circle-x', `Cerrar sesiones de ${person.name}`);
       close.onclick = () => void sharingRequest(`/collective-participants/${encodeURIComponent(person.participant)}/sessions`, 'DELETE')
         .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       actions.append(close);
     }
     for (const role of person.roles.filter((one) => one !== 'root_custodian')) {
-      const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = `Revocar ${role}`;
+      const revoke = administrationIconButton('x', `Revocar rol ${role} de ${person.name}`, { danger: true });
       revoke.onclick = () => void sharingRequest(`/collective-participants/${encodeURIComponent(person.participant)}/roles/${encodeURIComponent(role)}`, 'DELETE')
         .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       actions.append(revoke);
@@ -643,7 +651,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
   const declaration = document.createElement('section'); declaration.className = 'sharing-group';
   const declarationTitle = document.createElement('h4'); declarationTitle.textContent = 'Declarar persona';
   const declarationNote = document.createElement('p'); declarationNote.className = 'settings-note';
-  declarationNote.textContent = 'Primero crea la identidad estable. Después podrás emitirle invitaciones, roles y passkeys sin duplicarla.';
+  declarationNote.textContent = 'Primero crea la identidad estable. Después podrás emitirle invitaciones, roles y dispositivos de acceso sin duplicarla.';
   const declarationForm = document.createElement('form'); declarationForm.className = 'sharing-publish';
   const personName = document.createElement('input'); personName.placeholder = 'Nombre de la persona'; personName.autocomplete = 'name';
   const declare = document.createElement('button'); declare.type = 'submit'; declare.textContent = 'Declarar';
@@ -664,7 +672,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
   const invite = document.createElement('section'); invite.className = 'sharing-group';
   const inviteTitle = document.createElement('h4'); inviteTitle.textContent = 'Nueva invitación';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'El enlace es secreto, vence y se usa una sola vez. Al aceptarlo, la persona entra y puede registrar su propia passkey.';
+  explanation.textContent = 'El enlace es secreto, vence y se usa una sola vez. Al aceptarlo, la persona entra y puede registrar su dispositivo.';
   const form = document.createElement('form'); form.className = 'sharing-publish';
   const participant = document.createElement('select');
   for (const person of view.people) {
@@ -720,10 +728,10 @@ async function drawCollectiveInvitationList(host: HTMLElement, initial?: Collect
     if (invitation.status === 'pending') {
       const held = rememberedInvitationUrl(invitation.id);
       if (held !== null) {
-        const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar';
+        const copy = administrationIconButton('copy', 'Copiar enlace de invitación');
         copy.onclick = () => void navigator.clipboard.writeText(held); row.append(copy);
       }
-      const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revocar';
+      const revoke = administrationIconButton('x', 'Revocar invitación', { danger: true });
       revoke.onclick = () => void sharingRequest(`/collective-invitations/${encodeURIComponent(invitation.id)}`, 'DELETE')
         .then(() => { forgetInvitationUrl(invitation.id); void drawCollectiveAdministration(host); })
         .catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
@@ -1227,7 +1235,7 @@ function participantDirectory(host: HTMLElement, participants: ParticipantIdenti
   const humans = participants.filter((one) => one.kind === 'human');
   const summary = document.createElement('summary'); summary.textContent = `Identidades declaradas · ${humans.length}`; details.append(summary);
   const note = document.createElement('p'); note.className = 'settings-note';
-  note.textContent = 'La persona se declara una sola vez. Después puede recibir varias invitaciones, passkeys, sesiones y permisos sin convertirse en otra identidad.';
+  note.textContent = 'La persona se declara una sola vez. Después puede recibir varias invitaciones, registrar dispositivos, abrir sesiones y recibir permisos sin convertirse en otra identidad.';
   details.append(note);
   const list = document.createElement('ul'); list.className = 'sharing-list';
   for (const person of humans) {
@@ -1262,7 +1270,7 @@ function criteriaAdministration(host: HTMLElement, space: SharedAdministration):
   for (const criterion of space.criteria) {
     const row = document.createElement('li'); const text = document.createElement('span');
     text.textContent = `${criterion.key}:: ${criterion.value}`; row.append(text);
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Quitar';
+    const remove = administrationIconButton('trash-2', `Quitar criterio ${criterion.key}`, { danger: true });
     remove.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/criteria/${encodeURIComponent(criterion.id)}`, 'DELETE')
       .then(() => drawSharing(host)); row.append(remove); list.append(row);
   }
@@ -1290,7 +1298,7 @@ function manualPagesAdministration(host: HTMLElement, space: SharedAdministratio
   for (const pageId of space.manualPages) {
     const row = document.createElement('li'); const text = document.createElement('span');
     text.textContent = pages.find((page) => page.id === pageId)?.title ?? pageId; row.append(text);
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Quitar';
+    const remove = administrationIconButton('trash-2', `Quitar página ${text.textContent ?? pageId}`, { danger: true });
     remove.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/pages/${encodeURIComponent(pageId)}`, 'DELETE')
       .then(() => drawSharing(host)); row.append(remove); list.append(row);
   }
@@ -1422,18 +1430,17 @@ function invitations(host: HTMLElement, space: SharedAdministration): HTMLElemen
       if (heldUrl !== null) {
         const address = document.createElement('input'); address.readOnly = true; address.value = heldUrl;
         address.setAttribute('aria-label', `Enlace pendiente para ${invitation.intendedContact ?? 'esta persona'}`);
-        const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar enlace';
+        const copy = administrationIconButton('copy', 'Copiar enlace pendiente');
         copy.onclick = () => void navigator.clipboard.writeText(heldUrl)
           .then(() => { copy.textContent = 'Copiado'; })
           .catch(() => { address.focus(); address.select(); copy.textContent = 'Enlace seleccionado'; });
         row.append(address, copy);
       }
-      const revoke = document.createElement('button'); revoke.textContent = 'Revocar';
+      const revoke = administrationIconButton('x', 'Revocar invitación', { danger: true });
       revoke.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/invitations/${encodeURIComponent(invitation.id)}`, 'DELETE')
         .then(() => { forgetInvitationUrl(invitation.id); void drawSharing(host); }); row.append(revoke);
     }
-    const remove = document.createElement('button'); remove.textContent = 'Eliminar';
-    remove.className = 'danger';
+    const remove = administrationIconButton('trash-2', 'Eliminar invitación', { danger: true });
     remove.onclick = () => {
       if (!confirm('¿Eliminar definitivamente esta invitación? Si fue canjeada, también se revocará el acceso de esa persona. Esta acción no se puede deshacer.')) return;
       remove.disabled = true;
@@ -1463,7 +1470,7 @@ function participants(host: HTMLElement, space: SharedAdministration): HTMLEleme
   for (const person of active) {
     const row = document.createElement('li');
     const text = document.createElement('span');
-    text.textContent = `${person.name} · ${person.authenticators} passkey · ${person.activeSessions} sesiones · ${person.status}`;
+    text.textContent = `${person.name} · ${person.authenticators} dispositivos · ${person.activeSessions} sesiones · ${person.status}`;
     row.append(text);
     if (person.status === 'active') {
       const permissionControls = document.createElement('span'); permissionControls.className = 'sharing-permissions';
@@ -1479,12 +1486,12 @@ function participants(host: HTMLElement, space: SharedAdministration): HTMLEleme
       row.append(permissionControls);
     }
     if (person.activeSessions > 0) {
-      const sessions = document.createElement('button'); sessions.textContent = 'Cerrar sesiones';
+      const sessions = administrationIconButton('circle-x', `Cerrar sesiones de ${person.name}`);
       sessions.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/participants/${encodeURIComponent(person.participant)}/sessions`, 'DELETE')
         .then(() => drawSharing(host)); row.append(sessions);
     }
     if (person.status === 'active') {
-      const revoke = document.createElement('button'); revoke.textContent = 'Revocar acceso';
+      const revoke = administrationIconButton('x', `Revocar acceso de ${person.name}`, { danger: true });
       revoke.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/grants/${encodeURIComponent(person.grant)}`, 'DELETE')
         .then(() => drawSharing(host)); row.append(revoke);
     }
@@ -1624,37 +1631,31 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
   const actionCell = document.createElement('td');
   const actions = document.createElement('div');
   actions.className = 'media-card-actions';
-  const inspect = document.createElement('button');
-  inspect.type = 'button';
-  inspect.textContent = 'Previsualizar';
+  const inspect = administrationIconButton('eye', 'Previsualizar archivo');
   inspect.addEventListener('click', () => openMediaDetails(file));
-  const save = document.createElement('button');
-  save.type = 'button';
-  save.textContent = 'Guardar';
+  const save = administrationIconButton('save', 'Guardar descripción');
+  const actionState = document.createElement('span');
+  actionState.className = 'media-action-state';
+  actionState.setAttribute('aria-live', 'polite');
   save.addEventListener('click', async () => {
     save.disabled = true;
     const result = await api.describeMedia(file.hash, { description: description.value, alternativeText: alt.value });
     save.disabled = false;
-    if ('error' in result) { save.textContent = result.error; return; }
+    if ('error' in result) { actionState.textContent = result.error; return; }
     file.description = result.description;
     file.alternativeText = result.alternativeText;
-    save.textContent = 'Guardado';
-    window.setTimeout(() => { save.textContent = 'Guardar'; }, 1200);
+    actionState.textContent = 'Guardado';
+    window.setTimeout(() => { actionState.textContent = ''; }, 1200);
   });
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.textContent = 'Copiar referencia';
+  const copy = administrationIconButton('copy', 'Copiar referencia');
   copy.addEventListener('click', async () => {
     const label = file.alternativeText || file.description || file.originalName || 'archivo';
     const destination = file.path.replace(/ /g, '%20');
     await navigator.clipboard.writeText(file.mediaType.startsWith('image/') ? `![${label}](${destination})` : `[${label}](${destination})`);
-    copy.textContent = 'Copiada';
-    window.setTimeout(() => { copy.textContent = 'Copiar referencia'; }, 1200);
+    actionState.textContent = 'Referencia copiada';
+    window.setTimeout(() => { actionState.textContent = ''; }, 1200);
   });
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'media-delete';
-  remove.textContent = 'Eliminar';
+  const remove = administrationIconButton('trash-2', 'Eliminar archivo', { danger: true, className: 'media-delete' });
   remove.title = file.usages.length > 0
     ? `Eliminar el archivo y retirarlo de ${file.usages.length} ${file.usages.length === 1 ? 'bloque' : 'bloques'}`
     : 'Eliminar este archivo';
@@ -1667,13 +1668,13 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
     remove.disabled = true;
     const result = await api.deleteMedia(file.hash);
     if ('error' in result) {
-      remove.textContent = result.error;
+      actionState.textContent = result.error;
       remove.disabled = false;
       return;
     }
     row.remove();
   });
-  actions.append(inspect, save, copy, remove);
+  actions.append(inspect, save, copy, remove, actionState);
   actionCell.append(actions);
   row.append(fileCell, metadata, usageCell, actionCell);
   return row;
@@ -1791,6 +1792,11 @@ function drawPeople(host: HTMLElement, handlers: SettingsHandlers): void {
   administration.className = 'settings-destinations';
   administration.append(
     destination(
+      'Mi perfil',
+      'Identidad, contactos, recuperación y agentes propios',
+      handlers.onOpenIdentity,
+    ),
+    destination(
       'Directorio',
       'Personas, agentes, roles, credenciales, sesiones e invitaciones',
       handlers.onOpenPeople,
@@ -1843,7 +1849,6 @@ async function drawConnections(host: HTMLElement, handlers: SettingsHandlers): P
   const actions = document.createElement('div');
   actions.className = 'settings-destinations';
   actions.append(
-    destination('Agentes y clientes MCP', 'Identidad participante, credencial, alcance, estado y revocación', () => handlers.onOpenPage('VERA: Conexiones')),
     destination('Captura web', 'Autorizar Vera Clip y capturar contenido desde el navegador', () => handlers.onOpenPage('VERA: Conexiones')),
   );
   const services = await api.services().catch(() => null);

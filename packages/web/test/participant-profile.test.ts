@@ -24,9 +24,12 @@ describe('perfil de participante', () => {
   });
 
   it('queda fuera del mapa sin abandonar el lenguaje visual de Vera', () => {
-    assert.match(main, /classList\.add\('special-surface'\)/);
-    assert.match(styles, /#vera-root\.special-surface #view-switch \{ display: none; \}/);
+    assert.match(main, /setSpecialSurface\(true\)/);
+    assert.doesNotMatch(styles, /#vera-root\.special-surface #view-switch \{ display: none; \}/);
+    assert.match(main, /button\.disabled = special && layout !== 'text_only'/);
     assert.match(styles, /\.participant-profile-header[\s\S]*?var\(--rule\)/);
+    assert.match(styles, /\.participant-profile[\s\S]*?width: min\(var\(--administration-width, 80rem\), calc\(100% - 2rem\)\)/);
+    assert.match(styles, /\.participant-profile-links[\s\S]*?grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 18rem\), 1fr\)\)/);
     assert.match(styles, /\.participant-profile-explanation,[\s\S]*?var\(--text-dim\)/);
     assert.match(styles, /\.participant-profile a \{[\s\S]*?color: var\(--accent\)/);
     const profileRules = styles.slice(styles.indexOf('.participant-profile {'), styles.indexOf('.settings-head {'));

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-import { presentationLocation, presentationRevision } from '../src/presentation.ts';
+import {
+  containsTallPresentationMedium,
+  presentationLocation,
+  presentationRevision,
+} from '../src/presentation.ts';
 import {
   presentationThemeTitle,
   scopedPresentationStylesheet,
@@ -101,11 +105,38 @@ describe('páginas que se pueden presentar', () => {
     );
     assert.match(source, /medium\.matches\('\.table-scroll, table'\)/);
     assert.match(source, /medium\.matches\('img, svg'\)/);
+    assert.match(source, /medium\.matches\('\.executable-svg'\)\) return 'svg'/);
     assert.match(source, /accessories\.length > 2/);
     assert.match(source, /presentation-primary-medium/);
     assert.match(
       readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'),
       /presentation-medium="table"[\s\S]*?overflow: auto;[\s\S]*?\.body table \{[\s\S]*?font-size: clamp\(0\.9rem, 1\.5vw, 1\.2rem\) !important;[\s\S]*?word-break: normal !important;[\s\S]*?min-width: clamp\(8rem, 12vw, 10rem\);/,
+    );
+  });
+
+  it('deja completos y desplazables los diagramas y SVG altos, incluso entre otros bloques', () => {
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    const nestedMermaid = {
+      querySelector: (selector: string) => selector === '.mermaid-figure, .executable-svg' ? {} : null,
+    };
+    const proseOnly = { querySelector: () => null };
+    assert.equal(containsTallPresentationMedium(nestedMermaid as never), true);
+    assert.equal(containsTallPresentationMedium(proseOnly as never), false);
+    assert.match(
+      styles,
+      /section\.presentation-spatial:is\([\s\S]*?presentation-medium="diagram"[\s\S]*?presentation-medium="svg"[\s\S]*?\) \{\s*overflow-y: auto;/,
+    );
+    assert.match(
+      styles,
+      /presentation-tall-medium \.mermaid-figure iframe \{\s*max-height: none !important;/,
+    );
+    assert.match(
+      styles,
+      /presentation-tall-medium \.executable\.executable-svg iframe \{[\s\S]*?height: auto !important;[\s\S]*?max-height: none !important;/,
+    );
+    assert.match(
+      styles,
+      /> \.presentation-block > \.body \{\s*height: auto !important;[\s\S]*?min-height: calc\(100dvh/,
     );
   });
 

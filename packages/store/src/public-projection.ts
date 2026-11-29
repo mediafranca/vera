@@ -383,6 +383,7 @@ function document(input: {
     ? [
         '<link rel="manifest" href="/site.webmanifest">',
         `<meta name="theme-color" content="${escapeHtml(appearance.theme)}">`,
+        '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
         '<link rel="icon" href="/icon-16.png" sizes="16x16" type="image/png">',
         '<link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">',
         '<link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png">',
@@ -450,6 +451,7 @@ function document(input: {
 const BRAND_ASSETS = [
   'apple-touch-icon.png',
   'favicon.ico',
+  'favicon.svg',
   'icon-16.png',
   'icon-32.png',
   'icon-192.png',
@@ -469,8 +471,8 @@ function projectBranding(target: string, source: string, siteTitle: string): str
         short_name: siteTitle,
         start_url: '/',
         display: 'standalone',
-        background_color: '#202224',
-        theme_color: '#202224',
+        background_color: '#262626',
+        theme_color: '#262626',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

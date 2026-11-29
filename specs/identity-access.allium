@@ -47,10 +47,10 @@ given {
 -- A person's credential therefore proves who, and changes nothing about how their
 -- writing is recorded.
 --
--- The cost of this contract is a real one and is stated rather than hidden: with
--- no unauthenticated way in, a lost credential locks the owner out of their own
--- memory. What answers that is the machine itself — see
--- @invariant TheMachineIsTheLastResort.
+-- Losing one credential does not replace the person. Several authenticators and
+-- the governed recovery policy in human-identity-federation.allium may rotate
+-- control while the participant remains stable. The machine stays the final
+-- local root of trust — see @invariant TheMachineIsTheLastResort.
 contract HumanAuthentication {
     authenticate: (proof: String) -> core/Participant
 
@@ -71,11 +71,10 @@ contract HumanAuthentication {
         -- writing through a credential is still writing, not generating.
 
     @invariant TheMachineIsTheLastResort
-        -- Whoever holds the machine can issue themselves a credential, without
-        -- one, from the machine. This is the root of trust of a sovereign
-        -- instance: the corpus lives on a disk its owner physically holds, and no
-        -- credential can be allowed to stand between them and it. It is also the
-        -- reason the instance must never be reachable in that way from a network.
+        -- The machine can authorize recovery without first presenting a lost
+        -- network credential. This is the final root of trust of a sovereign
+        -- personal instance, never a network endpoint and never an excuse to
+        -- replace the participant, their history or their still-valid keys.
 }
 
 contract ParticipantAdministration {

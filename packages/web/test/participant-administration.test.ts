@@ -49,7 +49,7 @@ describe('gobierno de participantes', () => {
   });
 
   it('renueva las credenciales perdidas sin retirar los accesos de la persona', () => {
-    assert.match(surface, /Renovar acceso…/);
+    assert.match(surface, /'replace-access', 'Renovar acceso', 'refresh-cw'/);
     assert.match(surface, /Revocar y generar enlace/);
     assert.match(surface, /api\.replaceParticipantAccess/);
     assert.match(surface, /Sus superficies, permisos, roles, identidad e historia permanecen intactos/);

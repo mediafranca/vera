@@ -79,4 +79,25 @@ describe('edición dentro de la bitácora continua', () => {
     assert.notEqual(render, -1);
     assert.ok(append < render, 'el compositor progresivo necesita que su contenedor esté conectado');
   });
+
+  it('el mapa acompaña el día central sin convertir el scroll en navegación', () => {
+    const continuation = main.slice(
+      main.indexOf('function syncJournalMapFocus'),
+      main.indexOf('function continueBackwards'),
+    );
+    assert.match(continuation, /journalPageAtViewport/);
+    assert.match(continuation, /journalMapPage = next/);
+    assert.match(continuation, /void drawGraph\(\)/);
+    assert.doesNotMatch(continuation, /workspace\.activePage\s*=/);
+    assert.doesNotMatch(continuation, /history\.(?:pushState|replaceState)/);
+
+    const graph = main.slice(
+      main.indexOf('async function drawGraph'),
+      main.indexOf('/**\n * Por dónde se ha pasado', main.indexOf('async function drawGraph')),
+    );
+    assert.match(graph, /const graphFocus = journalMapPage \?\? workspace\.activePage/);
+    assert.match(graph, /api\.graph\(\s*graphFocus/);
+    assert.match(graph, /selectNode\(graphFocus\)/);
+    assert.match(graph, /graphFocus === workspace\.activePage \? openTrail : null/);
+  });
 });

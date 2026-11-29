@@ -5,6 +5,8 @@ import {
   canonicalParticipant,
   reconcileParticipants,
 } from '../src/participant-identities.ts';
+import { issueSession } from '../src/human-auth.ts';
+import { digestOf } from '../src/credentials.ts';
 
 const PORT = 4321;
 const OWNER = 'participant:herbert';
@@ -160,6 +162,54 @@ describe('identidad estable de participantes', () => {
       name: 'Herbert',
       status: 'active',
     });
+  });
+
+  it('expone el perfil privado del dueño sin exigir correo para conservar acceso', async () => {
+    const before = await call('/human-identity');
+    assert.equal(before.status, 200, JSON.stringify(before.json));
+    assert.equal(before.json['participant'].id, OWNER);
+    assert.equal(before.json['transition'], 'existing_identity_preserved');
+    assert.ok((before.json['agents'] as any[]).every((one) => typeof one.id === 'string'));
+
+    const added = await call('/human-identity/contacts', 'POST', {
+      value: 'herbert@example.net', purposes: ['contact', 'recovery'],
+    });
+    assert.equal(added.status, 201, JSON.stringify(added.json));
+    assert.equal(added.json['contact'].status, 'pending');
+    const after = await call('/human-identity');
+    assert.deepEqual(after.json['contacts'].map((one: any) => one.value), ['herbert@example.net']);
+    const revoked = await call(`/human-identity/contacts/${encodeURIComponent(added.json['contact'].id)}`, 'DELETE');
+    assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
+    assert.equal((await call('/human-identity')).json['contacts'].length, 0);
+  });
+
+  it('administra dispositivos sólo desde una sesión humana y cierra las sesiones del dispositivo quitado', async () => {
+    for (const [credential, label] of [
+      ['credential:owner-current', 'Computador'], ['credential:owner-other', 'Teléfono'],
+    ] as Array<[string, string]>) {
+      running.vera.store.db.prepare(`INSERT INTO human_authenticators
+        (credential_id,participant_id,public_key,counter,transports,device_type,backed_up,label,registered_at,status)
+        VALUES (?, ?, X'01', 0, 'internal', 'singleDevice', 0, ?, ?, 'active')`)
+        .run(credential, OWNER, label, Date.now());
+    }
+    const current = issueSession(running.vera.store, OWNER, 'credential:owner-current');
+    const other = issueSession(running.vera.store, OWNER, 'credential:owner-other');
+    const cookie = `vera_session=${current.secret}`;
+    const rename = await fetch(`${base}/human-identity/devices/${encodeURIComponent('credential:owner-other')}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ label: 'Mi teléfono' }),
+    });
+    assert.equal(rename.status, 200, await rename.text());
+    const removed = await fetch(`${base}/human-identity/devices/${encodeURIComponent('credential:owner-other')}`, {
+      method: 'DELETE', headers: { cookie },
+    });
+    assert.equal(removed.status, 200, await removed.text());
+    assert.equal((running.vera.store.db.prepare(`SELECT status FROM human_sessions WHERE proof_digest=?`)
+      .get(digestOf(other.secret)) as { status: string }).status, 'revoked');
+    const last = await fetch(`${base}/human-identity/devices/${encodeURIComponent('credential:owner-current')}`, {
+      method: 'DELETE', headers: { cookie },
+    });
+    assert.equal(last.status, 409);
   });
 
   it('borra sólo identidades realmente vacías', async () => {

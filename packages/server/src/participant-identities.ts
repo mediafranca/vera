@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Store } from '@vera/store';
+import { SCOPES, type Scope } from './credentials.ts';
 
 export type ParticipantKind = 'human' | 'agent';
 
@@ -21,6 +22,7 @@ export interface ParticipantSummary extends ParticipantIdentity {
   activeSessions: number;
   authenticators: number;
   permissions: number;
+  scopes: Scope[];
   canErase: boolean;
   retainedBy: string[];
   principal: { id: string; name: string; status: 'active' | 'suspended' } | null;
@@ -91,6 +93,7 @@ const retainedLabel = (table: string): string => ({
   instance_governance_grants: 'roles',
   participant_reconciliations: 'reconciliaciones',
   participant_name_history: 'historia de nombres',
+  participant_contact_points: 'contactos privados',
 }[table] ?? table.replaceAll('_', ' '));
 
 export function declareParticipant(store: Store, name: string, kind: ParticipantKind): ParticipantIdentity {
@@ -155,6 +158,10 @@ export function participantSummaries(store: Store): ParticipantSummary[] {
     const activeTokens = hasTable(store, 'access_tokens') ? Number((store.db.prepare(`SELECT count(*) AS amount
       FROM access_tokens WHERE participant_id IN (${ids.map(() => '?').join(',')}) AND status='active'`)
       .get(...ids) as { amount: number }).amount) : 0;
+    const scopeRows = hasTable(store, 'access_tokens') ? store.db.prepare(`SELECT scopes FROM access_tokens
+      WHERE participant_id IN (${ids.map(() => '?').join(',')}) AND status='active'
+        AND (expires_at IS NULL OR expires_at>?)`).all(...ids, Date.now()) as Array<{ scopes: string }> : [];
+    const activeScopes = new Set(scopeRows.flatMap((row) => row.scopes.split(',')));
     const revokedTokens = hasTable(store, 'access_tokens') ? Number((store.db.prepare(`SELECT count(*) AS amount
       FROM access_tokens WHERE participant_id IN (${ids.map(() => '?').join(',')}) AND status='revoked'`)
       .get(...ids) as { amount: number }).amount) : 0;
@@ -185,6 +192,7 @@ export function participantSummaries(store: Store): ParticipantSummary[] {
       permissions: hasTable(store, 'access_grants') ? Number((store.db.prepare(`SELECT count(*) AS amount
         FROM access_grants WHERE participant_id IN (${ids.map(() => '?').join(',')}) AND status='active'`)
         .get(...ids) as { amount: number }).amount) : 0,
+      scopes: SCOPES.filter((scope) => activeScopes.has(scope)),
       canErase: aliases.length === 0 && retained.length === 0,
       retainedBy: [...new Set(retained.map((one) => retainedLabel(one.table)))],
       principal: principal ?? null,

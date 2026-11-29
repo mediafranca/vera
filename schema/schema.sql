@@ -73,6 +73,28 @@ CREATE TABLE IF NOT EXISTS participant_name_history (
     changed_at      INTEGER NOT NULL
 ) STRICT;
 
+-- Los medios de contacto pertenecen al perfil privado de la persona. Un correo
+-- pendiente todavía no autentica, recupera ni autoriza nada; sólo una futura
+-- ceremonia explícita puede volverlo verificado.
+CREATE TABLE IF NOT EXISTS participant_contact_points (
+    id                TEXT PRIMARY KEY,
+    participant_id    TEXT NOT NULL REFERENCES participants (id),
+    kind              TEXT NOT NULL CHECK (kind IN ('email')),
+    value             TEXT NOT NULL,
+    normalized_value  TEXT NOT NULL,
+    purposes          TEXT NOT NULL,
+    status            TEXT NOT NULL CHECK (status IN ('pending','verified','revoked')),
+    created_at        INTEGER NOT NULL,
+    verified_at       INTEGER,
+    revoked_at        INTEGER,
+    CHECK (status <> 'verified' OR verified_at IS NOT NULL),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_participant_contact
+    ON participant_contact_points(participant_id,kind,normalized_value)
+    WHERE status <> 'revoked';
+
 -- Una IA participa con identidad propia, pero su autoridad nace de una persona.
 -- La relación no se deriva de la credencial: una persona puede renovar o
 -- revocar muchas credenciales sin que el agente cambie de principal.
@@ -474,6 +496,7 @@ CREATE TABLE IF NOT EXISTS human_access_bootstrap (
 CREATE TABLE IF NOT EXISTS human_sessions (
     id              TEXT PRIMARY KEY,
     participant_id  TEXT NOT NULL REFERENCES participants (id),
+    authenticator_id TEXT REFERENCES human_authenticators (credential_id),
     proof_digest    TEXT NOT NULL UNIQUE,
     status          TEXT NOT NULL CHECK (status IN ('active', 'revoked', 'expired')),
     began_at        INTEGER NOT NULL,
@@ -481,6 +504,25 @@ CREATE TABLE IF NOT EXISTS human_sessions (
     last_seen_at    INTEGER NOT NULL,
     revoked_at      INTEGER
 ) STRICT;
+
+-- Paquete offline del dueño. El secreto nunca se almacena: sólo su digest y
+-- una huella breve que permite reconocer la copia correcta sin revelarla.
+CREATE TABLE IF NOT EXISTS owner_recovery_packages (
+    id              TEXT PRIMARY KEY,
+    graph_id        TEXT NOT NULL REFERENCES graphs (id),
+    participant_id  TEXT NOT NULL REFERENCES participants (id),
+    proof_digest    TEXT NOT NULL UNIQUE,
+    fingerprint     TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('active', 'consumed', 'revoked')),
+    created_at      INTEGER NOT NULL,
+    consumed_at     INTEGER,
+    revoked_at      INTEGER,
+    CHECK (status <> 'consumed' OR consumed_at IS NOT NULL),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_owner_recovery_package
+    ON owner_recovery_packages(graph_id, participant_id) WHERE status = 'active';
 
 ------------------------------------------------------------
 -- Contenido
@@ -1152,12 +1194,12 @@ CREATE TABLE IF NOT EXISTS agent_conversations (
     human_id        TEXT NOT NULL REFERENCES participants (id),
     agent_id        TEXT NOT NULL REFERENCES participants (id),
     title           TEXT NOT NULL,
+    scope_kind      TEXT NOT NULL DEFAULT 'library' CHECK (scope_kind IN ('library', 'page', 'block')),
+    scope_page_id   TEXT REFERENCES pages (id) ON DELETE SET NULL,
+    scope_block_id  TEXT REFERENCES blocks (id) ON DELETE SET NULL,
     status          TEXT NOT NULL CHECK (status IN ('active', 'closed')),
     created_at      INTEGER NOT NULL
 ) STRICT;
-
-CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_pair
-    ON agent_conversations (graph_id, human_id, agent_id) WHERE status = 'active';
 
 CREATE TABLE IF NOT EXISTS agent_requests (
     id                 TEXT PRIMARY KEY,

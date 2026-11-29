@@ -10,7 +10,8 @@ const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8
 describe('administración del bibliotecario embebido', () => {
   it('vive como superficie de sistema y no como página duplicada', () => {
     assert.match(main, /window\.location\.pathname === '\/agentes'/);
-    assert.match(main, /classList\.add\('special-surface'\)/);
+    assert.match(main, /setSpecialSurface\(true\)/);
+    assert.match(main, /button\.disabled = special && layout !== 'text_only'/);
     assert.match(settings, /label: 'Agente de biblioteca'/);
   });
 
@@ -26,6 +27,8 @@ describe('administración del bibliotecario embebido', () => {
 
   it('hace visibles revisión activa, rollback y separación del runtime', () => {
     assert.match(administration, /Construir borrador/);
+    assert.match(administration, /Aplicar páginas actuales/);
+    assert.match(administration, /buildAgentManifest\(agent\.agent\.id\)[\s\S]*activateAgentManifest\(agent\.agent\.id, built\.manifest\.id\)/);
     assert.match(administration, /Volver a esta versión/);
     assert.match(administration, /el modelo y el runtime pueden cambiar/);
     assert.match(administration, /Ejecuciones observadas · sólo lectura/);

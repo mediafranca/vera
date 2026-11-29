@@ -24,7 +24,12 @@ import { digestOf } from './credentials.ts';
 const secret = (prefix: string): string => `${prefix}${randomBytes(32).toString('base64url')}`;
 const id = (prefix: string): string => `${prefix}:${randomBytes(8).toString('hex')}`;
 
-const ENROLLMENT_LIFETIME_MS = 15 * 60 * 1000;
+// Esta matrícula nace en la máquina, pero normalmente viaja por una mensajería
+// privada hasta el dispositivo donde se guardará la primera passkey. Quince
+// minutos castigaban cualquier interrupción cotidiana antes de que WebAuthn
+// siquiera comenzara. Sigue siendo secreta, de un solo uso y acotada, pero deja
+// una ventana habitable para completar ese traslado.
+const OWNER_ENROLLMENT_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 export type BootstrapStatus = 'awaiting_first_passkey' | 'ready';
 
@@ -55,7 +60,7 @@ export function beginOwnerBootstrap(
 
   const enrollment = id('enrollment');
   const enrollmentSecret = secret('vera_enroll_');
-  const expiresAt = now + ENROLLMENT_LIFETIME_MS;
+  const expiresAt = now + OWNER_ENROLLMENT_LIFETIME_MS;
   store.db
     .prepare(`INSERT INTO authenticator_enrollments
       (id, graph_id, participant_id, authorized_by, proof_digest, status, expires_at)

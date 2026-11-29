@@ -71,6 +71,19 @@ contract MaximallyFluidLocalFirstWorkspace {
         -- same stable identity. When title, visibility and identity agree, the
         -- canonical log recognises one creation and accepts both devices' later
         -- blocks beneath it; it never splits one day into parallel pages.
+
+    @invariant CanonicalDeletionTravelsAsATombstone
+        -- Removing a page also reaches every authorised retained replica as a
+        -- tombstone. The tombstone remains observable after the page itself is
+        -- no longer readable, removes the dead page from retained indexes and
+        -- navigation, and returns an idle reader to a living place. An editor
+        -- still under the participant's hand is preserved, visibly marked as
+        -- deleted and offered exactly two explicit decisions: accept the deletion,
+        -- or restore the local writing as a new private page. Accepting is the
+        -- only act that may discard that local draft. Restoring mints new page and
+        -- block identities, records the deleted page and blocks as its sources,
+        -- and leaves the old identity tombstoned; synchronisation never silently
+        -- revives it or presents the retained copy as a living canonical page.
 }
 
 ------------------------------------------------------------

@@ -62,6 +62,9 @@ import { is } from './bindings.ts';
 import { pageSearchResults } from './search-results.ts';
 import { createPage, dailyPageId } from './pages.ts';
 import { isMissingPageError, recoveryAfterPageDeletion } from './deleted-page-recovery.ts';
+import { forgetEditingDraft, recoverEditingDraft } from './editing-draft.ts';
+import { askDeletedPageDecision } from './deleted-page-resolution-dialog.ts';
+import { pendingTouchesDeletedPage, planRestoredPage } from './deleted-draft-resolution.ts';
 import { changesGraphMeaning } from './invalidation.ts';
 import { sameReadablePage } from './page-validation.ts';
 import { firstReadable } from './page-delivery.ts';
@@ -80,6 +83,7 @@ import {
 } from './graph/render3d.ts';
 import { cleanupGraphD4, graphD4Camera, renderGraphD4 } from './graph/renderD4.ts';
 import { journalsInMap } from './graph/journals.ts';
+import { journalPageAtViewport } from './journal-focus.ts';
 import { mapEmbeddingSource } from './map-embedding.ts';
 import { activatePageShareFromLocation, isPageShareRoute } from './page-share.ts';
 import {
@@ -125,6 +129,7 @@ import { renderMarkdown } from '@vera/core';
 import { handlesSharedAccess, offerPasskeyEnrollment } from './shared-access.ts';
 import { wirePullToRefresh } from './pull-to-refresh.ts';
 import { participantProfileTitle, renderParticipantProfile } from './participant-profile.ts';
+import { renderHumanIdentityProfile } from './human-identity-profile.ts';
 import { renderParticipantAdministration } from './participant-administration.ts';
 import { renderAgentAdministration } from './agent-administration.ts';
 import { openDocumentImportDialog } from './document-import-dialog.ts';
@@ -553,6 +558,22 @@ const $ = <T extends HTMLElement>(selector: string): T =>
 
 const isPhone = (): boolean => window.innerWidth <= PHONE;
 
+function syncLayoutControls(): void {
+  const special = $('#vera-root').classList.contains('special-surface');
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#view-switch [data-layout]')) {
+    const layout = button.dataset['layout'] as WorkspaceLayout | undefined;
+    const here = special ? layout === 'text_only' : layout === workspace.layout;
+    button.disabled = special && layout !== 'text_only';
+    button.setAttribute('aria-pressed', String(here));
+    button.classList.toggle('selected', here);
+  }
+}
+
+function setSpecialSurface(active: boolean): void {
+  $('#vera-root').classList.toggle('special-surface', active);
+  syncLayoutControls();
+}
+
 // ---------------------------------------------------------------------------
 // Disposición
 // ---------------------------------------------------------------------------
@@ -566,13 +587,7 @@ function applyLayout(): void {
   root.dataset['layout'] = effective;
   root.style.setProperty('--divider', String(workspace.divider));
 
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-layout]')) {
-    const here = button.dataset['layout'] === workspace.layout;
-    button.setAttribute('aria-pressed', String(here));
-    // El switch marca su posición con la clase; `aria-pressed` sigue siendo lo
-    // que se lee en voz alta.
-    button.classList.toggle('selected', here);
-  }
+  syncLayoutControls();
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
     button.setAttribute('aria-pressed', String(button.dataset['view'] === workspace.graphView));
   }
@@ -672,7 +687,8 @@ async function openToday(): Promise<void> {
  * nada antes de ponerse a escribir.
  */
 function drawUnstartedDay(date: string): void {
-  $('#vera-root').classList.remove('special-surface', 'ontology-government-open');
+  setSpecialSurface(false);
+  $('#vera-root').classList.remove('ontology-government-open');
   workspace.activePage = null;
   // Todavía no hay página, pero sí hay sitio: el día que se está mirando. Dejar
   // sólo «Vera» aquí haría que la ventana perdiera el nombre justo al abrirla,
@@ -1080,7 +1096,8 @@ async function openPage(
   pageDelivery?.abort();
   const delivery = new AbortController();
   pageDelivery = delivery;
-  $('#vera-root').classList.remove('special-surface', 'ontology-government-open');
+  setSpecialSurface(false);
+  $('#vera-root').classList.remove('ontology-government-open');
   let page: PageView | undefined;
   /*
    * Si el corpus tarda, se dice qué se está abriendo.
@@ -1558,6 +1575,12 @@ let journalDepth = 0;
 /** El oyente del desplazamiento en curso, para no apilar uno por redibujado. */
 let journalPull: (() => void) | null = null;
 
+/** El día que ocupa el centro de la lectura continua, sin convertirlo en navegación. */
+let journalMapPage: string | null = null;
+
+/** Reúne una ráfaga de desplazamiento en una sola medición de geometría. */
+let journalFocusFrame: number | null = null;
+
 /**
  * Qué lectura continua sigue vigente.
  *
@@ -1590,6 +1613,43 @@ function stopJournalPull(): void {
     $('#text').removeEventListener('scroll', journalPull);
     journalPull = null;
   }
+  if (journalFocusFrame !== null) {
+    window.cancelAnimationFrame(journalFocusFrame);
+    journalFocusFrame = null;
+  }
+  journalMapPage = null;
+}
+
+/**
+ * Hace que el mapa acompañe la lectura sin alterar la página activa.
+ *
+ * La mitad de la columna funciona como testigo estable: un título apenas
+ * asomado al pie todavía no reemplaza el día que se está leyendo; cuando el
+ * nuevo tramo ocupa el centro, su página pasa a ser el foco del mapa. Cambiar
+ * ese foco redibuja el vecindario, pero no toca URL, historial ni rastro.
+ */
+function syncJournalMapFocus(text: HTMLElement): void {
+  const leadingPage = text.dataset['page'] ?? workspace.activePage;
+  if (leadingPage == null) return;
+  const viewport = text.getBoundingClientRect();
+  const slices = [...text.querySelectorAll<HTMLElement>('.day-slice[data-page]')]
+    .map((slice) => ({
+      page: slice.dataset['page'] ?? '',
+      top: slice.getBoundingClientRect().top,
+    }))
+    .filter((slice) => slice.page !== '');
+  const next = journalPageAtViewport(leadingPage, viewport.top, text.clientHeight, slices);
+  if (next === journalMapPage) return;
+  journalMapPage = next;
+  if ($('#vera-root').dataset['layout'] !== 'text_only') void drawGraph();
+}
+
+function scheduleJournalMapFocus(text: HTMLElement): void {
+  if (journalFocusFrame !== null) return;
+  journalFocusFrame = window.requestAnimationFrame(() => {
+    journalFocusFrame = null;
+    if (journalPull !== null && text.isConnected) syncJournalMapFocus(text);
+  });
 }
 
 function continueBackwards(from: string, keptScroll: number): void {
@@ -1597,6 +1657,7 @@ function continueBackwards(from: string, keptScroll: number): void {
 
   stopJournalPull();
   const run = journalRun;
+  journalMapPage = text.dataset['page'] ?? workspace.activePage;
 
   // Los días que hay, del más reciente al más antiguo. `YYYY-MM-DD` ordena igual
   // como texto que como fecha, así que no hace falta interpretarlo.
@@ -1620,10 +1681,12 @@ function continueBackwards(from: string, keptScroll: number): void {
     if (settled) return;
     settled = true;
     text.scrollTop = keptScroll;
+    scheduleJournalMapFocus(text);
   };
 
   if (next < 0 || next >= days.length) {
     text.scrollTop = keptScroll;
+    scheduleJournalMapFocus(text);
     return;
   }
 
@@ -1668,6 +1731,7 @@ function continueBackwards(from: string, keptScroll: number): void {
         renderOutliner(slice, older, callbacksForJournalSlice(older, slice), null, null, isReadOnly(),
           isAnybody() && corpus?.transparentBlockTraceability === true);
         journalDepth += 1;
+        scheduleJournalMapFocus(text);
         if (journalDepth >= refill) settle();
       })
       .catch(() => {
@@ -1685,8 +1749,12 @@ function continueBackwards(from: string, keptScroll: number): void {
       });
   };
 
-  journalPull = pull;
-  text.addEventListener('scroll', pull, { passive: true });
+  journalPull = () => {
+    scheduleJournalMapFocus(text);
+    pull();
+  };
+  text.addEventListener('scroll', journalPull, { passive: true });
+  scheduleJournalMapFocus(text);
   pull();
 }
 
@@ -1933,6 +2001,10 @@ function callbacksFor(page: PageView): OutlinerCallbacks {
  * así que el historial del navegador y el de Vera cuentan lo mismo.
  */
 async function applyRoute(): Promise<void> {
+  if (window.location.pathname === '/mi-perfil') {
+    await openHumanIdentityProfile();
+    return;
+  }
   if (window.location.pathname === '/participantes') {
     await openParticipantsAdministration();
     return;
@@ -2022,7 +2094,7 @@ async function openCollectiveAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Personas e identidad');
   if (push && window.location.pathname !== '/personas') window.history.pushState({}, '', '/personas');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderCollectiveAdministration($('#text'));
 }
@@ -2033,7 +2105,7 @@ async function openParticipantsAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Participantes');
   if (push && window.location.pathname !== '/participantes') window.history.pushState({}, '', '/participantes');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderParticipantAdministration($('#text'));
 }
@@ -2044,7 +2116,7 @@ async function openAgentAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Agente de biblioteca y agentes');
   if (push && window.location.pathname !== '/agentes') window.history.pushState({}, '', '/agentes');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderAgentAdministration($('#text'));
 }
@@ -2055,7 +2127,7 @@ async function openSharingAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Espacios compartidos');
   if (push && window.location.pathname !== '/compartir') window.history.pushState({}, '', '/compartir');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderSharingAdministration($('#text'));
 }
@@ -2066,7 +2138,7 @@ async function openFilesAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Administración de archivos');
   if (push && window.location.pathname !== '/archivos') window.history.pushState({}, '', '/archivos');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderFilesAdministration($('#text'));
 }
@@ -2082,7 +2154,7 @@ async function openParticipantProfile(participant: string): Promise<void> {
   openView = null;
   replica = null;
   closeSettings();
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   const host = $('#text');
   const loading = document.createElement('p');
   loading.className = 'participant-profile-loading';
@@ -2098,6 +2170,32 @@ async function openParticipantProfile(participant: string): Promise<void> {
     const failure = document.createElement('p');
     failure.className = 'participant-profile-error';
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer esta identidad.';
+    host.replaceChildren(failure);
+  }
+}
+
+async function openHumanIdentityProfile(push = false): Promise<void> {
+  stopJournalPull();
+  opening += 1;
+  pageDelivery?.abort();
+  pageDelivery = null;
+  graphDelivery?.abort();
+  workspace.activePage = null;
+  workspace.focusRoot = null;
+  openView = null;
+  replica = null;
+  closeSettings();
+  setSpecialSurface(true);
+  if (push && window.location.pathname !== '/mi-perfil') window.history.pushState({}, '', '/mi-perfil');
+  nameWindow('Mi perfil');
+  const host = $('#text');
+  const loading = document.createElement('p'); loading.className = 'participant-profile-loading';
+  loading.textContent = 'leyendo tu identidad…'; host.replaceChildren(loading);
+  try {
+    host.replaceChildren(await renderHumanIdentityProfile(() => void openAgentAdministration(true)));
+  } catch (error) {
+    const failure = document.createElement('p'); failure.className = 'participant-profile-error';
+    failure.textContent = error instanceof Error ? error.message : 'No se pudo leer tu identidad.';
     host.replaceChildren(failure);
   }
 }
@@ -2518,6 +2616,20 @@ async function catchUpWithCorpus(): Promise<void> {
   });
 
   /*
+   * Una lápida no es una versión alternativa de una página.
+   *
+   * Si la página borrada está delante y no hay una caja de escritura abierta,
+   * conservarla hasta que alguien pulse «traer» la haría parecer viva. También
+   * se pueden tomar sin interrupción las eliminaciones de otras páginas cuando
+   * nada de lo que espera toca la página abierta: sólo invalidan copias locales.
+   * Un editor abierto manda y conserva el camino explícito de conciliación.
+   */
+  const deletedOpen = workspace.activePage !== null &&
+    waiting.deletedPages.includes(workspace.activePage);
+  const canConvergeDeletion = waiting.deletedPages.length > 0 &&
+    !hasLocalWorkForDeletedOpenPage() && (deletedOpen || waiting.here === 0);
+
+  /*
    * Y se retiene lo que no puede salir todavía.
    *
    * Un bloque que este aparato tiene sin mandar y que el corpus ya cambió tiene dos
@@ -2547,6 +2659,9 @@ async function catchUpWithCorpus(): Promise<void> {
     waiting = null;
   }
   announce();
+  if (waiting !== null && canConvergeDeletion) {
+    await takeWaitingWork();
+  }
   // Una pantalla de día aún no iniciado no tiene `activePage`, pero eso no la
   // vuelve ajena a los cambios: el sondeo periódico debe sustituirla cuando el
   // día nace en otro aparato, aunque esta pestaña nunca haya ido al fondo.
@@ -2654,6 +2769,19 @@ async function resumeVisiblePage(): Promise<void> {
 
 /** Enciende —o apaga— el aviso de la barra. rule AnnounceWaitingCanonicalWork. */
 function announce(): void {
+  const deletedOpen = workspace.activePage !== null &&
+    waiting?.deletedPages.includes(workspace.activePage) === true && hasLocalWorkForDeletedOpenPage();
+  if (deletedOpen) {
+    announcing = {
+      state: 'attention-required',
+      message: 'página borrada · resolver',
+      title: 'El corpus borró esta página mientras había una edición local. Decide si aceptas el borrado o restituyes el texto como una página nueva.',
+    };
+    markDeletedPageAwaitingDecision();
+    paintSync();
+    return;
+  }
+  clearDeletedPageMark();
   const dicho = waiting === null ? null : said(waiting);
   announcing =
     dicho === null
@@ -2664,6 +2792,145 @@ function announce(): void {
           title: dicho.title,
         };
   paintSync();
+}
+
+function markDeletedPageAwaitingDecision(): void {
+  const text = $('#text');
+  text.classList.add('deleted-page-awaiting-decision');
+  if (text.querySelector('.deleted-page-warning') !== null) return;
+  const warning = document.createElement('p');
+  warning.className = 'deleted-page-warning';
+  warning.textContent = 'Borrada en el corpus · este aparato conserva una edición local. ';
+  const resolve = document.createElement('button');
+  resolve.type = 'button';
+  resolve.textContent = 'Resolver';
+  resolve.addEventListener('click', () => void takeWaitingWork());
+  warning.append(resolve);
+  (text.querySelector('.page-header') ?? text.firstElementChild)?.append(warning);
+}
+
+function clearDeletedPageMark(): void {
+  const text = $('#text');
+  text.classList.remove('deleted-page-awaiting-decision');
+  text.querySelector('.deleted-page-warning')?.remove();
+}
+
+function localDraftsFor(page: PageView): {
+  blocks: Map<string, string>;
+  glosses: Map<string, string>;
+} {
+  const blocks = new Map<string, string>();
+  const glosses = new Map<string, string>();
+  for (const block of page.blocks) {
+    const row = document.querySelector<HTMLElement>(`.block[data-id="${CSS.escape(block.stableId)}"]`);
+    const editor = row?.querySelector<HTMLTextAreaElement>('.body.editing textarea.editor');
+    const durable = recoverEditingDraft(block.stableId, block.content);
+    if (editor !== null && editor !== undefined) blocks.set(block.stableId, editor.value);
+    else if (durable !== null) blocks.set(block.stableId, durable.content);
+    const gloss = row?.querySelector<HTMLTextAreaElement>('.block-gloss.editing textarea.gloss-editor');
+    if (gloss !== null && gloss !== undefined) glosses.set(block.stableId, gloss.value);
+  }
+  return { blocks, glosses };
+}
+
+function localPageSnapshot(page: PageView): PageView {
+  const titleField = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    '#text .page-title .inline-edit',
+  );
+  const pendingTitle = [...(outbox?.pending() ?? [])].reverse().find((pending) =>
+    pending.change.kind === 'rename_page' && pending.change.page === page.id
+  );
+  const localPage = replica?.page === page.id ? replica.graph.page(page.id) : null;
+  return {
+    ...page,
+    title: titleField?.value.trim() ||
+      (pendingTitle?.change.kind === 'rename_page' ? pendingTitle.change.title : undefined) ||
+      localPage?.title || page.title,
+    ...(replica?.page === page.id
+      ? {
+          blocks: blocksOf(replica),
+          blockProperties: blockPropertiesOf(replica),
+          properties: pagePropertiesOf(replica),
+          visibility: localPage?.visibility ?? page.visibility,
+        }
+      : {}),
+  };
+}
+
+function pendingBelongsTo(page: PageView, pending: ReturnType<Outbox['pending']>[number]): boolean {
+  return pendingTouchesDeletedPage(
+    pending,
+    page.id,
+    new Set(page.blocks.map((block) => block.stableId)),
+  );
+}
+
+function hasLocalWorkForDeletedOpenPage(): boolean {
+  if (hasLiveWritingSurface()) return true;
+  const page = openView;
+  if (page === null || workspace.activePage !== page.id) return false;
+  if ((outbox?.pending() ?? []).some((pending) => pendingBelongsTo(page, pending))) return true;
+  return page.blocks.some((block) => recoverEditingDraft(block.stableId, block.content) !== null);
+}
+
+async function discardLocalWorkFor(page: PageView): Promise<void> {
+  for (const pending of outbox?.pending() ?? []) {
+    if (pendingBelongsTo(page, pending)) await outbox?.settle(pending.originId);
+  }
+  for (const block of page.blocks) forgetEditingDraft(block.stableId);
+}
+
+async function resolveDeletedPage(taking: Behind): Promise<void> {
+  const source = openView;
+  if (source === null || workspace.activePage !== source.id) return;
+  const decision = await askDeletedPageDecision(source.title);
+
+  if (decision === 'restore') {
+    const local = localPageSnapshot(source);
+    const drafts = localDraftsFor(local);
+    let plan;
+    try {
+      plan = planRestoredPage(local, drafts.blocks, drafts.glosses);
+    } catch (error) {
+      notice(`No se pudo preparar la restitución: ${error instanceof Error ? error.message : 'la copia local está incompleta'}.`);
+      return;
+    }
+    let result;
+    try {
+      result = await api.submitCanonicalBatch(plan.entries);
+    } catch {
+      notice('No se pudo restituir: se perdió la conexión. La copia local sigue intacta.');
+      return;
+    }
+    if (result.status === 'rejected') {
+      notice(`No se pudo restituir: ${result.reason}. La copia local sigue intacta.`);
+      return;
+    }
+    await discardLocalWorkFor(source);
+    await held.keepCursor(taking.upTo);
+    waiting = null;
+    contested = new Set();
+    pages = pages.filter((page) => page.id !== source.id);
+    workspace.trace = workspace.trace.filter((step) => step.page !== source.id);
+    saveTrace(workspace.trace);
+    await held.forgetPage(source.id);
+    pages.unshift({
+      id: plan.page, title: local.title, visibility: 'private',
+      blockCount: local.blocks.length, linkCount: 0,
+    });
+    await held.keepIndex(pages);
+    clearDeletedPageMark();
+    await openPage(plan.page, null, { replaceRoute: true });
+    notice(`«${local.title}» fue restituida como una página privada nueva; la identidad borrada permanece borrada.`);
+    return;
+  }
+
+  await discardLocalWorkFor(source);
+  await held.keepCursor(taking.upTo);
+  waiting = null;
+  contested = new Set();
+  clearDeletedPageMark();
+  await recoverDeletedRoute(source.id, new Error('no such page'));
 }
 
 /**
@@ -2697,6 +2964,15 @@ async function takeWaitingWork(): Promise<void> {
 
 async function bringItOver(taking: Behind): Promise<void> {
 
+  const openBeforeTaking = workspace.activePage;
+  if (
+    openBeforeTaking !== null && taking.deletedPages.includes(openBeforeTaking) &&
+    hasLocalWorkForDeletedOpenPage()
+  ) {
+    await resolveDeletedPage(taking);
+    return;
+  }
+
   /*
    * Lo retenido de otras páginas que dejó de valer se suelta.
    *
@@ -2707,6 +2983,13 @@ async function bringItOver(taking: Behind): Promise<void> {
   for (const page of taking.staleElsewhere) await held.forgetPage(page);
 
   const open = workspace.activePage;
+  const deletedElsewhere = new Set(taking.deletedPages.filter((page) => page !== open));
+  if (deletedElsewhere.size > 0) {
+    pages = pages.filter((page) => !deletedElsewhere.has(page.id));
+    workspace.trace = workspace.trace.filter((step) => !deletedElsewhere.has(step.page));
+    saveTrace(workspace.trace);
+    await held.keepIndex(pages);
+  }
   if (taking.here > 0 && open !== null) {
     /*
      * Con plazo. Un `fetch` sin él no falla nunca sobre un túnel a medias: se queda.
@@ -2728,13 +3011,9 @@ async function bringItOver(taking: Behind): Promise<void> {
        */
       const gone = error instanceof Error && /no such page/i.test(error.message);
       if (gone) {
-        await held.forgetPage(open);
         await held.keepCursor(taking.upTo);
         waiting = null;
-        notice(
-          'La página que estabas leyendo ya no está en el corpus. Se soltó lo que ' +
-            'este aparato guardaba de ella; lo que escribiste sigue en la bandeja.',
-        );
+        await recoverDeletedRoute(open, error);
         return;
       }
       const why = error instanceof Error && error.name === 'TimeoutError'
@@ -2812,13 +3091,29 @@ async function bringItOver(taking: Behind): Promise<void> {
 let graphTurn = 0;
 let graphDelivery: AbortController | null = null;
 
+/** Hace visible que el mapa está pidiendo o componiendo una entrega. */
+function setMapBusy(working: boolean): void {
+  const eye = document.querySelector<HTMLButtonElement>('#map-panel-toggle');
+  if (eye === null) return;
+  eye.dataset['working'] = String(working);
+  eye.setAttribute('aria-busy', String(working));
+  eye.setAttribute(
+    'aria-label',
+    working ? 'Controles del mapa; mapa trabajando' : 'Controles del mapa',
+  );
+}
+
 async function drawGraph(reach = 1): Promise<void> {
-  if (workspace.activePage === null) return;
+  const graphFocus = journalMapPage ?? workspace.activePage;
+  if (graphFocus === null) return;
   const container = $('#graph');
   const turn = ++graphTurn;
   graphDelivery?.abort();
   const delivery = new AbortController();
   graphDelivery = delivery;
+  setMapBusy(true);
+
+  try {
 
   /*
    * Las páginas rectoras no necesitan el vecindario del corpus para gobernar:
@@ -2876,13 +3171,13 @@ async function drawGraph(reach = 1): Promise<void> {
   const requestedDepth = Math.min(targetDepth, Math.max(1, reach));
   try {
     data = await api.graph(
-      workspace.activePage,
+      graphFocus,
       requestedDepth,
       workspace.mapScope === 'published',
       workspace.graphView === 'graph_d4' ? 'd4' : 'spatial',
       delivery.signal,
     );
-    data = journalsInMap(data, workspace.activePage, workspace.graphJournals);
+    data = journalsInMap(data, graphFocus, workspace.graphJournals);
     data = {
       ...data,
       resources: (data.resources ?? []).filter(
@@ -2958,8 +3253,8 @@ async function drawGraph(reach = 1): Promise<void> {
 
   // La página que se está leyendo es el nodo señalado: las dos vistas hablan de
   // lo mismo y deben decirlo a la vez.
-  selectNode(workspace.activePage);
-  selectNode3D(workspace.activePage);
+  selectNode(graphFocus);
+  selectNode3D(graphFocus);
 
   const onClick = (id: string): void => {
     // @invariant GraphNodeOpensTextPage: en un teléfono, tocar un nodo abre su
@@ -2987,7 +3282,9 @@ async function drawGraph(reach = 1): Promise<void> {
     // @guarantee GraphNodesAreTheirNames. En 2D los nombres no se traslapan:
     // dos nombres uno encima de otro no son ninguno de los dos.
     // Si lo abierto es un recorrido, su hilo. Ver ThreadSettings en render.ts.
-    thread: openTrail,
+    // El foco que nace del scroll orienta el mapa, pero no convierte un tramo
+    // anterior en la página abierta ni le presta el recorrido de la cabecera.
+    thread: graphFocus === workspace.activePage ? openTrail : null,
     fontFamily:
       getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() ||
       'system-ui, sans-serif',
@@ -3080,6 +3377,10 @@ async function drawGraph(reach = 1): Promise<void> {
     window.requestAnimationFrame(() => {
       if (turn === graphTurn) void drawGraph(requestedDepth + 1);
     });
+  }
+  } finally {
+    // Una entrega abortada no apaga la señal de la que la reemplazó.
+    if (turn === graphTurn) setMapBusy(false);
   }
 }
 
@@ -3470,7 +3771,7 @@ async function openSearchResults(text: string, push = true): Promise<void> {
   openView = null;
   replica = null;
   closeSettings();
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   nameWindow(`Buscar: ${query}`);
 
   const url = searchRoute(query);
@@ -3805,7 +4106,7 @@ function wireTheme(): void {
         : `${corpus.librarian.name} no está disponible en esta superficie.`);
       return;
     }
-    void openLibrarianConversation(openView, callbacksFor(openView));
+    void openLibrarianConversation(openView, callbacksFor(openView), { kind: 'library' });
   });
 
   // Atrás y adelante son los del navegador, no un rastro propio: cada documento
@@ -4104,6 +4405,7 @@ function wireTheme(): void {
       },
       onClose: closeSettings,
       onOpenFiles: () => void openFilesAdministration(true),
+      onOpenIdentity: () => void openHumanIdentityProfile(true),
       onOpenPeople: () => void openParticipantsAdministration(true),
       onOpenAgents: () => void openAgentAdministration(true),
       onOpenSharing: () => void openSharingAdministration(true),
@@ -4401,7 +4703,12 @@ async function start(): Promise<void> {
    * presta al transporte.
    */
   api.holdsBack(
-    (pending) => pending.change.kind === 'edit_block' && contested.has(pending.change.block as string),
+    (pending) => {
+      if (pending.change.kind === 'edit_block' && contested.has(pending.change.block as string)) return true;
+      const page = openView;
+      return page !== null && waiting?.deletedPages.includes(page.id) === true &&
+        pendingBelongsTo(page, pending);
+    },
   );
 
   api.writesLocally((change, origin) => {
@@ -4421,7 +4728,7 @@ async function start(): Promise<void> {
   wireSearch();
   wireDivider();
 
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-layout]')) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#view-switch [data-layout]')) {
     button.addEventListener('click', () => setLayout(button.dataset['layout'] as WorkspaceLayout));
   }
   /*

@@ -199,14 +199,15 @@ const SHAPES = {
     '<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/>' +
     '<path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
 
-  // Tabler affiliate: la vista del grafo y sus relaciones.
+  // La vista del mapa: un centro y cinco vínculos, dibujada por Herbert.
   affiliate:
-    '<path d="M5.931 6.936l1.275 4.249m5.607 5.609l4.251 1.275"/>' +
-    '<path d="M11.683 12.317l5.759 -5.759"/>' +
-    '<path d="M4 5.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/>' +
-    '<path d="M17 5.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/>' +
-    '<path d="M17 18.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/>' +
-    '<path d="M4 15.5a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0"/>',
+    '<path d="M8.771 11.260 L4 4.5 M10.953 11.095 L15 3 M12.096 12.619 L21 11 M11.454 14.557 L17 20.5 M8.311 14.299 L3.5 18" stroke="currentColor" stroke-width="1.361" stroke-linecap="butt" fill="none"/>' +
+    '<circle cx="10" cy="13" r="2.130" stroke="currentColor" stroke-width="1.361" fill="none"/>' +
+    '<circle cx="4" cy="4.5" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="15" cy="3" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="21" cy="11" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="17" cy="20.5" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="3.5" cy="18" r="1.663" fill="currentColor" stroke="none"/>',
 
   // El ojo tachado: lo que está guardado y no se está mirando. La raya cruza
   // entero el icono para que la diferencia se vea de reojo y no haya que fijarse.
@@ -223,10 +224,10 @@ const SHAPES = {
   // La marca: tres nodos en V y los vínculos entre ellos. Dice lo que Vera es —
   // cosas, y lo que las une.
   vera:
-    '<circle cx="6.75" cy="7.5" r="2.25"/><circle cx="12" cy="16.5" r="2.25"/>' +
-    '<circle cx="17.25" cy="7.5" r="2.25"/>' +
-    '<line x1="13.13" y1="14.55" x2="16.13" y2="9.45"/>' +
-    '<line x1="7.88" y1="9.45" x2="10.88" y2="14.55"/>',
+    '<path d="M5.88 6.48 L12 17.52 L18.12 6.48" stroke-width="0.84"/>' +
+    '<circle cx="5.88" cy="6.48" r="1.92" fill="currentColor" stroke="none"/>' +
+    '<circle cx="12" cy="17.52" r="1.92" fill="currentColor" stroke="none"/>' +
+    '<circle cx="18.12" cy="6.48" r="1.92" fill="currentColor" stroke="none"/>',
 
   // Tabler topology-star-3: la vista del mapa.
   map:
@@ -334,6 +335,10 @@ const SHAPES = {
   download:
     '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>' +
     '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  // Lucide `save`: persistir el valor editado sin convertir la acción en texto.
+  save:
+    '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>' +
+    '<path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
   'file-text':
     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
     '<polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/>' +

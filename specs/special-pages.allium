@@ -121,6 +121,13 @@ contract SelfDescription {
         -- `VERA:` page remains an ordinary page and therefore keeps the normal
         -- text-and-map composition, provenance and history.
 
+    @invariant AdministrativeSurfacesUseTheirCanvas
+        -- An administrative surface without a map uses the available canvas
+        -- for operational comparison instead of inheriting the narrow reading
+        -- measure of prose. Repeated entities appear as descriptive cards with
+        -- their actions; genuinely tabular records, such as the file catalogue,
+        -- remain tables and receive enough width to preserve their columns.
+
     @invariant ConfigurationFieldsExposeTheirAuthority
         -- Every field in an administrative surface names whether its value is
         -- effective, derived or pending. A placeholder may offer an example;

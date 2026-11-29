@@ -1,0 +1,292 @@
+-- allium: 3
+-- human-identity-federation.allium
+
+-- Scope: La identidad humana estable de Vera, sus controladores reemplazables,
+--   contactos privados, recuperación, vínculos federados y agentes propios.
+-- Includes: transición desde la identidad existente, separación entre persona,
+--   autenticador, contacto, proveedor externo y concesión OAuth; continuidad
+--   entre Veras sin federar corpus ni autoridad.
+-- Excludes: ceremonia WebAuthn, protocolo OIDC, endpoints OAuth y envío de
+--   correo. Esos adaptadores implementan este modelo sin redefinirlo.
+
+use "./core.allium" as core
+use "./agent-manifest.allium" as agents
+
+enum ContactKind { email }
+enum ContactPurpose { contact | notification | recovery }
+enum ContactStatus { pending | verified | revoked }
+enum PortableIdentityStatus { active | retired }
+enum BindingKind { oidc | vera }
+enum BindingStatus { active | revoked }
+enum RecoveryStatus { proposed | completed | refused }
+enum GrantDirection { inbound_client | outbound_service }
+enum GrantStatus { active | revoked | expired }
+enum SemanticPersonLinkStatus { active | revoked }
+
+-- La raíz portable pertenece a la persona. Cada Vera conserva un participante
+-- local que puede vincularse con ella, sin convertir a esa instancia en dueña.
+entity PortableHumanIdentity {
+    id: String
+    local_participant: core/Participant
+    status: PortableIdentityStatus
+    established_at: Timestamp
+}
+
+-- Una página Persona describe a alguien dentro de una biblioteca. Puede existir
+-- sin cuenta; el participante y la raíz portable también pueden existir sin ella.
+entity SemanticPersonLink {
+    local_participant: core/Participant
+    person_page: core/Page
+    status: SemanticPersonLinkStatus
+    linked_at: Timestamp
+    revoked_at: Timestamp?
+
+    transitions status {
+        active -> revoked
+        terminal: revoked
+    }
+}
+
+-- Una Vera puede coordinar recuperación mientras la persona lo decida. La
+-- coordinación se reemplaza; no cambia la raíz ni hereda autoridad en otras.
+entity RecoveryCoordinator {
+    identity: PortableHumanIdentity
+    vera_identifier: String
+    status: active | replaced
+    appointed_at: Timestamp
+    replaced_at: Timestamp?
+}
+
+entity HumanContactPoint {
+    participant: core/Participant
+    kind: ContactKind
+    value: String
+    purposes: Set<ContactPurpose>
+    status: ContactStatus
+    created_at: Timestamp
+    verified_at: Timestamp?
+    revoked_at: Timestamp?
+
+    transitions status {
+        pending -> verified
+        pending -> revoked
+        verified -> revoked
+        terminal: revoked
+    }
+}
+
+entity FederatedIdentityBinding {
+    identity: PortableHumanIdentity
+    local_participant: core/Participant
+    kind: BindingKind
+    issuer: String
+    subject: String
+    status: BindingStatus
+    linked_at: Timestamp
+    revoked_at: Timestamp?
+
+    transitions status {
+        active -> revoked
+        terminal: revoked
+    }
+}
+
+entity RecoveryEvent {
+    identity: PortableHumanIdentity
+    requested_at: Timestamp
+    evidence: List<String>
+    status: RecoveryStatus
+    decided_at: Timestamp?
+}
+
+entity OAuthGrant {
+    participant: core/Participant
+    direction: GrantDirection
+    client_or_service: String
+    scopes: Set<String>
+    status: GrantStatus
+    granted_at: Timestamp
+    expires_at: Timestamp?
+    revoked_at: Timestamp?
+
+    transitions status {
+        active -> revoked
+        active -> expired
+        terminal: revoked, expired
+    }
+}
+
+actor HumanSubject {
+    identified_by: core/Participant where this.kind = human and this.status = active
+}
+
+contract StableHumanIdentity {
+    establish_portable_identity: (person: core/Participant) -> PortableHumanIdentity
+    add_contact: (person: core/Participant, value: String, purposes: Set<ContactPurpose>) -> HumanContactPoint
+    revoke_contact: (person: core/Participant, contact: HumanContactPoint) -> HumanContactPoint
+    link_identity: (person: core/Participant, kind: BindingKind, issuer: String, subject: String, proof: String) -> FederatedIdentityBinding
+    unlink_identity: (person: core/Participant, binding: FederatedIdentityBinding) -> FederatedIdentityBinding
+    link_semantic_person: (person: core/Participant, page: core/Page) -> SemanticPersonLink
+    unlink_semantic_person: (person: core/Participant, link: SemanticPersonLink) -> SemanticPersonLink
+
+    @invariant EveryLayerIsOptional
+        -- Una Persona semántica puede describir a alguien sin cuenta; un
+        -- participante puede actuar sin ficha; y una identidad local puede
+        -- preceder a la raíz portable. Ninguna ausencia inventa la otra capa.
+
+    @invariant APersonLinkIsExplicit
+        -- Nombre, alias, URL y correo coincidentes nunca enlazan una página con
+        -- un participante. La relación se declara y puede revocarse.
+
+    @invariant SemanticPersonDoesNotCarryPrivateControl
+        -- Passkeys, sesiones, contactos privados, sujetos OIDC y evidencia de
+        -- recuperación pertenecen al perfil de sistema, no a propiedades de la
+        -- página Persona ni a su proyección pública.
+
+    @invariant APersonLinkDoesNotGrantAuthority
+        -- Vincular la ficha no convierte a su sujeto en dueño editorial de la
+        -- página, no crea membresía y no transfiere permisos de la biblioteca.
+
+    @invariant OneCanonicalSemanticPersonPerParticipantAndVera
+        -- Una Vera puede conservar páginas históricas o ambiguas, pero sólo una
+        -- ficha Persona activa es la representación canónica de un participante.
+
+    @invariant ThePersonIsNotAKey
+        -- El participante estable conserva autoría e historia. Passkeys, llaves,
+        -- sesiones y pruebas federadas son controladores revocables y rotatorios;
+        -- perder uno no crea otra persona ni borra la anterior.
+
+    @invariant ThePortableRootBelongsToThePerson
+        -- El identificador portable no pertenece a una Vera, institución,
+        -- passkey ni proveedor. Una Vera local lo vincula con su participante y
+        -- puede coordinar recuperación, pero puede ser reemplazada sin cambiarlo.
+
+    @invariant ContactIsNotIdentity
+        -- Un correo sirve para contacto, avisos o recuperación según una decisión
+        -- explícita. Nunca es el identificador de la persona ni fusiona dos
+        -- participantes que escribieron la misma dirección.
+
+    @invariant ProviderIdentityIsIssuerAndSubject
+        -- Una identidad OIDC se reconoce por emisor y sujeto. Nombre, correo y
+        -- alias son atributos cambiantes y no sustituyen esa pareja estable.
+
+    @invariant VerificationPrecedesUse
+        -- Un contacto pendiente no envía avisos, no recupera acceso y no prueba
+        -- control. Registrar una dirección y verificarla son actos distintos.
+
+    @invariant FederationDoesNotTransferAuthority
+        -- Vincular otra Vera o un proveedor demuestra continuidad de persona.
+        -- No copia corpus, roles, permisos, agentes ni gobierno entre instancias.
+}
+
+contract RecoverableControl {
+    recover: (identity: PortableHumanIdentity, evidence: List<String>) -> RecoveryEvent
+    replace_coordinator: (identity: PortableHumanIdentity, coordinator: RecoveryCoordinator, next_vera: String) -> RecoveryCoordinator
+
+    @invariant RecoveryRotatesControlNotIdentity
+        -- Recuperar sustituye controladores perdidos y revoca los comprometidos.
+        -- El participante, su autoría, sus vínculos y sus agentes no cambian.
+
+    @invariant RecoveryIsAuditable
+        -- Toda recuperación deja evidencia, decisión y momento legibles para la
+        -- persona. Ningún proveedor externo puede reemplazarla en silencio.
+
+    @invariant NoSingleUnverifiedChannelOwnsThePerson
+        -- Un correo, una cuenta externa o una mesa de ayuda sin prueba adicional
+        -- no basta por sí sola para tomar control de la identidad.
+
+    @invariant TheCoordinatorIsReplaceable
+        -- La Vera coordinadora ayuda a reunir evidencia y registrar la rotación.
+        -- No puede impedir que la persona la reemplace ni cambiar la raíz al irse.
+}
+
+contract HumanAgentCustody {
+    list_agents: (person: core/Participant) -> Set<agents/AgentPrincipal>
+
+    @invariant AgentsBelongToPeople
+        -- Todo agente activo tiene una persona principal. Biblioteca, runtime,
+        -- modelo, cliente MCP y credencial describen dónde o cómo actúa; ninguno
+        -- se convierte en su dueño.
+
+    @invariant AgentAdministrationLivesWithThePerson
+        -- Constitución, conexiones, credenciales y revocación aparecen en el
+        -- perfil de su principal. La biblioteca sólo concede territorio y
+        -- capacidades al participante agente.
+}
+
+contract OAuthBoundary {
+    grant: (person: core/Participant, direction: GrantDirection, client_or_service: String, scopes: Set<String>) -> OAuthGrant
+    revoke: (person: core/Participant, grant: OAuthGrant) -> OAuthGrant
+
+    @invariant InboundAndOutboundGrantsAreDifferent
+        -- Autorizar a ChatGPT, Claude u otro cliente a entrar por Conecta no es
+        -- lo mismo que permitir a Vera usar Google, Microsoft, GitHub o un
+        -- proveedor de IA. Cada dirección conserva consentimiento, alcances y
+        -- revocación propios.
+
+    @invariant OAuthAuthorizesItDoesNotIdentifyByItself
+        -- Una concesión OAuth expresa qué puede hacer un cliente o servicio. La
+        -- identidad humana proviene del participante y sus pruebas de control.
+}
+
+surface PersonalIdentityProfile {
+    facing person: HumanSubject
+    context participant: core/Participant where participant = person
+
+    exposes:
+        participant.id
+        participant.name
+        for identity in PortableHumanIdentity where local_participant = person and status = active:
+            identity.id
+        for semantic in SemanticPersonLink where local_participant = person and status = active:
+            semantic.person_page
+        for contact in HumanContactPoint where participant = person and status != revoked:
+            contact.kind
+            contact.value
+            contact.purposes
+            contact.status
+        for binding in FederatedIdentityBinding where local_participant = person and status = active:
+            binding.kind
+            binding.issuer
+            binding.subject
+        for principal in agents/AgentPrincipal where human = person and status = active:
+            principal.agent
+        for grant in OAuthGrant where participant = person and status = active:
+            grant.direction
+            grant.client_or_service
+            grant.scopes
+        for recovery in RecoveryEvent where identity.local_participant = person:
+            recovery.requested_at
+            recovery.status
+            recovery.decided_at
+
+    provides:
+        AddContact(person, value, purposes)
+        RevokeContact(person, contact)
+        LinkIdentity(person, kind, issuer, subject, proof)
+        UnlinkIdentity(person, binding)
+        LinkSemanticPerson(person, page)
+        UnlinkSemanticPerson(person, semantic)
+        RecoverIdentity(person, evidence)
+        GrantOAuth(person, direction, client_or_service, scopes)
+        RevokeOAuth(person, grant)
+
+    contracts:
+        fulfils StableHumanIdentity
+        fulfils RecoverableControl
+        fulfils HumanAgentCustody
+        fulfils OAuthBoundary
+
+    @guarantee ExistingOwnerKeepsAccessDuringTransition
+        -- Adoptar este perfil envuelve al participante, passkeys, sesiones,
+        -- autoría y agentes existentes. La migración no exige correo, no revoca
+        -- controladores activos y no cambia el identificador del dueño.
+
+    @guarantee PersonalDataRemainsPrivate
+        -- Contactos, pruebas de recuperación, sujetos federados y concesiones no
+        -- aparecen en perfiles ajenos, páginas del corpus ni proyección pública.
+}
+
+open question "El paquete offline local ya rota el acceso del dueño sin cambiar su identidad; ¿qué quórum humano o institucional adicional debe exigirse al trasladar esa recuperación entre máquinas o en una Vera colectiva?"
+open question "¿Qué Vera coordina la recuperación cuando una persona participa en varias, y cómo se reemplaza esa coordinadora sin cambiar el identificador portable?"
+open question "¿Qué formato público y portable debe tener la raíz para demostrar continuidad sin volver correlacionable toda la actividad de una persona entre Veras?"

@@ -10,7 +10,8 @@
 -- Excludes:
 --   - The wire protocol and its headers (core.allium excludes network protocol)
 --   - The model behind the agent, its prompt and its reasoning
---   - Human authentication, which does not exist yet (see identity-access.allium)
+--   - Human authentication and personal recovery (see identity-access.allium
+--     and human-identity-federation.allium)
 --   - Where spoken content came from, which is a different question entirely
 --     (see voice-capture.allium)
 -- Dependencies: Participant, Membership, Block, Operation and ContributionChannel

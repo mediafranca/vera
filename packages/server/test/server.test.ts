@@ -1658,6 +1658,21 @@ describe('lecturas', () => {
     assert.ok(tail.every((op) => op.sequence > all.length - 1));
   });
 
+  it('entrega la lápida de una página después de que dejó de ser legible', async () => {
+    const before = (await get('/ops?since=0') as { sequence: number }[]).at(-1)?.sequence ?? 0;
+    const page = await write({
+      kind: 'create_page', title: 'Lápida sincronizada', visibility: 'private',
+    });
+    await write({ kind: 'remove_page', page });
+
+    const after = await get(`/ops?since=${before}`) as Array<{
+      kind: string; page: string | null; subjectId: string | null;
+    }>;
+    assert.ok(after.some((operation) =>
+      operation.kind === 'remove_page' && operation.page === page && operation.subjectId === page
+    ));
+  });
+
   it('no reporta ninguna violación de invariante', async () => {
     assert.deepEqual(await get('/invariants'), []);
   });

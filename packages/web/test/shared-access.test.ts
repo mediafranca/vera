@@ -12,7 +12,7 @@ describe('entrada por invitación', () => {
     assert.match(invitation, /shared-notice\[data-bad='true'\].*p\.danger/s);
   });
 
-  it('entra antes de ofrecer guardar el acceso con una passkey', () => {
+  it('entra antes de ofrecer guardar el acceso en el dispositivo', () => {
     assert.match(invitation, /accept\.textContent = 'Entrar a Vera'/);
     assert.match(invitation, /vera-passkey-enrollment/);
     assert.match(invitation, /export function offerPasskeyEnrollment/);
@@ -33,6 +33,8 @@ describe('entrada por invitación', () => {
     assert.match(invitation, /Estás añadiendo este dispositivo a la identidad de/);
     assert.match(invitation, /registration\/verify/);
     assert.match(invitation, /history\.replaceState/);
+    assert.match(invitation, /Nombre de este dispositivo/);
+    assert.match(invitation, /label: named\.input\.value/);
   });
 
   it('conserva la oferta al recargar hasta completarla o rechazarla explícitamente', () => {
@@ -50,10 +52,10 @@ describe('entrada por invitación', () => {
     assert.ok(mounted >= 0 && mounted < shown);
   });
 
-  it('un enlace identificado exige la passkey nombrada antes del canje', () => {
+  it('un enlace identificado exige el dispositivo registrado antes del canje', () => {
     assert.match(invitation, /authenticateNamedParticipant/);
     assert.match(invitation, /preview\.proofMode === 'identified'/);
-    assert.match(invitation, /Abrir con mi passkey/);
+    assert.match(invitation, /Confirmar mi identidad/);
     assert.match(invitation, /reenviar esta URL no concede acceso/i);
   });
 });

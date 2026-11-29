@@ -18,7 +18,7 @@ const identifier = (prefix: string): string => `${prefix}:${randomBytes(8).toStr
 
 interface Ceremony { rpID: string; origin: string }
 
-const ENROLLMENT_LIFETIME_MS = 15 * 60 * 1000;
+const ENROLLMENT_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 function humanParticipant(store: Store, claimed: string): string {
   const rows = store.db.prepare(`SELECT id FROM participants
@@ -45,9 +45,10 @@ function enrollment(store: Store, id: string, proof: string): any {
   const row = store.db.prepare(`SELECT e.*, p.name FROM authenticator_enrollments e
     JOIN participants p ON p.id=e.participant_id WHERE e.id=? AND e.proof_digest=?`)
     .get(id, digestOf(proof)) as any;
-  if (row === undefined || row.status !== 'pending' || row.expires_at <= Date.now()) {
-    throw new Error('la matrícula no existe, venció o ya fue usada');
-  }
+  if (row === undefined) throw new Error('la matrícula no existe o el secreto no coincide');
+  if (row.status === 'completed') throw new Error('la matrícula ya fue usada');
+  if (row.status !== 'pending') throw new Error('la matrícula ya no está activa');
+  if (row.expires_at <= Date.now()) throw new Error('la matrícula venció');
   return row;
 }
 
@@ -141,18 +142,19 @@ export async function registrationOptions(store: Store, enrollmentId: string, pr
   return options;
 }
 
-export function issueSession(store: Store, participant: string): { secret: string; expiresAt: number } {
+export function issueSession(store: Store, participant: string, authenticator?: string): { secret: string; expiresAt: number } {
   const secret = opaque('vera_session_');
   const now = Date.now();
   const expiresAt = now + 30 * 24 * 60 * 60 * 1000;
   store.db.prepare(`INSERT INTO human_sessions
-    (id,participant_id,proof_digest,status,began_at,expires_at,last_seen_at)
-    VALUES (?,?,?,'active',?,?,?)`).run(identifier('session'), participant, digestOf(secret), now, expiresAt, now);
+    (id,participant_id,authenticator_id,proof_digest,status,began_at,expires_at,last_seen_at)
+    VALUES (?,?,?,?,'active',?,?,?)`).run(identifier('session'), participant, authenticator ?? null,
+      digestOf(secret), now, expiresAt, now);
   return { secret, expiresAt };
 }
 
 export async function finishRegistration(store: Store, enrollmentId: string, proof: string,
-  response: RegistrationResponseJSON): Promise<{ secret: string; expiresAt: number; participant: string }> {
+  response: RegistrationResponseJSON, rawLabel?: string): Promise<{ secret: string; expiresAt: number; participant: string }> {
   const held = enrollment(store, enrollmentId, proof);
   const challenge = store.db.prepare(`SELECT * FROM webauthn_challenges
     WHERE participant_id=? AND purpose='registration' AND expires_at>?`)
@@ -160,21 +162,23 @@ export async function finishRegistration(store: Store, enrollmentId: string, pro
   if (challenge === undefined) throw new Error('el desafío de registro venció');
   const verified = await verifyRegistrationResponse({ response, expectedChallenge: challenge.challenge,
     expectedOrigin: challenge.origin, expectedRPID: challenge.rp_id, requireUserVerification: true });
-  if (!verified.verified || verified.registrationInfo === undefined) throw new Error('la passkey no pudo verificarse');
+  if (!verified.verified || verified.registrationInfo === undefined) throw new Error('el dispositivo no pudo verificarse');
   const { credential, credentialDeviceType, credentialBackedUp } = verified.registrationInfo;
+  const label = rawLabel?.trim() ?? '';
+  if (label.length === 0 || label.length > 80) throw new Error('el dispositivo necesita un nombre breve');
   store.db.exec('BEGIN');
   try {
     store.db.prepare(`INSERT INTO human_authenticators
-      (credential_id,participant_id,public_key,counter,transports,device_type,backed_up,registered_at,status)
-      VALUES (?,?,?,?,?,?,?,?,'active')`).run(credential.id, held.participant_id,
+      (credential_id,participant_id,public_key,counter,transports,device_type,backed_up,label,registered_at,status)
+      VALUES (?,?,?,?,?,?,?,?,?,'active')`).run(credential.id, held.participant_id,
         Buffer.from(credential.publicKey), credential.counter, (credential.transports ?? []).join(','),
-        credentialDeviceType, credentialBackedUp ? 1 : 0, Date.now());
+        credentialDeviceType, credentialBackedUp ? 1 : 0, label, Date.now());
     store.db.prepare(`UPDATE authenticator_enrollments SET status='completed' WHERE id=?`).run(enrollmentId);
     store.db.prepare(`DELETE FROM webauthn_challenges WHERE participant_id=? AND purpose='registration'`)
       .run(held.participant_id);
     store.db.exec('COMMIT');
   } catch (error) { store.db.exec('ROLLBACK'); throw error; }
-  return { ...issueSession(store, held.participant_id), participant: held.participant_id };
+  return { ...issueSession(store, held.participant_id, credential.id), participant: held.participant_id };
 }
 
 export async function authenticationOptions(store: Store, participant: string,
@@ -184,7 +188,7 @@ export async function authenticationOptions(store: Store, participant: string,
   const places = identities.map(() => '?').join(',');
   const credentials = store.db.prepare(`SELECT credential_id,transports FROM human_authenticators
     WHERE participant_id IN (${places}) AND status='active'`).all(...identities) as any[];
-  if (credentials.length === 0) throw new Error('no hay passkeys activas para esta identidad');
+  if (credentials.length === 0) throw new Error('no hay dispositivos registrados para esta identidad');
   const options = await generateAuthenticationOptions({ rpID: ceremony.rpID, userVerification: 'required',
     allowCredentials: credentials.map((one) => ({ id: one.credential_id,
       transports: String(one.transports).split(',').filter(Boolean) })) as any });
@@ -207,19 +211,27 @@ export async function finishAuthentication(store: Store, participant: string,
   const row = store.db.prepare(`SELECT * FROM human_authenticators
     WHERE credential_id=? AND participant_id IN (${places}) AND status='active'`)
     .get(response.id, ...identities) as any;
-  if (challenge === undefined || row === undefined) throw new Error('el desafío o la passkey no son válidos');
+  if (challenge === undefined || row === undefined) throw new Error('la confirmación o el dispositivo no son válidos');
   const credential: WebAuthnCredential = { id: row.credential_id,
     publicKey: new Uint8Array(row.public_key as Uint8Array), counter: row.counter,
     transports: String(row.transports).split(',').filter(Boolean) as any };
   const verified = await verifyAuthenticationResponse({ response, expectedChallenge: challenge.challenge,
     expectedOrigin: challenge.origin, expectedRPID: challenge.rp_id, credential,
     requireUserVerification: true });
-  if (!verified.verified) throw new Error('la passkey no pudo verificarse');
+  if (!verified.verified) throw new Error('el dispositivo no pudo verificarse');
   store.db.prepare(`UPDATE human_authenticators SET counter=? WHERE credential_id=?`)
     .run(verified.authenticationInfo.newCounter, row.credential_id);
   store.db.prepare(`DELETE FROM webauthn_challenges WHERE participant_id=? AND purpose='authentication'`)
     .run(participant);
-  return issueSession(store, participant);
+  return issueSession(store, participant, row.credential_id);
+}
+
+export function authenticatorForSession(store: Store, secret: string): string | null {
+  if (!secret.startsWith('vera_session_')) return null;
+  const row = store.db.prepare(`SELECT authenticator_id FROM human_sessions
+    WHERE proof_digest=? AND status='active' AND expires_at>?`)
+    .get(digestOf(secret), Date.now()) as { authenticator_id: string | null } | undefined;
+  return row?.authenticator_id ?? null;
 }
 
 export function participantForSession(store: Store, secret: string): string | null {

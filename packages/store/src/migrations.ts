@@ -1489,6 +1489,113 @@ const addLibrarianProposalDecisions: Migration = {
   },
 };
 
+/** 42 — conversaciones separadas por biblioteca, página o bloque. */
+const addScopedLibrarianConversations: Migration = {
+  version: 42,
+  name: 'conversaciones bibliotecarias por alcance',
+  apply(db) {
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='agent_conversations'",
+    ).get();
+    if (table === undefined) return;
+    const columns = db.prepare('PRAGMA table_info(agent_conversations)').all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'scope_kind')) {
+      db.exec("ALTER TABLE agent_conversations ADD COLUMN scope_kind TEXT NOT NULL DEFAULT 'library' CHECK (scope_kind IN ('library','page','block'))");
+    }
+    if (!columns.some((column) => column.name === 'scope_page_id')) {
+      db.exec('ALTER TABLE agent_conversations ADD COLUMN scope_page_id TEXT REFERENCES pages (id) ON DELETE SET NULL');
+    }
+    if (!columns.some((column) => column.name === 'scope_block_id')) {
+      db.exec('ALTER TABLE agent_conversations ADD COLUMN scope_block_id TEXT REFERENCES blocks (id) ON DELETE SET NULL');
+    }
+    db.exec("UPDATE agent_conversations SET title='Biblioteca' WHERE status='active' AND scope_kind='library'");
+    db.exec(`
+      DROP INDEX IF EXISTS agent_conversation_pair;
+      CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_library
+        ON agent_conversations(graph_id,human_id,agent_id)
+        WHERE status='active' AND scope_kind='library';
+      CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_page
+        ON agent_conversations(graph_id,human_id,agent_id,scope_page_id)
+        WHERE status='active' AND scope_kind='page';
+      CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_block
+        ON agent_conversations(graph_id,human_id,agent_id,scope_block_id)
+        WHERE status='active' AND scope_kind='block';
+    `);
+  },
+};
+
+/** 43 — el perfil privado envuelve la identidad existente sin sustituirla. */
+const addHumanIdentityContacts: Migration = {
+  version: 43,
+  name: 'contactos privados de identidad humana',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS participant_contact_points (
+      id TEXT PRIMARY KEY,
+      participant_id TEXT NOT NULL REFERENCES participants (id),
+      kind TEXT NOT NULL CHECK (kind IN ('email')),
+      value TEXT NOT NULL,
+      normalized_value TEXT NOT NULL,
+      purposes TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','verified','revoked')),
+      created_at INTEGER NOT NULL,
+      verified_at INTEGER,
+      revoked_at INTEGER,
+      CHECK (status <> 'verified' OR verified_at IS NOT NULL),
+      CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+    ) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS one_active_participant_contact
+      ON participant_contact_points(participant_id,kind,normalized_value)
+      WHERE status <> 'revoked'`);
+  },
+};
+
+/** 44 — cada sesión humana recuerda el dispositivo que la abrió. */
+const linkHumanSessionsToAuthenticators: Migration = {
+  version: 44,
+  name: 'sesiones humanas ligadas a dispositivos registrados',
+  apply(db) {
+    const sessions = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_sessions'").get();
+    const authenticators = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_authenticators'").get();
+    if (sessions === undefined || authenticators === undefined) return;
+    const columns = db.prepare('PRAGMA table_info(human_sessions)').all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'authenticator_id')) {
+      db.exec('ALTER TABLE human_sessions ADD COLUMN authenticator_id TEXT REFERENCES human_authenticators (credential_id)');
+    }
+    db.exec(`UPDATE human_sessions AS session
+      SET authenticator_id=(
+        SELECT credential_id FROM human_authenticators AS authenticator
+        WHERE authenticator.participant_id=session.participant_id AND authenticator.status='active'
+      )
+      WHERE authenticator_id IS NULL AND 1=(
+        SELECT count(*) FROM human_authenticators AS authenticator
+        WHERE authenticator.participant_id=session.participant_id AND authenticator.status='active'
+      )`);
+  },
+};
+
+/** 45 — paquete offline de recuperación del dueño, sin almacenar su secreto. */
+const addOwnerRecoveryPackages: Migration = {
+  version: 45,
+  name: 'paquetes offline de recuperación del dueño',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS owner_recovery_packages (
+      id TEXT PRIMARY KEY,
+      graph_id TEXT NOT NULL REFERENCES graphs (id),
+      participant_id TEXT NOT NULL REFERENCES participants (id),
+      proof_digest TEXT NOT NULL UNIQUE,
+      fingerprint TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('active','consumed','revoked')),
+      created_at INTEGER NOT NULL,
+      consumed_at INTEGER,
+      revoked_at INTEGER,
+      CHECK (status <> 'consumed' OR consumed_at IS NOT NULL),
+      CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+    ) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS one_active_owner_recovery_package
+      ON owner_recovery_packages(graph_id,participant_id) WHERE status='active'`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1531,10 +1638,42 @@ export const MIGRATIONS: readonly Migration[] = [
   addStructuredLibrarianInscription,
   addLibrarianContextPolicy,
   addLibrarianProposalDecisions,
+  addScopedLibrarianConversations,
+  addHumanIdentityContacts,
+  linkHumanSessionsToAuthenticators,
+  addOwnerRecoveryPackages,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */
 export const SCHEMA_VERSION = MIGRATIONS.reduce((top, m) => Math.max(top, m.version), 0);
+
+/**
+ * Índices que nombran columnas nuevas nacen después de migrar.
+ *
+ * `schema.sql` se ejecuta antes de las migraciones incluso sobre una base
+ * existente; allí SQLite todavía no conoce `scope_kind`. Esta reparación
+ * idempotente corre cuando toda base ya tiene la forma de destino.
+ */
+function ensureCurrentIndexes(db: DatabaseSync): void {
+  const conversations = db.prepare(
+    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='agent_conversations'",
+  ).get();
+  if (conversations === undefined) return;
+  const columns = db.prepare('PRAGMA table_info(agent_conversations)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'scope_kind')) return;
+  db.exec(`
+    DROP INDEX IF EXISTS agent_conversation_pair;
+    CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_library
+      ON agent_conversations(graph_id,human_id,agent_id)
+      WHERE status='active' AND scope_kind='library';
+    CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_page
+      ON agent_conversations(graph_id,human_id,agent_id,scope_page_id)
+      WHERE status='active' AND scope_kind='page';
+    CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_block
+      ON agent_conversations(graph_id,human_id,agent_id,scope_block_id)
+      WHERE status='active' AND scope_kind='block';
+  `);
+}
 
 function userVersion(db: DatabaseSync): number {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number } | undefined;
@@ -1574,12 +1713,16 @@ export function isFreshDatabase(db: DatabaseSync): boolean {
 export function migrate(db: DatabaseSync, fresh: boolean): void {
   if (fresh) {
     setUserVersion(db, SCHEMA_VERSION);
+    ensureCurrentIndexes(db);
     return;
   }
 
   const from = userVersion(db);
   const pending = MIGRATIONS.filter((m) => m.version > from).sort((a, b) => a.version - b.version);
-  if (pending.length === 0) return;
+  if (pending.length === 0) {
+    ensureCurrentIndexes(db);
+    return;
+  }
 
   for (const migration of pending) {
     // Fuera de la transacción a propósito: SQLite ignora este PRAGMA dentro de
@@ -1607,4 +1750,5 @@ export function migrate(db: DatabaseSync, fresh: boolean): void {
       db.exec('PRAGMA foreign_keys = ON');
     }
   }
+  ensureCurrentIndexes(db);
 }

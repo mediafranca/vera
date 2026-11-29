@@ -323,6 +323,9 @@ export interface LibrarianConversationView {
     human: string;
     agent: string;
     title: string;
+    scopeKind: 'library' | 'page' | 'block';
+    scopePageId: string | null;
+    scopeBlockId: string | null;
     status: 'active' | 'closed';
     createdAt: number;
   };
@@ -680,6 +683,13 @@ export type Change =
   | { kind: 'set_property'; page?: string; block?: string; propertyKey: string; propertyValue: string }
   | { kind: 'remove_property'; page?: string; block?: string; propertyKey: string };
 
+export interface SubmissionLineage {
+  relation: 'direct' | 'mediated' | 'derived' | 'coauthored';
+  relatedParticipant?: string;
+  sourceKind?: 'conversation' | 'recording' | 'page' | 'block' | 'document' | 'external';
+  sourceReference?: string;
+}
+
 /** Una página que cumple una pregunta, con lo que hace falta para leerla. */
 export interface QueryHit {
   id: string;
@@ -765,6 +775,44 @@ export interface ParticipantProfileView {
   } | null;
 }
 
+export type ContactPurpose = 'contact' | 'notification' | 'recovery';
+
+export interface HumanIdentityProfileView {
+  participant: { id: string; name: string; status: 'active' | 'suspended' };
+  semanticPeople: { id: string; title: string }[];
+  authenticators: { active: number; revoked: number };
+  activeSessions: number;
+  devices: {
+    id: string;
+    label: string;
+    registeredAt: number;
+    lastSeenAt: number | null;
+    activeSessions: number;
+    current: boolean;
+    backedUp: boolean;
+  }[];
+  contacts: {
+    id: string;
+    kind: 'email';
+    value: string;
+    purposes: ContactPurpose[];
+    status: 'pending' | 'verified';
+    createdAt: number;
+    verifiedAt: number | null;
+  }[];
+  recoveryPackages: {
+    id: string;
+    fingerprint: string;
+    status: 'active' | 'consumed' | 'revoked';
+    createdAt: number;
+    consumedAt: number | null;
+    revokedAt: number | null;
+  }[];
+  agents: { id: string; name: string; status: 'active' | 'suspended';
+    scopes: Array<'read' | 'write' | 'discard' | 'capture'> }[];
+  transition: 'existing_identity_preserved';
+}
+
 export interface ParticipantIdentityView {
   id: string;
   name: string;
@@ -778,6 +826,7 @@ export interface ParticipantIdentityView {
   activeSessions: number;
   authenticators: number;
   permissions: number;
+  scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
   canErase: boolean;
   retainedBy: string[];
   principal: { id: string; name: string; status: 'active' | 'suspended' } | null;
@@ -1211,7 +1260,7 @@ export const api = {
     return response.blob();
   },
 
-  askLibrarian: (said: { pageId: string; blockId?: string; text: string; conversationId?: string; recordingId?: string; dialecticBypass?: boolean }) =>
+  askLibrarian: (said: { pageId: string; blockId?: string; scopeKind?: 'library' | 'page' | 'block'; text: string; conversationId?: string; recordingId?: string; dialecticBypass?: boolean }) =>
     json<LibrarianRequestView>('/librarian/requests', {
       method: 'POST',
       body: JSON.stringify(said),
@@ -1239,18 +1288,34 @@ export const api = {
   ),
 
   /** La conversación durable completa; el contexto de cada turno sigue visible. */
-  librarianConversation: (id?: string) => json<LibrarianConversationView>(
-    id === undefined ? '/librarian/conversation' : `/librarian/conversation?id=${encodeURIComponent(id)}`,
-  ),
+  librarianConversation: (id?: string, scope?: { kind: 'library' | 'page' | 'block'; pageId?: string; blockId?: string }) => {
+    const query = new URLSearchParams();
+    if (id !== undefined) query.set('id', id);
+    else if (scope !== undefined) {
+      query.set('scope', scope.kind);
+      if (scope.pageId !== undefined) query.set('page', scope.pageId);
+      if (scope.blockId !== undefined) query.set('block', scope.blockId);
+    }
+    const suffix = query.size === 0 ? '' : `?${query.toString()}`;
+    return json<LibrarianConversationView>(`/librarian/conversation${suffix}`);
+  },
 
   librarianConversations: () => json<LibrarianConversationSummary[]>('/librarian/conversations'),
 
-  createLibrarianConversation: (title?: string) => json<LibrarianConversationSummary>('/librarian/conversations', {
-    method: 'POST', body: JSON.stringify(title === undefined ? {} : { title }),
+  createLibrarianConversation: (scope: { kind: 'library' | 'page' | 'block'; pageId?: string; blockId?: string }, title?: string) => json<LibrarianConversationSummary>('/librarian/conversations', {
+    method: 'POST', body: JSON.stringify({
+      ...(title === undefined ? {} : { title }), scopeKind: scope.kind,
+      ...(scope.pageId === undefined ? {} : { pageId: scope.pageId }),
+      ...(scope.blockId === undefined ? {} : { blockId: scope.blockId }),
+    }),
   }),
 
   activateLibrarianConversation: (id: string) => json<LibrarianConversationSummary>(
     `/librarian/conversations/${encodeURIComponent(id)}/activate`, { method: 'POST' },
+  ),
+
+  closeLibrarianConversation: (id: string) => json<LibrarianConversationSummary>(
+    `/librarian/conversations/${encodeURIComponent(id)}/close`, { method: 'POST' },
   ),
 
   /*
@@ -1800,6 +1865,24 @@ export const api = {
   participantProfile: (participant: string) =>
     json<ParticipantProfileView>(`/participants/${encodeURIComponent(participant)}`),
 
+  humanIdentity: () => json<HumanIdentityProfileView>('/human-identity'),
+
+  addHumanContact: (value: string, purposes: ContactPurpose[]) =>
+    json<{ contact: HumanIdentityProfileView['contacts'][number] }>('/human-identity/contacts', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value, purposes }),
+    }),
+
+  revokeHumanContact: (contact: string) =>
+    json<{ status: 'revoked' }>(`/human-identity/contacts/${encodeURIComponent(contact)}`, { method: 'DELETE' }),
+
+  renameRegisteredDevice: (device: string, label: string) =>
+    json<{ status: 'renamed' }>(`/human-identity/devices/${encodeURIComponent(device)}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label }),
+    }),
+
+  revokeRegisteredDevice: (device: string) =>
+    json<{ revokedSessions: number }>(`/human-identity/devices/${encodeURIComponent(device)}`, { method: 'DELETE' }),
+
   participants: () => json<ParticipantDirectoryView>('/participants'),
 
   declareParticipant: (name: string, kind: 'human' | 'agent', principal?: string) =>
@@ -1916,6 +1999,7 @@ export const api = {
     entries: readonly {
       change: Change;
       channel?: 'typed_text' | 'drawn' | 'walked';
+      lineage?: SubmissionLineage;
     }[],
     expectedSequence?: number,
     ifRevisions?: Record<string, string>,
@@ -1936,6 +2020,9 @@ export const api = {
           originId: origin,
           changes: entries.map((entry) => named(entry.change)),
           channels: entries.map((entry) => entry.channel ?? 'typed_text'),
+          ...(entries.some((entry) => entry.lineage !== undefined)
+            ? { lineages: entries.map((entry) => entry.lineage ?? { relation: 'direct' }) }
+            : {}),
           ...(expectedSequence === undefined ? {} : { expectedSequence }),
           ...(ifRevisions === undefined ? {} : { ifRevisions }),
         }),

@@ -160,10 +160,11 @@ function renderNode(node: PresentationNode, options: RenderOptions, depth = 0): 
   return host;
 }
 
-type SpatialMedium = 'image' | 'drawing' | 'diagram' | 'executable' | 'iframe' | 'map' | 'table' | 'video';
+type SpatialMedium = 'image' | 'drawing' | 'diagram' | 'executable' | 'iframe' | 'map' | 'svg' | 'table' | 'video';
 
 function spatialKind(host: HTMLElement): SpatialMedium | null {
   let medium = host;
+  if (medium.matches('.executable-svg')) return 'svg';
   if (medium.matches('.executable')) return 'executable';
   if (
     medium.matches('.embed') &&
@@ -184,6 +185,7 @@ function spatialKind(host: HTMLElement): SpatialMedium | null {
     medium = medium.firstElementChild as HTMLElement;
   }
 
+  if (medium.matches('.executable-svg')) return 'svg';
   if (medium.matches('img, svg')) return 'image';
   if (medium.matches('video')) return 'video';
   return null;
@@ -211,11 +213,20 @@ function spatialMedium(body: HTMLElement): SpatialMedium | null {
   return kind;
 }
 
+/** Un esquema alto puede vivir dentro de una lámina documental, no sólo serla. */
+export function containsTallPresentationMedium(slide: Pick<ParentNode, 'querySelector'>): boolean {
+  return slide.querySelector('.mermaid-figure, .executable-svg') !== null;
+}
+
 /** Marca sólo las láminas cuyo medio debe medir contra el viewport. */
 function classifySpatialSlides(slides: HTMLElement): void {
   for (const slide of slides.querySelectorAll<HTMLElement>(':scope > section')) {
     const body = slide.querySelector<HTMLElement>(':scope > .presentation-block > .body');
     const medium = body === null ? null : spatialMedium(body);
+    slide.classList.toggle(
+      'presentation-tall-medium',
+      containsTallPresentationMedium(slide),
+    );
     slide.classList.toggle('presentation-spatial', medium !== null);
     if (medium === null) delete slide.dataset['presentationMedium'];
     else slide.dataset['presentationMedium'] = medium;
