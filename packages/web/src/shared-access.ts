@@ -92,6 +92,18 @@ const notice = (main: HTMLElement, said: string, bad = false): void => {
   node.dataset['bad'] = String(bad); node.textContent = said;
 };
 
+const suggestedDeviceName = (): string => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+  ? 'Mi teléfono' : 'Mi computador';
+
+function deviceNameField(): { field: HTMLLabelElement; input: HTMLInputElement } {
+  const field = document.createElement('label'); field.className = 'invitation-field';
+  field.textContent = 'Nombre de este dispositivo';
+  const input = document.createElement('input'); input.required = true; input.maxLength = 80;
+  input.autocomplete = 'off'; input.value = suggestedDeviceName();
+  field.append(input);
+  return { field, input };
+}
+
 async function authenticateNamedParticipant(participant: string): Promise<void> {
   const current = await fetch('/human-auth/me', { credentials: 'same-origin' });
   if (current.ok) {
@@ -110,10 +122,10 @@ async function invitation(id: string, secret: string): Promise<void> {
     main.querySelector('h1')!.textContent = preview.space;
     const detail = document.createElement('p'); detail.className = 'invitation-detail';
     detail.textContent = preview.proofMode === 'identified'
-      ? `Enlace privado para ${preview.participantName}. Sólo su passkey puede abrirlo; reenviar esta URL no concede acceso. Vence ${new Date(preview.expiresAt).toLocaleString()}.`
+      ? `Enlace privado para ${preview.participantName}. Debe confirmar su identidad desde un dispositivo registrado; reenviar esta URL no concede acceso. Vence ${new Date(preview.expiresAt).toLocaleString()}.`
       : `Invitación para ${preview.participantName}. Acceso ${preview.permissions.join(', ')}. Vence ${new Date(preview.expiresAt).toLocaleString()}.`;
     const accept = document.createElement('button');
-    accept.textContent = preview.proofMode === 'identified' ? 'Abrir con mi passkey' : 'Entrar a Vera';
+    accept.textContent = preview.proofMode === 'identified' ? 'Confirmar mi identidad' : 'Entrar a Vera';
     accept.onclick = () => void (async () => {
       accept.disabled = true;
       notice(main, preview.proofMode === 'identified' ? 'Comprobando tu identidad…' : 'Activando tu acceso…');
@@ -166,17 +178,17 @@ async function collectiveInvitation(id: string, secret: string): Promise<void> {
 async function login(): Promise<void> {
   const main = shell('Entrar a Vera');
   const detail = document.createElement('p'); detail.className = 'invitation-detail';
-  detail.textContent = 'Usa tu passkey. Vera comprueba tu identidad y luego aplica el rol que esté vigente para ti.';
+  detail.textContent = 'Confirma desde uno de tus dispositivos registrados. Vera comprueba tu identidad y luego aplica el rol que esté vigente para ti.';
   const field = document.createElement('label'); field.className = 'invitation-field'; field.textContent = 'Tu identidad';
   const identity = document.createElement('input');
   identity.placeholder = 'Nombre o identificador'; identity.autocomplete = 'username webauthn';
   identity.value = localStorage.getItem('vera-human:instance') ?? '';
   field.append(identity);
-  const enter = document.createElement('button'); enter.textContent = 'Entrar con passkey';
+  const enter = document.createElement('button'); enter.textContent = 'Entrar';
   enter.onclick = () => void (async () => {
     const participant = identity.value.trim();
     if (participant === '') { identity.focus(); notice(main, 'Escribe tu nombre o identificador.', true); return; }
-    enter.disabled = true; notice(main, 'Esperando la passkey…');
+    enter.disabled = true; notice(main, 'Esperando la confirmación del dispositivo…');
     try {
       const options = await json('/human-auth/authentication/options', 'POST', { participant });
       const response = await startAuthentication({ optionsJSON: options });
@@ -223,6 +235,7 @@ export function offerPasskeyEnrollment(): void {
   }
   const consequence = document.createElement('p');
   consequence.textContent = 'Si eliges “Ahora no”, seguirás dentro con esta sesión. Si la pierdes, necesitarás otra invitación.';
+  const named = deviceNameField();
   const actions = document.createElement('div'); actions.className = 'dialog-actions';
   const later = document.createElement('button'); later.textContent = 'Ahora no';
   const create = document.createElement('button'); create.className = 'dialog-primary-action'; create.textContent = 'Guardar mi acceso aquí';
@@ -236,7 +249,7 @@ export function offerPasskeyEnrollment(): void {
     try {
       const options = await json('/human-auth/registration/options', 'POST', pending);
       const response = await startRegistration({ optionsJSON: options });
-      await json('/human-auth/registration/verify', 'POST', { ...pending, response });
+      await json('/human-auth/registration/verify', 'POST', { ...pending, response, label: named.input.value });
       sessionStorage.removeItem('vera-passkey-enrollment');
       title.textContent = 'Acceso guardado';
       explanation.textContent = 'Podrás volver a entrar confirmando con este dispositivo.';
@@ -245,12 +258,12 @@ export function offerPasskeyEnrollment(): void {
       done.onclick = () => dialog.close(); actions.append(done);
     } catch (error) {
       create.disabled = false; later.disabled = false; create.textContent = 'Volver a intentar';
-      consequence.textContent = error instanceof Error ? error.message : 'No se pudo guardar el acceso. Puedes intentarlo nuevamente o seguir sin passkey.';
+      consequence.textContent = error instanceof Error ? error.message : 'No se pudo guardar el acceso. Puedes intentarlo nuevamente o seguir con esta sesión.';
       consequence.dataset['bad'] = 'true';
     }
   })();
   dialog.addEventListener('close', () => dialog.remove());
-  dialog.append(title, explanation, steps, consequence, actions);
+  dialog.append(title, explanation, steps, named.field, consequence, actions);
   document.body.append(dialog); dialog.showModal();
 }
 
@@ -259,8 +272,9 @@ async function deviceEnrollment(enrollment: string, secret: string, returnTo: st
   const main = shell('Añadir este dispositivo', 'Vera · acceso');
   const detail = document.createElement('p'); detail.className = 'invitation-detail';
   detail.textContent = 'Comprobando para quién es este acceso…';
+  const named = deviceNameField();
   const add = document.createElement('button'); add.textContent = 'Añadir este dispositivo'; add.hidden = true;
-  main.append(detail, add);
+  main.append(detail, named.field, add);
   try {
     const options = await json('/human-auth/registration/options', 'POST', { enrollment, secret });
     const name = String(options?.user?.displayName ?? options?.user?.name ?? 'esta identidad');
@@ -270,7 +284,7 @@ async function deviceEnrollment(enrollment: string, secret: string, returnTo: st
       add.disabled = true; add.textContent = 'Esperando confirmación…';
       try {
         const response = await startRegistration({ optionsJSON: options });
-        await json('/human-auth/registration/verify', 'POST', { enrollment, secret, response });
+        await json('/human-auth/registration/verify', 'POST', { enrollment, secret, response, label: named.input.value });
         location.assign(returnTo);
       } catch (error) {
         notice(main, error instanceof Error ? error.message : 'No se pudo añadir este dispositivo.', true);
@@ -291,25 +305,28 @@ async function deviceEnrollment(enrollment: string, secret: string, returnTo: st
  * sobre una identidad que ya es dueña del grafo.
  */
 async function ownerEnrollment(enrollment: string, secret: string): Promise<void> {
-  const main = shell('Tu passkey');
+  const main = shell('Registrar este dispositivo');
   const detail = document.createElement('p'); detail.className = 'invitation-detail';
-  detail.textContent = 'Esta matrícula la autorizaste desde la máquina que sostiene tu corpus. Registra una passkey para entrar como quien eres.';
-  const register = document.createElement('button'); register.textContent = 'crear mi passkey';
+  detail.textContent = 'Esta matrícula la autorizaste desde la máquina que sostiene tu corpus. Registra este dispositivo para entrar como quien eres.';
+  const named = deviceNameField();
+  const register = document.createElement('button'); register.textContent = 'Registrar este dispositivo';
   register.onclick = () => void (async () => {
-    register.disabled = true; notice(main, 'Preparando la passkey…');
+    register.disabled = true; notice(main, 'Preparando el dispositivo…');
     try {
       const options = await json('/human-auth/registration/options', 'POST', { enrollment, secret });
       const response = await startRegistration({ optionsJSON: options });
-      const registered = await json('/human-auth/registration/verify', 'POST', { enrollment, secret, response });
+      const registered = await json('/human-auth/registration/verify', 'POST', {
+        enrollment, secret, response, label: named.input.value,
+      });
       localStorage.setItem('vera-human:instance', registered.participant);
       location.assign('/');
     } catch (error) {
-      notice(main, error instanceof Error ? error.message : 'No se pudo registrar la passkey.', true);
+      notice(main, error instanceof Error ? error.message : 'No se pudo registrar el dispositivo.', true);
       register.textContent = 'volver a intentar';
       register.disabled = false;
     }
   })();
-  main.append(detail, register);
+  main.append(detail, named.field, register);
 }
 
 export function handlesSharedAccess(): boolean {

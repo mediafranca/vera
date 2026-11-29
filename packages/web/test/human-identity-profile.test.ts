@@ -14,6 +14,11 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Mientras estén pendientes no pueden usarse/);
     assert.match(profile, /Mis agentes/);
     assert.match(profile, /Persona en la biblioteca/);
+    assert.match(profile, /Mis dispositivos/);
+    assert.match(profile, /Vera permanece abierta en cada dispositivo registrado/);
+    assert.match(profile, /Agregar dispositivo/);
+    assert.match(profile, /Quitar dispositivo/);
+    assert.match(profile, /Registra otro dispositivo antes de quitar el último/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /className = 'configuration-control'/);
     assert.match(profile, /className = 'settings-action'/);

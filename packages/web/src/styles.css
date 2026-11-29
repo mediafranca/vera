@@ -6361,6 +6361,24 @@ body.settings-open #text {
 .participant-profile-error { margin: 3rem auto; width: min(48rem, calc(100% - 2rem)); }
 
 .human-identity-note { max-width: 44rem; color: var(--text-dim); }
+.registered-device-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.registered-device-card {
+  box-sizing: border-box;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: .65rem;
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+}
+.registered-device-card > strong { display: block; font-family: var(--font-ui); }
+.registered-device-card .human-identity-note { margin: .45rem 0 .85rem; font-size: .86rem; line-height: 1.45; }
+.registered-device-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .human-contact-list li { display: flex; align-items: baseline; gap: .55rem; margin-bottom: .55rem; }
 .human-contact-list small { color: var(--text-dim); }
 .human-contact-list button { margin-left: auto; }

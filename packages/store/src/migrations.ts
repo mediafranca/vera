@@ -1549,6 +1549,30 @@ const addHumanIdentityContacts: Migration = {
   },
 };
 
+/** 44 — cada sesión humana recuerda el dispositivo que la abrió. */
+const linkHumanSessionsToAuthenticators: Migration = {
+  version: 44,
+  name: 'sesiones humanas ligadas a dispositivos registrados',
+  apply(db) {
+    const sessions = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_sessions'").get();
+    const authenticators = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_authenticators'").get();
+    if (sessions === undefined || authenticators === undefined) return;
+    const columns = db.prepare('PRAGMA table_info(human_sessions)').all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'authenticator_id')) {
+      db.exec('ALTER TABLE human_sessions ADD COLUMN authenticator_id TEXT REFERENCES human_authenticators (credential_id)');
+    }
+    db.exec(`UPDATE human_sessions AS session
+      SET authenticator_id=(
+        SELECT credential_id FROM human_authenticators AS authenticator
+        WHERE authenticator.participant_id=session.participant_id AND authenticator.status='active'
+      )
+      WHERE authenticator_id IS NULL AND 1=(
+        SELECT count(*) FROM human_authenticators AS authenticator
+        WHERE authenticator.participant_id=session.participant_id AND authenticator.status='active'
+      )`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1593,6 +1617,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addLibrarianProposalDecisions,
   addScopedLibrarianConversations,
   addHumanIdentityContacts,
+  linkHumanSessionsToAuthenticators,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

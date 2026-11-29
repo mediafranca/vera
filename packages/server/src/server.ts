@@ -242,7 +242,9 @@ import {
 import {
   addHumanContactPoint,
   humanIdentityProfile,
+  renameRegisteredDevice,
   revokeHumanContactPoint,
+  revokeRegisteredDevice,
 } from './human-identity-profile.ts';
 import {
   activeManifest,
@@ -342,6 +344,7 @@ import {
 } from './shared-spaces.ts';
 import {
   authenticationOptions,
+  authenticatorForSession,
   beginDeviceEnrollment,
   ceremonyFor,
   finishAuthentication,
@@ -5852,9 +5855,39 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
     if (request.method === 'GET' && path === '/human-identity') {
       try {
-        send(response, 200, humanIdentityProfile(store, who.participant));
+        const sessionSecret = cookie('vera_session');
+        send(response, 200, humanIdentityProfile(store, who.participant,
+          authenticatorForSession(store, sessionSecret)));
       } catch (error) {
         send(response, 403, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'PATCH' && /^\/human-identity\/devices\/[^/]+$/.test(path)) {
+      const participant = participantForSession(store, cookie('vera_session'));
+      if (participant === null) { send(response, 401, { error: 'hace falta una sesión humana activa' }); return; }
+      try {
+        const credential = decodeURIComponent(path.slice('/human-identity/devices/'.length));
+        const body = await readSmallJson();
+        if (!renameRegisteredDevice(store, participant, credential, body['label'])) {
+          send(response, 404, { error: 'el dispositivo no existe en este perfil' }); return;
+        }
+        send(response, 200, { status: 'renamed' });
+      } catch (error) {
+        send(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'DELETE' && /^\/human-identity\/devices\/[^/]+$/.test(path)) {
+      const participant = participantForSession(store, cookie('vera_session'));
+      if (participant === null) { send(response, 401, { error: 'hace falta una sesión humana activa' }); return; }
+      try {
+        const credential = decodeURIComponent(path.slice('/human-identity/devices/'.length));
+        send(response, 200, revokeRegisteredDevice(store, participant, credential));
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
       }
       return;
     }
@@ -6317,7 +6350,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         try {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, any>;
           const made = await finishRegistration(store, String(body['enrollment'] ?? ''),
-            String(body['secret'] ?? ''), body['response']);
+            String(body['secret'] ?? ''), body['response'],
+            typeof body['label'] === 'string' ? body['label'] : undefined);
           completeOwnerBootstrapIfDue(store, owner.id, made.participant);
           setHumanSession(made.secret, made.expiresAt);
           send(response, 201, { participant: made.participant, expiresAt: made.expiresAt });

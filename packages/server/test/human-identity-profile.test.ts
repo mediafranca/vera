@@ -5,7 +5,9 @@ import { openStore, saveParticipant } from '@vera/store';
 import {
   addHumanContactPoint,
   humanIdentityProfile,
+  renameRegisteredDevice,
   revokeHumanContactPoint,
+  revokeRegisteredDevice,
 } from '../src/human-identity-profile.ts';
 
 describe('perfil privado de identidad humana', () => {
@@ -21,23 +23,48 @@ describe('perfil privado de identidad humana', () => {
       VALUES (?, ?, X'01', 0, 'internal', 'singleDevice', 0, 'Alexei', 1, 'active')`)
       .run('credential:alexei', 'participant:herbert');
     store.db.prepare(`INSERT INTO human_sessions
-      (id,participant_id,proof_digest,status,began_at,expires_at,last_seen_at)
-      VALUES (?,?,?,'active',?,?,?)`)
-      .run('session:1', 'participant:herbert', 'digest:1', 1, Date.now() + 60_000, 1);
+      (id,participant_id,authenticator_id,proof_digest,status,began_at,expires_at,last_seen_at)
+      VALUES (?,?,?,?,'active',?,?,?)`)
+      .run('session:1', 'participant:herbert', 'credential:alexei', 'digest:1', 1, Date.now() + 60_000, 1);
     store.db.prepare(`INSERT INTO pages (id,graph_id,title,title_key,visibility,created_at)
       VALUES ('page:herbert','graph:1','Herbert Spencer','herbert spencer','private',1)`).run();
     store.db.prepare(`INSERT INTO property_assignments (id,graph_id,page_id,key,value)
       VALUES ('prop:herbert:type','graph:1','page:herbert','tipo','Persona'),
              ('prop:herbert:participant','graph:1','page:herbert','identidad participante','participant:herbert')`).run();
 
-    const profile = humanIdentityProfile(store, 'participant:herbert');
+    const profile = humanIdentityProfile(store, 'participant:herbert', 'credential:alexei');
     assert.equal(profile.participant.id, 'participant:herbert');
     assert.deepEqual(profile.authenticators, { active: 1, revoked: 0 });
     assert.equal(profile.activeSessions, 1);
+    assert.deepEqual(profile.devices.map((one) => ({ label: one.label, current: one.current,
+      activeSessions: one.activeSessions })), [{ label: 'Alexei', current: true, activeSessions: 1 }]);
     assert.deepEqual(profile.semanticPeople.map((one) => ({ ...one })),
       [{ id: 'page:herbert', title: 'Herbert Spencer' }]);
     assert.deepEqual(profile.agents.map((one) => one.id), ['participant:cotito']);
     assert.equal(profile.transition, 'existing_identity_preserved');
+    store.close();
+  });
+
+  it('nombra y revoca un dispositivo junto con sus sesiones sin permitir quitar el último', () => {
+    const store = openStore({ path: ':memory:' });
+    saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });
+    for (const [credential, label] of [
+      ['credential:alexei', 'Alexei'], ['credential:phone', 'Teléfono'],
+    ] as Array<[string, string]>) {
+      store.db.prepare(`INSERT INTO human_authenticators
+        (credential_id,participant_id,public_key,counter,transports,device_type,backed_up,label,registered_at,status)
+        VALUES (?, ?, X'01', 0, 'internal', 'singleDevice', 0, ?, 1, 'active')`)
+        .run(credential, 'participant:herbert', label);
+    }
+    store.db.prepare(`INSERT INTO human_sessions
+      (id,participant_id,authenticator_id,proof_digest,status,began_at,expires_at,last_seen_at)
+      VALUES ('session:phone','participant:herbert','credential:phone','digest:phone','active',1,?,1)`)
+      .run(Date.now() + 60_000);
+    assert.equal(renameRegisteredDevice(store, 'participant:herbert', 'credential:phone', ' Mi Pixel '), true);
+    assert.equal(humanIdentityProfile(store, 'participant:herbert').devices[1]?.label, 'Mi Pixel');
+    assert.deepEqual(revokeRegisteredDevice(store, 'participant:herbert', 'credential:phone'), { revokedSessions: 1 });
+    assert.throws(() => revokeRegisteredDevice(store, 'participant:herbert', 'credential:alexei'), /último/);
+    assert.throws(() => renameRegisteredDevice(store, 'participant:herbert', 'credential:alexei', ' '), /nombre breve/);
     store.close();
   });
 

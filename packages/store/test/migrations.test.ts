@@ -283,6 +283,27 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('liga sesiones existentes cuando la persona tiene un solo dispositivo activo', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE human_authenticators (
+        credential_id TEXT PRIMARY KEY, participant_id TEXT, status TEXT
+      ) STRICT;
+      CREATE TABLE human_sessions (
+        id TEXT PRIMARY KEY, participant_id TEXT, proof_digest TEXT, status TEXT
+      ) STRICT;
+      INSERT INTO human_authenticators VALUES ('credential:alexei','participant:herbert','active');
+      INSERT INTO human_sessions VALUES ('session:1','participant:herbert','digest:1','active');
+    `);
+    const migration = MIGRATIONS.find((one) => one.version === 44);
+    assert.ok(migration);
+    migration.apply(db);
+    assert.equal((db.prepare('SELECT authenticator_id FROM human_sessions').get() as {
+      authenticator_id: string | null;
+    }).authenticator_id, 'credential:alexei');
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`
