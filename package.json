@@ -40,6 +40,8 @@
     "initialize": "node packages/server/src/initialize.ts",
     "owner:credential": "node packages/server/src/issue-owner.ts",
     "owner:enroll-passkey": "node packages/server/src/enroll-owner-passkey.ts",
+    "owner:create-recovery-kit": "node packages/server/src/create-owner-recovery-kit.ts",
+    "owner:recover-from-kit": "node packages/server/src/recover-owner-from-kit.ts",
     "project:public": "node packages/store/src/public-project-cli.ts",
     "backup:data": "./scripts/backup-data.sh",
     "dev": "trap 'kill 0' INT TERM EXIT; npm run watch --workspace @vera/web & npm run serve",

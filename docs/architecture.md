@@ -372,6 +372,9 @@ es el único acto que el grafo no puede enseñarte después.
 - Cookies de sesión `HttpOnly` y `SameSite=Strict`, con `Secure` bajo HTTPS.
 - Alta local del dueño, incorporación de dispositivos, invitaciones,
   revocación y sustitución de acceso sin cambiar la identidad.
+- Paquete offline del dueño, de un solo uso y canje exclusivamente local: Vera
+  guarda sólo su digest y una huella reconocible; consumirlo rota dispositivos
+  y sesiones y abre una matrícula para la misma persona.
 - Perfil privado aditivo: adopta la identidad y los agentes existentes sin
   exigir correo ni revocar credenciales activas.
 
@@ -379,7 +382,8 @@ es el único acto que el grafo no puede enseñarte después.
 
 - Verificación y envío efectivo a los contactos declarados.
 - Vínculos OIDC con Google, Microsoft y GitHub.
-- Recuperación portable con paquete offline y quórum humano o institucional.
+- Quórum humano o institucional y traslado gobernado de la coordinadora de
+  recuperación; el paquete offline local ya está construido.
 - Los dos adaptadores OAuth: servicio externo usado por Vera y cliente externo
   autorizado a entrar por Vera Conecta.
 - Publicación: `OnlySiteOwnerPublishes` ya impide que un agente publique.

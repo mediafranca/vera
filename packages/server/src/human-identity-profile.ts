@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { Store } from '@vera/store';
 import { participantAliases } from './participant-identities.ts';
 import { SCOPES, type Scope } from './credentials.ts';
+import { listOwnerRecoveryPackages, type OwnerRecoveryPackageView } from './owner-recovery-kit.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -34,6 +35,7 @@ export interface HumanIdentityProfile {
   activeSessions: number;
   devices: RegisteredDevice[];
   contacts: HumanContactPoint[];
+  recoveryPackages: OwnerRecoveryPackageView[];
   agents: Array<{ id: string; name: string; status: 'active' | 'suspended'; scopes: Scope[] }>;
   transition: 'existing_identity_preserved';
 }
@@ -147,6 +149,7 @@ export function humanIdentityProfile(store: Store, participant: string,
     activeSessions: sessions.amount,
     devices,
     contacts,
+    recoveryPackages: listOwnerRecoveryPackages(store, participant),
     agents: agents.map((agent) => ({ ...agent, scopes: SCOPES.filter((scope) =>
       scopesByAgent.get(agent.id)?.has(scope) === true) })),
     transition: 'existing_identity_preserved',

@@ -40,3 +40,28 @@ local: siete diarios, cuatro semanales y seis mensuales.
 
 Los snapshots etiquetados `pre-exposure-compaction` son puntos de recuperación
 manuales y quedan fuera de la poda temporal ordinaria.
+
+## Paquete offline de identidad
+
+El respaldo conserva el corpus; el paquete offline conserva una vía soberana
+para volver a registrar al dueño si se pierden todos sus dispositivos. Se crea
+desde la máquina que custodia la SQLite y se escribe con permisos `0600`:
+
+```sh
+npm run owner:create-recovery-kit -- /ruta/vera.sqlite /ruta/externa/recuperacion.json
+```
+
+Vera almacena sólo el digest del secreto y una huella breve. El archivo debe
+salir del equipo —papel, memoria cifrada u otro soporte bajo custodia del dueño—
+y no se adjunta a Git, al respaldo de Vera ni a mensajería. Crear otro paquete
+revoca el anterior.
+
+El canje ocurre también fuera de HTTP, desde la máquina que abre el corpus:
+
+```sh
+npm run owner:recover-from-kit -- /ruta/vera.sqlite /ruta/externa/recuperacion.json
+```
+
+Consumirlo revoca passkeys y sesiones activas, invalida el paquete y emite una
+matrícula breve para registrar otra passkey del mismo participante. Autoría,
+roles, agentes y permisos permanecen intactos.

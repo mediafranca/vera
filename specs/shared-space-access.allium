@@ -50,6 +50,8 @@ contract HumanAccess {
     authenticate: (authenticator: HumanAuthenticator) -> HumanSession
     end_session: (session: HumanSession) -> HumanSession
     recover_owner: (owner: core/Participant) -> AuthenticatorEnrollment
+    create_recovery_package: (owner: core/Participant) -> OwnerRecoveryPackage
+    consume_recovery_package: (owner: core/Participant, package: OwnerRecoveryPackage, proof: String) -> AuthenticatorEnrollment
 
     @invariant AnAuthenticatorProvesAParticipant
         -- A passkey or a federated Vera assertion proves one stable Participant.
@@ -310,6 +312,7 @@ enum CriterionStatus { active | removed }
 enum InclusionStatus { active | removed }
 enum AuthenticatorKind { passkey }
 enum AuthenticatorStatus { active | revoked }
+enum RecoveryPackageStatus { active | consumed | revoked }
 enum SessionStatus { active | ended | expired }
 enum SessionAuthenticationMethod { invitation | passkey | federated_vera }
 enum InvitationProofMode { bearer | identified }
@@ -339,6 +342,25 @@ entity HumanAuthenticator {
     transitions status {
         active -> revoked
         terminal: revoked
+    }
+}
+
+-- Material de recuperación que la persona guarda fuera de Vera. La instancia
+-- conserva sólo una huella reconocible; el secreto se entrega una vez y nunca
+-- puede volver a mostrarse desde la biblioteca.
+entity OwnerRecoveryPackage {
+    instance: identity/VeraInstance
+    participant: core/Participant
+    fingerprint: String
+    status: RecoveryPackageStatus
+    created_at: Timestamp
+    consumed_at: Timestamp?
+    revoked_at: Timestamp?
+
+    transitions status {
+        active -> consumed
+        active -> revoked
+        terminal: consumed, revoked
     }
 }
 
@@ -583,6 +605,64 @@ rule ExistingHumanSessionAuthorizesAnotherAuthenticator {
 
     -- This transition adds only an authenticator enrollment. The participant,
     -- their membership and every grant already exist and remain unchanged.
+}
+
+rule OwnerCreatesOfflineRecoveryPackage {
+    when: CreateOfflineRecoveryPackage(owner)
+
+    requires: identity/is_local_to_the_instance
+    requires: instance.owner = owner
+
+    ensures:
+        for existing in OwnerRecoveryPackages:
+            existing.instance = instance and existing.participant = owner and existing.status = active implies
+                existing.status = revoked
+                existing.revoked_at = now
+        OwnerRecoveryPackage.created(
+            instance: instance,
+            participant: owner,
+            fingerprint: generated_fingerprint,
+            status: active,
+            created_at: now,
+            consumed_at: null,
+            revoked_at: null
+        )
+
+    -- El secreto sale una sola vez hacia el paquete. Vera conserva únicamente
+    -- la prueba suficiente para reconocerlo y su huella legible.
+}
+
+rule OwnerConsumesOfflineRecoveryPackage {
+    when: ConsumeOfflineRecoveryPackage(owner, package, proof_is_valid)
+
+    requires: identity/is_local_to_the_instance
+    requires: instance.owner = owner
+    requires: package.instance = instance
+    requires: package.participant = owner
+    requires: package.status = active
+    requires: proof_is_valid = true
+
+    ensures:
+        package.status = consumed
+        package.consumed_at = now
+        for authenticator in HumanAuthenticators:
+            authenticator.participant = owner and authenticator.status = active implies
+                authenticator.status = revoked
+                authenticator.revoked_at = now
+        for session in HumanSessions:
+            session.participant = owner and session.status = active implies
+                session.status = ended
+                session.ended_at = now
+        AuthenticatorEnrollment.created(
+            instance: instance,
+            participant: owner,
+            authorized_by: owner,
+            status: pending,
+            expires_at: now + config.enrollment_lifetime
+        )
+
+    -- Recuperar rota pruebas de acceso, nunca participante, autoría, roles,
+    -- agentes ni permisos. El paquete consumido no vuelve a servir.
 }
 
 rule AdministratorReplacesLostHumanAccess {
@@ -1225,6 +1305,13 @@ invariant EveryInstanceHasOneHumanAccessBootstrap {
             a != b implies a.instance != b.instance
 }
 
+invariant OneActiveRecoveryPackagePerOwnerAndInstance {
+    for a in OwnerRecoveryPackages:
+        for b in OwnerRecoveryPackages:
+            a != b and a.status = active and b.status = active implies
+                a.instance != b.instance or a.participant != b.participant
+}
+
 invariant ReadyMeansTheOwnerHasAnActivePasskey {
     for bootstrap in HumanAccessBootstraps:
         bootstrap.status = ready implies exists HumanAuthenticator{
@@ -1315,8 +1402,22 @@ surface LocalOwnerAuthenticatorRecovery {
     facing owner: identity/SovereignOwner
     context instance: identity/VeraInstance
 
+    exposes:
+        for package in OwnerRecoveryPackage where package.instance = instance and package.participant = owner:
+            package.fingerprint
+            package.status
+            package.created_at
+            package.consumed_at
+            package.revoked_at
+
     provides:
         AuthorizeOwnerAuthenticatorFromMachine(owner) when owner = instance.owner
+        CreateOfflineRecoveryPackage(owner) when owner = instance.owner
+        ConsumeOfflineRecoveryPackage(owner, package, proof)
+            when owner = instance.owner
+            and package.instance = instance
+            and package.participant = owner
+            and package.status = active
 
     contracts:
         fulfils HumanAccess
@@ -1324,6 +1425,10 @@ surface LocalOwnerAuthenticatorRecovery {
     @guarantee NoNetworkEquivalentExists
         -- This surface is available only from the machine holding the corpus.
         -- No HTTP request, reverse proxy or private network route can invoke it.
+
+    @guarantee RecoverySecretIsShownOnce
+        -- Vera writes the secret only into the newly created offline package.
+        -- Later inspection reveals its fingerprint and state, never the secret.
 }
 
 surface AuthenticatorEnrollmentBoundary {
@@ -1529,6 +1634,10 @@ surface OwnerAccessAdministration {
         session.expires_at
         session.owner_authenticators
         session.owner_sessions
+        for package in OwnerRecoveryPackage where package.instance = session.instance and package.participant = owner:
+            package.fingerprint
+            package.status
+            package.created_at
 
     provides:
         AuthorizeAnotherAuthenticator(owner, session)

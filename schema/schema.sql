@@ -505,6 +505,25 @@ CREATE TABLE IF NOT EXISTS human_sessions (
     revoked_at      INTEGER
 ) STRICT;
 
+-- Paquete offline del dueño. El secreto nunca se almacena: sólo su digest y
+-- una huella breve que permite reconocer la copia correcta sin revelarla.
+CREATE TABLE IF NOT EXISTS owner_recovery_packages (
+    id              TEXT PRIMARY KEY,
+    graph_id        TEXT NOT NULL REFERENCES graphs (id),
+    participant_id  TEXT NOT NULL REFERENCES participants (id),
+    proof_digest    TEXT NOT NULL UNIQUE,
+    fingerprint     TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('active', 'consumed', 'revoked')),
+    created_at      INTEGER NOT NULL,
+    consumed_at     INTEGER,
+    revoked_at      INTEGER,
+    CHECK (status <> 'consumed' OR consumed_at IS NOT NULL),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_owner_recovery_package
+    ON owner_recovery_packages(graph_id, participant_id) WHERE status = 'active';
+
 ------------------------------------------------------------
 -- Contenido
 ------------------------------------------------------------

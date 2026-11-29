@@ -304,6 +304,30 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('añade paquetes de recuperación sin introducir un secreto recuperable', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE graphs (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO graphs VALUES ('graph:1');
+      INSERT INTO participants VALUES ('participant:herbert');
+    `);
+    const migration = MIGRATIONS.find((one) => one.version === 45);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(owner_recovery_packages)').all() as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'proof_digest'));
+    assert.ok(columns.some((column) => column.name === 'fingerprint'));
+    assert.ok(!columns.some((column) => column.name === 'secret'));
+    db.exec(`INSERT INTO owner_recovery_packages
+      (id,graph_id,participant_id,proof_digest,fingerprint,status,created_at)
+      VALUES ('recovery:one','graph:1','participant:herbert','digest:one','AAAA-BBBB-CCCC-DDDD','active',1)`);
+    assert.throws(() => db.exec(`INSERT INTO owner_recovery_packages
+      (id,graph_id,participant_id,proof_digest,fingerprint,status,created_at)
+      VALUES ('recovery:two','graph:1','participant:herbert','digest:two','EEEE-FFFF-0000-1111','active',2)`));
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`

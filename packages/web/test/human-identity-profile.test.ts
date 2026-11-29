@@ -19,6 +19,9 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Agregar dispositivo/);
     assert.match(profile, /Quitar dispositivo/);
     assert.match(profile, /registra otro dispositivo antes de quitar el último/);
+    assert.match(profile, /Recuperación offline/);
+    assert.match(profile, /Vera conserva su huella y estado, nunca el secreto/);
+    assert.match(profile, /crear otro revoca éste/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /className = 'configuration-control'/);
     assert.match(profile, /className = 'settings-action'/);
