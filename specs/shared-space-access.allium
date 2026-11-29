@@ -57,8 +57,14 @@ contract HumanAccess {
         -- not create another person.
 
     @invariant OneOwnerMayUseManyDevices
-        -- The sovereign owner may register several authenticators. Every one
-        -- resolves to the same owner of the same graph.
+        -- The ordinary surface presents registered devices, while passkeys
+        -- remain an implementation mechanism. Every device resolves to the
+        -- same owner of the same graph.
+
+    @invariant TheDeviceUnlockProtectsOrdinaryReturn
+        -- Once a registered device has opened a bounded session, returning to
+        -- Vera does not ask to unlock the library again. The device operating
+        -- system protects ordinary access with its own screen lock.
 
     @invariant NobodyWithoutProofBecomesTheOwner
         -- Reaching the server, possessing an origin or belonging to its private
@@ -538,7 +544,7 @@ config {
     default_invitation_lifetime: Duration = 7.days
     maximum_invitation_lifetime: Duration = 30.days
     session_lifetime: Duration = 30.days
-    enrollment_lifetime: Duration = 15.minutes
+    enrollment_lifetime: Duration = 2.hours
 }
 
 ------------------------------------------------------------
@@ -651,6 +657,16 @@ rule ParticipantRegistersPasskey {
             revoked_at: null
         )
         enrollment.status = completed
+}
+
+rule HumanNamesOwnDevice {
+    when: RenameHumanAuthenticator(participant, authenticator, label)
+
+    requires: authenticator.instance = instance
+    requires: authenticator.participant = participant
+    requires: authenticator.status = active
+
+    ensures: authenticator.label = label
 }
 
 rule FirstOwnerPasskeyCompletesBootstrap {
@@ -1515,6 +1531,10 @@ surface OwnerAccessAdministration {
         session.owner_sessions
 
     provides:
+        AuthorizeAnotherAuthenticator(owner, session)
+        RenameHumanAuthenticator(owner, authenticator, label)
+            when authenticator in session.owner_authenticators
+            and authenticator.status = active
         EndHumanSession(owner, other_session)
             when other_session in session.owner_sessions and other_session.status = active
         RevokeHumanAuthenticator(owner, authenticator)
@@ -1531,12 +1551,17 @@ surface OwnerAccessAdministration {
         -- recovery authority, but cannot invoke that local-only capability.
 
     @guarantee RevocationEndsDependentSessions
-        -- Revoking a passkey closes every active session created through it;
+        -- Removing a device closes every active session created through it;
         -- historical authorship remains attributed to the owner.
 
     @guarantee TheLastOwnerPasskeyIsNotRevokedRemotely
         -- The network administration view requires another active owner
         -- passkey. Replacing the last one belongs to local machine recovery.
+
+    @guarantee RegisteredDevicesAreTheOrdinarySurface
+        -- The person sees each device's name, registration date, recent
+        -- activity, current-device status and dependent sessions. Terms such
+        -- as credential or passkey stay out of the ordinary administration.
 }
 
 surface OwnerSharedSpaceDirectory {

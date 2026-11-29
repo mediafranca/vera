@@ -107,7 +107,7 @@ type CentreDestination = {
 const CENTRE_DESTINATIONS: CentreDestination[] = [
   { section: 'biblioteca', label: 'Archivos', note: 'Imágenes, audios, documentos y adjuntos', open: (h) => h.onOpenFiles() },
   { section: 'biblioteca', label: 'Registro de actividad', note: 'Cambios, eliminaciones y restauraciones', open: (h) => h.onOpenActivity() },
-  { section: 'personas', label: 'Mi perfil', note: 'Identidad, contacto, recuperación y agentes propios', terms: 'correo passkey identidad recuperación agentes', open: (h) => h.onOpenIdentity() },
+  { section: 'personas', label: 'Mi perfil', note: 'Identidad, dispositivos, contacto, recuperación y agentes propios', terms: 'dispositivo acceso correo identidad recuperación agentes', open: (h) => h.onOpenIdentity() },
   { section: 'personas', label: 'Directorio', note: 'Personas y agentes, autoridad, credenciales, sesiones y roles', open: (h) => h.onOpenPeople() },
   { section: 'bibliotecario', label: 'Agente de biblioteca', note: 'Identidad, personalidad, harness, runtime y territorio' },
   { section: 'bibliotecario', label: 'Constitución y runtime', note: 'Fuentes editables, manifiesto, herramientas y ejecución', open: (h) => h.onOpenAgents() },
@@ -390,7 +390,7 @@ async function drawExternalEditors(host: HTMLElement): Promise<void> {
   host.append(list);
 }
 
-interface HumanIdentity {
+export interface HumanIdentity {
   participant: string;
   name: string;
   authenticators: number;
@@ -419,7 +419,7 @@ async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: H
   head.insertBefore(add, close);
 }
 
-async function openDeviceEnrollment(identity: HumanIdentity): Promise<void> {
+export async function openDeviceEnrollment(identity: HumanIdentity): Promise<void> {
   const dialog = document.createElement('dialog');
   dialog.className = 'device-enrollment-dialog';
   const heading = document.createElement('h2'); heading.textContent = 'Abrir Vera en otro dispositivo';
@@ -622,7 +622,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
     const row = document.createElement('li');
     const identity = document.createElement('span'); identity.textContent = person.name;
     const facts = document.createElement('small');
-    facts.textContent = `${person.roles.join(', ') || 'sin acceso'} · ${person.authenticators} passkey · ${person.activeSessions} sesiones`;
+    facts.textContent = `${person.roles.join(', ') || 'sin acceso'} · ${person.authenticators} dispositivos · ${person.activeSessions} sesiones`;
     identity.append(facts); row.append(identity);
     const actions = document.createElement('span'); actions.className = 'sharing-permissions';
     if (person.activeSessions > 0) {
@@ -644,7 +644,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
   const declaration = document.createElement('section'); declaration.className = 'sharing-group';
   const declarationTitle = document.createElement('h4'); declarationTitle.textContent = 'Declarar persona';
   const declarationNote = document.createElement('p'); declarationNote.className = 'settings-note';
-  declarationNote.textContent = 'Primero crea la identidad estable. Después podrás emitirle invitaciones, roles y passkeys sin duplicarla.';
+  declarationNote.textContent = 'Primero crea la identidad estable. Después podrás emitirle invitaciones, roles y dispositivos de acceso sin duplicarla.';
   const declarationForm = document.createElement('form'); declarationForm.className = 'sharing-publish';
   const personName = document.createElement('input'); personName.placeholder = 'Nombre de la persona'; personName.autocomplete = 'name';
   const declare = document.createElement('button'); declare.type = 'submit'; declare.textContent = 'Declarar';
@@ -665,7 +665,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
   const invite = document.createElement('section'); invite.className = 'sharing-group';
   const inviteTitle = document.createElement('h4'); inviteTitle.textContent = 'Nueva invitación';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'El enlace es secreto, vence y se usa una sola vez. Al aceptarlo, la persona entra y puede registrar su propia passkey.';
+  explanation.textContent = 'El enlace es secreto, vence y se usa una sola vez. Al aceptarlo, la persona entra y puede registrar su dispositivo.';
   const form = document.createElement('form'); form.className = 'sharing-publish';
   const participant = document.createElement('select');
   for (const person of view.people) {
@@ -1228,7 +1228,7 @@ function participantDirectory(host: HTMLElement, participants: ParticipantIdenti
   const humans = participants.filter((one) => one.kind === 'human');
   const summary = document.createElement('summary'); summary.textContent = `Identidades declaradas · ${humans.length}`; details.append(summary);
   const note = document.createElement('p'); note.className = 'settings-note';
-  note.textContent = 'La persona se declara una sola vez. Después puede recibir varias invitaciones, passkeys, sesiones y permisos sin convertirse en otra identidad.';
+  note.textContent = 'La persona se declara una sola vez. Después puede recibir varias invitaciones, registrar dispositivos, abrir sesiones y recibir permisos sin convertirse en otra identidad.';
   details.append(note);
   const list = document.createElement('ul'); list.className = 'sharing-list';
   for (const person of humans) {
@@ -1464,7 +1464,7 @@ function participants(host: HTMLElement, space: SharedAdministration): HTMLEleme
   for (const person of active) {
     const row = document.createElement('li');
     const text = document.createElement('span');
-    text.textContent = `${person.name} · ${person.authenticators} passkey · ${person.activeSessions} sesiones · ${person.status}`;
+    text.textContent = `${person.name} · ${person.authenticators} dispositivos · ${person.activeSessions} sesiones · ${person.status}`;
     row.append(text);
     if (person.status === 'active') {
       const permissionControls = document.createElement('span'); permissionControls.className = 'sharing-permissions';

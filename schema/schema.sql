@@ -496,6 +496,7 @@ CREATE TABLE IF NOT EXISTS human_access_bootstrap (
 CREATE TABLE IF NOT EXISTS human_sessions (
     id              TEXT PRIMARY KEY,
     participant_id  TEXT NOT NULL REFERENCES participants (id),
+    authenticator_id TEXT REFERENCES human_authenticators (credential_id),
     proof_digest    TEXT NOT NULL UNIQUE,
     status          TEXT NOT NULL CHECK (status IN ('active', 'revoked', 'expired')),
     began_at        INTEGER NOT NULL,

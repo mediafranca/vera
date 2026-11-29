@@ -16,11 +16,22 @@ export interface HumanContactPoint {
   verifiedAt: number | null;
 }
 
+export interface RegisteredDevice {
+  id: string;
+  label: string;
+  registeredAt: number;
+  lastSeenAt: number | null;
+  activeSessions: number;
+  current: boolean;
+  backedUp: boolean;
+}
+
 export interface HumanIdentityProfile {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
   semanticPeople: Array<{ id: string; title: string }>;
   authenticators: { active: number; revoked: number };
   activeSessions: number;
+  devices: RegisteredDevice[];
   contacts: HumanContactPoint[];
   agents: Array<{ id: string; name: string; status: 'active' | 'suspended' }>;
   transition: 'existing_identity_preserved';
@@ -69,7 +80,8 @@ function contactRow(row: {
   };
 }
 
-export function humanIdentityProfile(store: Store, participant: string): HumanIdentityProfile {
+export function humanIdentityProfile(store: Store, participant: string,
+  currentAuthenticator: string | null = null): HumanIdentityProfile {
   const identity = person(store, participant);
   const aliases = participantAliases(store, participant);
   const placeholders = aliases.map(() => '?').join(',');
@@ -83,10 +95,30 @@ export function humanIdentityProfile(store: Store, participant: string): HumanId
   const authenticators = store.db.prepare(`SELECT
       sum(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,
       sum(CASE WHEN status='revoked' THEN 1 ELSE 0 END) AS revoked
-    FROM human_authenticators WHERE participant_id=?`).get(participant) as
+    FROM human_authenticators WHERE participant_id IN (${placeholders})`).get(...aliases) as
     { active: number | null; revoked: number | null };
   const sessions = store.db.prepare(`SELECT count(*) AS amount FROM human_sessions
-    WHERE participant_id=? AND status='active' AND expires_at>?`).get(participant, Date.now()) as { amount: number };
+    WHERE participant_id IN (${placeholders}) AND status='active' AND expires_at>?`)
+    .get(...aliases, Date.now()) as { amount: number };
+  const devices = (store.db.prepare(`SELECT a.credential_id,a.label,a.registered_at,a.backed_up,
+      count(s.id) AS active_sessions,max(s.last_seen_at) AS last_seen_at
+    FROM human_authenticators a
+    LEFT JOIN human_sessions s ON s.authenticator_id=a.credential_id
+      AND s.status='active' AND s.expires_at>?
+    WHERE a.participant_id IN (${placeholders}) AND a.status='active'
+    GROUP BY a.credential_id,a.label,a.registered_at,a.backed_up
+    ORDER BY a.registered_at,a.credential_id`).all(Date.now(), ...aliases) as Array<{
+      credential_id: string; label: string | null; registered_at: number; backed_up: number;
+      active_sessions: number; last_seen_at: number | null;
+    }>).map((device): RegisteredDevice => ({
+      id: device.credential_id,
+      label: device.label?.trim() || 'Dispositivo registrado',
+      registeredAt: device.registered_at,
+      lastSeenAt: device.last_seen_at,
+      activeSessions: device.active_sessions,
+      current: device.credential_id === currentAuthenticator,
+      backedUp: device.backed_up === 1,
+    }));
   const contacts = (store.db.prepare(`SELECT id,kind,value,purposes,status,created_at,verified_at
     FROM participant_contact_points WHERE participant_id=? AND status<>'revoked'
     ORDER BY created_at,id`).all(participant) as Parameters<typeof contactRow>[0][]).map(contactRow);
@@ -98,10 +130,56 @@ export function humanIdentityProfile(store: Store, participant: string): HumanId
     semanticPeople,
     authenticators: { active: authenticators.active ?? 0, revoked: authenticators.revoked ?? 0 },
     activeSessions: sessions.amount,
+    devices,
     contacts,
     agents,
     transition: 'existing_identity_preserved',
   };
+}
+
+function normalizedDeviceLabel(raw: unknown): string {
+  if (typeof raw !== 'string') throw new Error('el dispositivo necesita un nombre');
+  const label = raw.trim();
+  if (label.length === 0 || label.length > 80) throw new Error('el dispositivo necesita un nombre breve');
+  return label;
+}
+
+export function renameRegisteredDevice(store: Store, participant: string,
+  credential: string, rawLabel: unknown): boolean {
+  const aliases = participantAliases(store, participant);
+  const placeholders = aliases.map(() => '?').join(',');
+  return store.db.prepare(`UPDATE human_authenticators SET label=?
+    WHERE credential_id=? AND participant_id IN (${placeholders}) AND status='active'`)
+    .run(normalizedDeviceLabel(rawLabel), credential, ...aliases).changes === 1;
+}
+
+export function revokeRegisteredDevice(store: Store, participant: string, credential: string): {
+  revokedSessions: number;
+} {
+  const aliases = participantAliases(store, participant);
+  const placeholders = aliases.map(() => '?').join(',');
+  const device = store.db.prepare(`SELECT 1 FROM human_authenticators
+    WHERE credential_id=? AND participant_id IN (${placeholders}) AND status='active'`)
+    .get(credential, ...aliases);
+  if (device === undefined) throw new Error('el dispositivo no existe en este perfil');
+  const active = Number((store.db.prepare(`SELECT count(*) AS amount FROM human_authenticators
+    WHERE participant_id IN (${placeholders}) AND status='active'`).get(...aliases) as { amount: number }).amount);
+  if (active <= 1) throw new Error('registra otro dispositivo antes de quitar el último');
+  const now = Date.now();
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    store.db.prepare(`UPDATE human_authenticators SET status='revoked'
+      WHERE credential_id=? AND participant_id IN (${placeholders}) AND status='active'`)
+      .run(credential, ...aliases);
+    const revokedSessions = Number(store.db.prepare(`UPDATE human_sessions
+      SET status='revoked',revoked_at=? WHERE authenticator_id=? AND status='active'`)
+      .run(now, credential).changes);
+    store.db.exec('COMMIT');
+    return { revokedSessions };
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 export function addHumanContactPoint(

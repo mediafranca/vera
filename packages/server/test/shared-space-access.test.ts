@@ -201,6 +201,7 @@ describe('primer corte vertical de espacios compartidos', () => {
     });
     const body = await made.json() as any;
     assert.equal(made.status, 201, JSON.stringify(body));
+    assert.ok(Number(body.expiresAt) >= Date.now() + 2 * 60 * 60 * 1000 - 1_000);
     const url = new URL(body.url);
     assert.equal(url.pathname.startsWith('/enroll-device/'), true);
     assert.equal(url.searchParams.get('returnTo'), '/s/doctorado');

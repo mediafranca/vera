@@ -1,5 +1,6 @@
 import { api, type ContactPurpose, type HumanIdentityProfileView } from './api.ts';
 import { participantProfilePath } from './activity-page.ts';
+import { openDeviceEnrollment } from './settings.ts';
 
 const purposeLabels: Record<ContactPurpose, string> = {
   contact: 'contacto', notification: 'avisos', recovery: 'recuperación',
@@ -35,7 +36,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   facts.append(
     fact('Persona', view.participant.name),
     fact('Identidad estable', view.participant.id),
-    fact('Acceso actual', `${view.authenticators.active} autenticadores · ${view.activeSessions} sesiones`),
+    fact('Acceso actual', `${view.devices.length} dispositivos · ${view.activeSessions} sesiones`),
   );
   root.append(header, facts);
 
@@ -54,7 +55,54 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   }
   root.append(semantic);
 
-  const continuity = section('Continuidad', 'Esta transición conserva tu participante, autoría, acceso y agentes actuales. Añadir un correo no reemplaza ninguna llave activa.');
+  const devices = section('Mis dispositivos', 'Vera permanece abierta en cada dispositivo registrado. El teléfono o el sistema operativo protege el acceso cotidiano con su bloqueo; Vera no recibe el PIN, la huella ni el rostro.');
+  const deviceList = document.createElement('ul'); deviceList.className = 'registered-device-list';
+  for (const device of view.devices) {
+    const item = document.createElement('li'); item.className = 'registered-device-card';
+    const heading = document.createElement('strong'); heading.textContent = device.label;
+    const state = document.createElement('p'); state.className = 'human-identity-note';
+    const lastSeen = device.lastSeenAt === null ? 'sin actividad vinculada'
+      : `última actividad ${new Date(device.lastSeenAt).toLocaleString()}`;
+    state.textContent = `${device.current ? 'Este dispositivo · ' : ''}registrado ${new Date(device.registeredAt).toLocaleDateString()} · ${lastSeen} · ${device.activeSessions} sesiones${device.backedUp ? ' · acceso sincronizado por el sistema' : ''}`;
+    const actions = document.createElement('div'); actions.className = 'registered-device-actions';
+    const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'settings-action'; rename.textContent = 'Cambiar nombre';
+    rename.onclick = () => void (async () => {
+      const label = prompt('Nombre de este dispositivo', device.label);
+      if (label === null || label.trim() === device.label) return;
+      rename.disabled = true;
+      try {
+        await api.renameRegisteredDevice(device.id, label);
+        root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'No se pudo cambiar el nombre.'); rename.disabled = false;
+      }
+    })();
+    const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'settings-reset'; revoke.textContent = 'Quitar dispositivo';
+    revoke.disabled = view.devices.length <= 1;
+    revoke.title = revoke.disabled ? 'Registra otro dispositivo antes de quitar el último.' : '';
+    revoke.onclick = () => void (async () => {
+      if (!confirm(`¿Quitar “${device.label}” y cerrar sus sesiones?`)) return;
+      revoke.disabled = true;
+      try {
+        await api.revokeRegisteredDevice(device.id);
+        if (device.current) { location.assign('/login'); return; }
+        root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'No se pudo quitar el dispositivo.'); revoke.disabled = false;
+      }
+    })();
+    actions.append(rename, revoke); item.append(heading, state, actions); deviceList.append(item);
+  }
+  devices.append(deviceList);
+  const addDevice = document.createElement('button'); addDevice.type = 'button'; addDevice.className = 'settings-action';
+  addDevice.textContent = 'Agregar dispositivo';
+  addDevice.onclick = () => void openDeviceEnrollment({
+    participant: view.participant.id, name: view.participant.name,
+    authenticators: view.authenticators.active, activeSessions: view.activeSessions,
+  });
+  devices.append(addDevice); root.append(devices);
+
+  const continuity = section('Continuidad', 'Tu persona, autoría y agentes permanecen aunque agregues o quites dispositivos y medios de contacto.');
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);
 
