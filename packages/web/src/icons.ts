@@ -199,14 +199,15 @@ const SHAPES = {
     '<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/>' +
     '<path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
 
-  // Tabler affiliate: la vista del grafo y sus relaciones.
+  // La vista del mapa: un centro y cinco vínculos, dibujada por Herbert.
   affiliate:
-    '<path d="M5.931 6.936l1.275 4.249m5.607 5.609l4.251 1.275"/>' +
-    '<path d="M11.683 12.317l5.759 -5.759"/>' +
-    '<path d="M4 5.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/>' +
-    '<path d="M17 5.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/>' +
-    '<path d="M17 18.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/>' +
-    '<path d="M4 15.5a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0"/>',
+    '<path d="M8.771 11.260 L4 4.5 M10.953 11.095 L15 3 M12.096 12.619 L21 11 M11.454 14.557 L17 20.5 M8.311 14.299 L3.5 18" stroke="currentColor" stroke-width="1.361" stroke-linecap="butt" fill="none"/>' +
+    '<circle cx="10" cy="13" r="2.130" stroke="currentColor" stroke-width="1.361" fill="none"/>' +
+    '<circle cx="4" cy="4.5" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="15" cy="3" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="21" cy="11" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="17" cy="20.5" r="1.663" fill="currentColor" stroke="none"/>' +
+    '<circle cx="3.5" cy="18" r="1.663" fill="currentColor" stroke="none"/>',
 
   // El ojo tachado: lo que está guardado y no se está mirando. La raya cruza
   // entero el icono para que la diferencia se vea de reojo y no haya que fijarse.
