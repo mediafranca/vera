@@ -45,9 +45,10 @@ function enrollment(store: Store, id: string, proof: string): any {
   const row = store.db.prepare(`SELECT e.*, p.name FROM authenticator_enrollments e
     JOIN participants p ON p.id=e.participant_id WHERE e.id=? AND e.proof_digest=?`)
     .get(id, digestOf(proof)) as any;
-  if (row === undefined || row.status !== 'pending' || row.expires_at <= Date.now()) {
-    throw new Error('la matrícula no existe, venció o ya fue usada');
-  }
+  if (row === undefined) throw new Error('la matrícula no existe o el secreto no coincide');
+  if (row.status === 'completed') throw new Error('la matrícula ya fue usada');
+  if (row.status !== 'pending') throw new Error('la matrícula ya no está activa');
+  if (row.expires_at <= Date.now()) throw new Error('la matrícula venció');
   return row;
 }
 

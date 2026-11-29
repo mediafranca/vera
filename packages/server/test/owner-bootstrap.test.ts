@@ -36,12 +36,14 @@ describe('el dueño se autoriza su propia passkey desde la máquina', () => {
   });
 
   it('beginOwnerBootstrap crea el registro de bootstrap y una matrícula pendiente', () => {
+    const before = Date.now();
     const store = freshStore();
     const { enrollment, enrollmentSecret, expiresAt } = beginOwnerBootstrap(store, OWNER);
 
     assert.match(enrollment, /^enrollment:/);
     assert.match(enrollmentSecret, /^vera_enroll_/);
-    assert.ok(expiresAt > Date.now());
+    assert.ok(expiresAt >= before + 2 * 60 * 60 * 1000);
+    assert.ok(expiresAt < before + 2 * 60 * 60 * 1000 + 1_000);
     assert.equal(ownerBootstrapStatus(store), 'awaiting_first_passkey');
 
     const row = store.db.prepare(
@@ -148,6 +150,36 @@ describe('la matrícula del dueño se usa por la misma puerta HTTP que un invita
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ enrollment, secret: 'vera_enroll_inventado' }),
     });
+    const body = await response.json() as { error?: string };
     assert.equal(response.status, 409);
+    assert.equal(body.error, 'la matrícula no existe o el secreto no coincide');
+  });
+
+  it('dice que una matrícula venció antes de abrir WebAuthn', async () => {
+    const made = beginOwnerBootstrap(running.vera.store, OWNER);
+    running.vera.store.db.prepare('UPDATE authenticator_enrollments SET expires_at=? WHERE id=?')
+      .run(Date.now() - 1, made.enrollment);
+    const response = await fetch(`http://localhost:${PORT}/human-auth/registration/options`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enrollment: made.enrollment, secret: made.enrollmentSecret }),
+    });
+    const body = await response.json() as { error?: string };
+    assert.equal(response.status, 409);
+    assert.equal(body.error, 'la matrícula venció');
+  });
+
+  it('distingue una matrícula ya usada de una vencida', async () => {
+    const made = beginOwnerBootstrap(running.vera.store, OWNER);
+    running.vera.store.db.prepare("UPDATE authenticator_enrollments SET status='completed' WHERE id=?")
+      .run(made.enrollment);
+    const response = await fetch(`http://localhost:${PORT}/human-auth/registration/options`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enrollment: made.enrollment, secret: made.enrollmentSecret }),
+    });
+    const body = await response.json() as { error?: string };
+    assert.equal(response.status, 409);
+    assert.equal(body.error, 'la matrícula ya fue usada');
   });
 });
