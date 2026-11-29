@@ -775,6 +775,25 @@ export interface ParticipantProfileView {
   } | null;
 }
 
+export type ContactPurpose = 'contact' | 'notification' | 'recovery';
+
+export interface HumanIdentityProfileView {
+  participant: { id: string; name: string; status: 'active' | 'suspended' };
+  authenticators: { active: number; revoked: number };
+  activeSessions: number;
+  contacts: {
+    id: string;
+    kind: 'email';
+    value: string;
+    purposes: ContactPurpose[];
+    status: 'pending' | 'verified';
+    createdAt: number;
+    verifiedAt: number | null;
+  }[];
+  agents: { id: string; name: string; status: 'active' | 'suspended' }[];
+  transition: 'existing_identity_preserved';
+}
+
 export interface ParticipantIdentityView {
   id: string;
   name: string;
@@ -1825,6 +1844,16 @@ export const api = {
 
   participantProfile: (participant: string) =>
     json<ParticipantProfileView>(`/participants/${encodeURIComponent(participant)}`),
+
+  humanIdentity: () => json<HumanIdentityProfileView>('/human-identity'),
+
+  addHumanContact: (value: string, purposes: ContactPurpose[]) =>
+    json<{ contact: HumanIdentityProfileView['contacts'][number] }>('/human-identity/contacts', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value, purposes }),
+    }),
+
+  revokeHumanContact: (contact: string) =>
+    json<{ status: 'revoked' }>(`/human-identity/contacts/${encodeURIComponent(contact)}`, { method: 'DELETE' }),
 
   participants: () => json<ParticipantDirectoryView>('/participants'),
 

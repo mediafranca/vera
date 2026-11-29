@@ -72,6 +72,7 @@ export interface SettingsHandlers {
   onImportDocuments(): void;
   sharedSpace(): { slug: string; name: string } | null;
   onOpenFiles(): void;
+  onOpenIdentity(): void;
   onOpenPeople(): void;
   onOpenAgents(): void;
   onOpenSharing(): void;
@@ -106,12 +107,12 @@ type CentreDestination = {
 const CENTRE_DESTINATIONS: CentreDestination[] = [
   { section: 'biblioteca', label: 'Archivos', note: 'Imágenes, audios, documentos y adjuntos', open: (h) => h.onOpenFiles() },
   { section: 'biblioteca', label: 'Registro de actividad', note: 'Cambios, eliminaciones y restauraciones', open: (h) => h.onOpenActivity() },
+  { section: 'personas', label: 'Mi perfil', note: 'Identidad, contacto, recuperación y agentes propios', terms: 'correo passkey identidad recuperación agentes', open: (h) => h.onOpenIdentity() },
   { section: 'personas', label: 'Directorio', note: 'Personas y agentes, autoridad, credenciales, sesiones y roles', open: (h) => h.onOpenPeople() },
   { section: 'bibliotecario', label: 'Agente de biblioteca', note: 'Identidad, personalidad, harness, runtime y territorio' },
   { section: 'bibliotecario', label: 'Constitución y runtime', note: 'Fuentes editables, manifiesto, herramientas y ejecución', open: (h) => h.onOpenAgents() },
   { section: 'bibliotecario', label: 'Voz', note: 'Escuchar con STT y hablar con TTS local', terms: 'audio whisper kokoro micrófono transcripción' },
   { section: 'personas', label: 'Espacios compartidos', note: 'Superficies, invitaciones y permisos', open: (h) => h.onOpenSharing() },
-  { section: 'conexiones', label: 'Agentes y clientes MCP', note: 'Identidad, alcance, estado y revocación', terms: 'mcp inteligencia credencial', open: (h) => h.onOpenPage('VERA: Conexiones') },
   { section: 'conexiones', label: 'Zotero', note: 'Biblioteca, credencial y acceso de lectura o escritura', terms: 'bibliografía citas servicio' },
   { section: 'conexiones', label: 'Editores externos', note: 'Aplicaciones predeterminadas para cada archivo', terms: 'markdown pdf imagen audio' },
   { section: 'gobierno', label: 'Gobierno', note: 'Objetos, propiedades y relaciones de la biblioteca', terms: 'ontología plantillas composiciones' },
@@ -1791,6 +1792,11 @@ function drawPeople(host: HTMLElement, handlers: SettingsHandlers): void {
   administration.className = 'settings-destinations';
   administration.append(
     destination(
+      'Mi perfil',
+      'Identidad, contactos, recuperación y agentes propios',
+      handlers.onOpenIdentity,
+    ),
+    destination(
       'Directorio',
       'Personas, agentes, roles, credenciales, sesiones e invitaciones',
       handlers.onOpenPeople,
@@ -1843,7 +1849,6 @@ async function drawConnections(host: HTMLElement, handlers: SettingsHandlers): P
   const actions = document.createElement('div');
   actions.className = 'settings-destinations';
   actions.append(
-    destination('Agentes y clientes MCP', 'Identidad participante, credencial, alcance, estado y revocación', () => handlers.onOpenPage('VERA: Conexiones')),
     destination('Captura web', 'Autorizar Vera Clip y capturar contenido desde el navegador', () => handlers.onOpenPage('VERA: Conexiones')),
   );
   const services = await api.services().catch(() => null);

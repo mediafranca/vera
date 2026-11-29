@@ -162,6 +162,25 @@ describe('identidad estable de participantes', () => {
     });
   });
 
+  it('expone el perfil privado del dueño sin exigir correo para conservar acceso', async () => {
+    const before = await call('/human-identity');
+    assert.equal(before.status, 200, JSON.stringify(before.json));
+    assert.equal(before.json['participant'].id, OWNER);
+    assert.equal(before.json['transition'], 'existing_identity_preserved');
+    assert.ok((before.json['agents'] as any[]).every((one) => typeof one.id === 'string'));
+
+    const added = await call('/human-identity/contacts', 'POST', {
+      value: 'herbert@example.net', purposes: ['contact', 'recovery'],
+    });
+    assert.equal(added.status, 201, JSON.stringify(added.json));
+    assert.equal(added.json['contact'].status, 'pending');
+    const after = await call('/human-identity');
+    assert.deepEqual(after.json['contacts'].map((one: any) => one.value), ['herbert@example.net']);
+    const revoked = await call(`/human-identity/contacts/${encodeURIComponent(added.json['contact'].id)}`, 'DELETE');
+    assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
+    assert.equal((await call('/human-identity')).json['contacts'].length, 0);
+  });
+
   it('borra sólo identidades realmente vacías', async () => {
     const empty = await call('/participants', 'POST', { name: 'Prueba fallida', kind: 'agent' });
     const emptyId = empty.json['participant'].id as string;

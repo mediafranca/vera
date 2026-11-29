@@ -1524,6 +1524,31 @@ const addScopedLibrarianConversations: Migration = {
   },
 };
 
+/** 43 — el perfil privado envuelve la identidad existente sin sustituirla. */
+const addHumanIdentityContacts: Migration = {
+  version: 43,
+  name: 'contactos privados de identidad humana',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS participant_contact_points (
+      id TEXT PRIMARY KEY,
+      participant_id TEXT NOT NULL REFERENCES participants (id),
+      kind TEXT NOT NULL CHECK (kind IN ('email')),
+      value TEXT NOT NULL,
+      normalized_value TEXT NOT NULL,
+      purposes TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','verified','revoked')),
+      created_at INTEGER NOT NULL,
+      verified_at INTEGER,
+      revoked_at INTEGER,
+      CHECK (status <> 'verified' OR verified_at IS NOT NULL),
+      CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+    ) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS one_active_participant_contact
+      ON participant_contact_points(participant_id,kind,normalized_value)
+      WHERE status <> 'revoked'`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1567,6 +1592,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addLibrarianContextPolicy,
   addLibrarianProposalDecisions,
   addScopedLibrarianConversations,
+  addHumanIdentityContacts,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

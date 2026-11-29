@@ -129,6 +129,7 @@ import { renderMarkdown } from '@vera/core';
 import { handlesSharedAccess, offerPasskeyEnrollment } from './shared-access.ts';
 import { wirePullToRefresh } from './pull-to-refresh.ts';
 import { participantProfileTitle, renderParticipantProfile } from './participant-profile.ts';
+import { renderHumanIdentityProfile } from './human-identity-profile.ts';
 import { renderParticipantAdministration } from './participant-administration.ts';
 import { renderAgentAdministration } from './agent-administration.ts';
 import { openDocumentImportDialog } from './document-import-dialog.ts';
@@ -1988,6 +1989,10 @@ function callbacksFor(page: PageView): OutlinerCallbacks {
  * así que el historial del navegador y el de Vera cuentan lo mismo.
  */
 async function applyRoute(): Promise<void> {
+  if (window.location.pathname === '/mi-perfil') {
+    await openHumanIdentityProfile();
+    return;
+  }
   if (window.location.pathname === '/participantes') {
     await openParticipantsAdministration();
     return;
@@ -2153,6 +2158,32 @@ async function openParticipantProfile(participant: string): Promise<void> {
     const failure = document.createElement('p');
     failure.className = 'participant-profile-error';
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer esta identidad.';
+    host.replaceChildren(failure);
+  }
+}
+
+async function openHumanIdentityProfile(push = false): Promise<void> {
+  stopJournalPull();
+  opening += 1;
+  pageDelivery?.abort();
+  pageDelivery = null;
+  graphDelivery?.abort();
+  workspace.activePage = null;
+  workspace.focusRoot = null;
+  openView = null;
+  replica = null;
+  closeSettings();
+  $('#vera-root').classList.add('special-surface');
+  if (push && window.location.pathname !== '/mi-perfil') window.history.pushState({}, '', '/mi-perfil');
+  nameWindow('Mi perfil');
+  const host = $('#text');
+  const loading = document.createElement('p'); loading.className = 'participant-profile-loading';
+  loading.textContent = 'leyendo tu identidad…'; host.replaceChildren(loading);
+  try {
+    host.replaceChildren(await renderHumanIdentityProfile(() => void openAgentAdministration(true)));
+  } catch (error) {
+    const failure = document.createElement('p'); failure.className = 'participant-profile-error';
+    failure.textContent = error instanceof Error ? error.message : 'No se pudo leer tu identidad.';
     host.replaceChildren(failure);
   }
 }
@@ -4362,6 +4393,7 @@ function wireTheme(): void {
       },
       onClose: closeSettings,
       onOpenFiles: () => void openFilesAdministration(true),
+      onOpenIdentity: () => void openHumanIdentityProfile(true),
       onOpenPeople: () => void openParticipantsAdministration(true),
       onOpenAgents: () => void openAgentAdministration(true),
       onOpenSharing: () => void openSharingAdministration(true),

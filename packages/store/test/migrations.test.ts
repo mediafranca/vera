@@ -246,6 +246,43 @@ describe('migraciones', () => {
     );
   });
 
+  it('añade el perfil privado sin tocar la llave, sesión ni agente del dueño existente', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE participants (id TEXT PRIMARY KEY, name TEXT, kind TEXT, status TEXT) STRICT;
+      CREATE TABLE human_authenticators (
+        credential_id TEXT PRIMARY KEY, participant_id TEXT, status TEXT
+      ) STRICT;
+      CREATE TABLE human_sessions (
+        id TEXT PRIMARY KEY, participant_id TEXT, proof_digest TEXT, status TEXT
+      ) STRICT;
+      CREATE TABLE agent_principals (
+        agent_id TEXT PRIMARY KEY, human_id TEXT, established_by TEXT, established_at INTEGER, status TEXT
+      ) STRICT;
+      INSERT INTO participants VALUES ('participant:herbert','Herbert','human','active');
+      INSERT INTO participants VALUES ('participant:cotito','Cotito','agent','active');
+      INSERT INTO human_authenticators VALUES ('credential:alexei','participant:herbert','active');
+      INSERT INTO human_sessions VALUES ('session:1','participant:herbert','digest:1','active');
+      INSERT INTO agent_principals VALUES (
+        'participant:cotito','participant:herbert','participant:herbert',1,'active'
+      );
+    `);
+    const migration = MIGRATIONS.find((one) => one.version === 43);
+    assert.ok(migration);
+    migration.apply(db);
+    assert.deepEqual(db.prepare('SELECT * FROM human_authenticators').all().map((one) => ({ ...one })), [
+      { credential_id: 'credential:alexei', participant_id: 'participant:herbert', status: 'active' },
+    ]);
+    assert.deepEqual(db.prepare('SELECT * FROM human_sessions').all().map((one) => ({ ...one })), [
+      { id: 'session:1', participant_id: 'participant:herbert', proof_digest: 'digest:1', status: 'active' },
+    ]);
+    assert.equal((db.prepare('SELECT human_id FROM agent_principals').get() as { human_id: string }).human_id,
+      'participant:herbert');
+    assert.equal(count(db, 'participant_contact_points'), 0);
+    assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`
