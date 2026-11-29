@@ -30,7 +30,8 @@ describe('superficies especiales', () => {
     assert.match(main, /setSpecialSurface\(true\)/);
     assert.match(configuration, /Administración operativa/);
     assert.match(configuration, /Las páginas del corpus conservan su mapa, procedencia e historia/);
-    assert.match(styles, /\.configuration-surface[\s\S]*?width: min\(var\(--content-width\), calc\(100% - 2rem\)\)/);
+    assert.match(styles, /#vera-root\.special-surface[\s\S]*?--administration-width: 80rem/);
+    assert.match(styles, /\.configuration-surface[\s\S]*?width: min\(var\(--administration-width\), calc\(100% - 2rem\)\)/);
   });
 
   it('comparte el mismo marco y declara la autoridad de los campos', () => {
@@ -42,6 +43,14 @@ describe('superficies especiales', () => {
     assert.match(settings, /configurationField\('Descripción', description, 'effective'\)/);
     assert.match(settings, /configurationField\(label, input, 'effective'\)/);
     assert.match(agents, /configurationField\(label, input, 'effective'\)/);
+  });
+
+  it('usa el ancho para información operativa y convierte los listados en fichas', () => {
+    assert.match(styles, /\.participant-directory \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+    assert.match(styles, /\.participant-directory-card[\s\S]*?border: 1px solid var\(--rule\)[\s\S]*?border-radius: \.65rem/);
+    assert.match(styles, /\.sharing-list \{[\s\S]*?display: grid[\s\S]*?gap: \.45rem/);
+    assert.match(styles, /\.sharing-list li \{[\s\S]*?border: 1px solid var\(--rule\)[\s\S]*?border-radius: \.5rem/);
+    assert.match(styles, /\.media-table \{[^}]*min-width: 70rem/);
   });
 
   it('administra los espacios compartidos en una ruta completa desde configuración', () => {
