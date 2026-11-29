@@ -240,6 +240,11 @@ import {
   suspendParticipant,
 } from './participant-identities.ts';
 import {
+  addHumanContactPoint,
+  humanIdentityProfile,
+  revokeHumanContactPoint,
+} from './human-identity-profile.ts';
+import {
   activeManifest,
   activateManifest,
   agentAdministration,
@@ -5842,6 +5847,37 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         participant: who.participant,
         roles: profile === 'collective' ? collectiveRoles(store, who.participant) : ['owner'],
       });
+      return;
+    }
+
+    if (request.method === 'GET' && path === '/human-identity') {
+      try {
+        send(response, 200, humanIdentityProfile(store, who.participant));
+      } catch (error) {
+        send(response, 403, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && path === '/human-identity/contacts') {
+      try {
+        const body = await readSmallJson();
+        const value = typeof body['value'] === 'string' ? body['value'] : '';
+        const contact = addHumanContactPoint(store, who.participant, value, body['purposes']);
+        send(response, 201, { contact });
+      } catch (error) {
+        send(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'DELETE' && /^\/human-identity\/contacts\/[^/]+$/.test(path)) {
+      const contact = decodeURIComponent(path.slice('/human-identity/contacts/'.length));
+      if (!revokeHumanContactPoint(store, who.participant, contact)) {
+        send(response, 404, { error: 'el contacto no existe en este perfil' });
+        return;
+      }
+      send(response, 200, { status: 'revoked' });
       return;
     }
 

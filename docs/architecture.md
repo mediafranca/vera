@@ -232,9 +232,24 @@ reutiliza el contenido autorizado sin dar acceso al corpus privado.
 - Git recibe Markdown y manifiestos deterministas. El archivo SQLite activo y
   sus WAL no se usan como historial Git — ya está en `.gitignore`.
 
-## Identidad y seguridad
+## Identidad y seguridad — parte construida
 
-Los agentes ya se autentican; las personas todavía no.
+Una persona conserva un participante estable y puede demostrarlo con varias
+passkeys y sesiones revocables. La passkey no es la persona: está acotada al
+`RP ID` de la instalación y puede rotarse sin cambiar autoría, permisos ni
+agentes. El perfil personal reúne esos medios, contactos privados y agentes
+propios, manteniéndolos como objetos distintos.
+
+La raíz portable pertenece a la persona y se vincula con el participante local
+de cada Vera. Una Vera puede actuar como coordinadora de recuperación, nunca
+como dueña: reemplazarla no cambia el identificador portable. El formato de esa
+raíz y la política mínima de recuperación siguen abiertos hasta probar su
+privacidad, rotación y resistencia a pérdida.
+
+Los proveedores externos se vinculan por la pareja estable `(issuer, subject)`;
+un correo o nombre coincidente nunca fusiona identidades. OAuth también queda
+separado por dirección: una concesión de Vera hacia un servicio externo no es la
+autorización con que un cliente de IA entra a Vera mediante Conecta.
 
 ### Instancia, biblioteca y bibliotecaria — parte construida
 
@@ -344,21 +359,28 @@ y `packages/server/src/credentials.ts`.
 Los alcances son `read`, `write` y `discard`. `discard` va aparte porque borrar
 es el único acto que el grafo no puede enseñarte después.
 
-**Pendiente.**
+**Construido.**
 
 - **Passkeys/WebAuthn** para humanos, implementadas con SimpleWebAuthn.
-- Cookies de sesión `HttpOnly`, `Secure` y `SameSite`; protección CSRF donde
-  corresponda.
-- La ceremonia local de alta del dueño todavía es una deuda separada; el
-  clearance territorial presupone una identidad ya resuelta.
+- Cookies de sesión `HttpOnly` y `SameSite=Strict`, con `Secure` bajo HTTPS.
+- Alta local del dueño, incorporación de dispositivos, invitaciones,
+  revocación y sustitución de acceso sin cambiar la identidad.
+- Perfil privado aditivo: adopta la identidad y los agentes existentes sin
+  exigir correo ni revocar credenciales activas.
+
+**Pendiente.**
+
+- Verificación y envío efectivo a los contactos declarados.
+- Vínculos OIDC con Google, Microsoft y GitHub.
+- Recuperación portable con paquete offline y quórum humano o institucional.
+- Los dos adaptadores OAuth: servicio externo usado por Vera y cliente externo
+  autorizado a entrar por Vera Conecta.
 - Publicación: `OnlySiteOwnerPublishes` ya impide que un agente publique.
 
-v0 no autentica al dueño. Quien llega sin credencial se toma por él, que es
-como Vera ha funcionado desde el principio: corre en `localhost` con un único
-participante propietario sembrado por el importador. Lo que cambió es que esa
-vía ya no puede escribir como otro — para firmar como el bibliotecario hace falta su
-credencial. Sigue siendo aceptable mientras la instancia no escuche
-fuera de la máquina, y deja de serlo el día que lo haga.
+Una Vera personal conserva la vía local del dueño como raíz de recuperación:
+el acceso por loopback adopta al participante propietario ya existente. Esa vía
+no se expone como autenticación remota. Una Vera colectiva, en cambio, exige
+sesión humana y rol explícito incluso desde la misma máquina.
 
 ## Publicación — construida en su recorrido básico
 

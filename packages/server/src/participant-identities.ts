@@ -91,6 +91,7 @@ const retainedLabel = (table: string): string => ({
   instance_governance_grants: 'roles',
   participant_reconciliations: 'reconciliaciones',
   participant_name_history: 'historia de nombres',
+  participant_contact_points: 'contactos privados',
 }[table] ?? table.replaceAll('_', ' '));
 
 export function declareParticipant(store: Store, name: string, kind: ParticipantKind): ParticipantIdentity {

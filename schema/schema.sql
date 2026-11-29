@@ -73,6 +73,28 @@ CREATE TABLE IF NOT EXISTS participant_name_history (
     changed_at      INTEGER NOT NULL
 ) STRICT;
 
+-- Los medios de contacto pertenecen al perfil privado de la persona. Un correo
+-- pendiente todavía no autentica, recupera ni autoriza nada; sólo una futura
+-- ceremonia explícita puede volverlo verificado.
+CREATE TABLE IF NOT EXISTS participant_contact_points (
+    id                TEXT PRIMARY KEY,
+    participant_id    TEXT NOT NULL REFERENCES participants (id),
+    kind              TEXT NOT NULL CHECK (kind IN ('email')),
+    value             TEXT NOT NULL,
+    normalized_value  TEXT NOT NULL,
+    purposes          TEXT NOT NULL,
+    status            TEXT NOT NULL CHECK (status IN ('pending','verified','revoked')),
+    created_at        INTEGER NOT NULL,
+    verified_at       INTEGER,
+    revoked_at        INTEGER,
+    CHECK (status <> 'verified' OR verified_at IS NOT NULL),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_participant_contact
+    ON participant_contact_points(participant_id,kind,normalized_value)
+    WHERE status <> 'revoked';
+
 -- Una IA participa con identidad propia, pero su autoridad nace de una persona.
 -- La relación no se deriva de la credencial: una persona puede renovar o
 -- revocar muchas credenciales sin que el agente cambie de principal.

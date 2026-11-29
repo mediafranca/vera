@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
+
+const profile = readFileSync(new URL('../src/human-identity-profile.ts', import.meta.url), 'utf8');
+const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+
+describe('perfil personal de identidad', () => {
+  it('vive en Participantes y reúne contacto, continuidad y agentes propios', () => {
+    assert.match(settings, /section: 'personas', label: 'Mi perfil'/);
+    assert.doesNotMatch(settings, /section: 'conexiones', label: 'Agentes y clientes MCP'/);
+    assert.match(profile, /Identidad existente preservada/);
+    assert.match(profile, /Mientras estén pendientes no pueden usarse/);
+    assert.match(profile, /Mis agentes/);
+    assert.match(profile, /participantProfilePath\(agent\.id\)/);
+  });
+
+  it('tiene ruta propia y nunca necesita una página del corpus', () => {
+    assert.match(main, /window\.location\.pathname === '\/mi-perfil'/);
+    assert.match(main, /renderHumanIdentityProfile/);
+    assert.match(main, /onOpenIdentity: \(\) => void openHumanIdentityProfile\(true\)/);
+  });
+});
