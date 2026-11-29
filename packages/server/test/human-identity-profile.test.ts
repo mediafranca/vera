@@ -47,6 +47,7 @@ describe('perfil privado de identidad humana', () => {
       [{ id: 'page:herbert', title: 'Herbert Spencer' }]);
     assert.deepEqual(profile.agents.map((one) => ({ id: one.id, scopes: one.scopes })),
       [{ id: 'participant:cotito', scopes: ['read', 'write', 'discard'] }]);
+    assert.deepEqual(profile.recoveryPackages, []);
     assert.equal(profile.transition, 'existing_identity_preserved');
     store.close();
   });

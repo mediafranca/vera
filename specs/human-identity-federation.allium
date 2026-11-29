@@ -287,6 +287,6 @@ surface PersonalIdentityProfile {
         -- aparecen en perfiles ajenos, páginas del corpus ni proyección pública.
 }
 
-open question "¿Qué combinación mínima de dispositivo autorizado, paquete offline y quórum humano debe completar una recuperación personal o colectiva sin entregar la identidad a un solo intermediario?"
+open question "El paquete offline local ya rota el acceso del dueño sin cambiar su identidad; ¿qué quórum humano o institucional adicional debe exigirse al trasladar esa recuperación entre máquinas o en una Vera colectiva?"
 open question "¿Qué Vera coordina la recuperación cuando una persona participa en varias, y cómo se reemplaza esa coordinadora sin cambiar el identificador portable?"
 open question "¿Qué formato público y portable debe tener la raíz para demostrar continuidad sin volver correlacionable toda la actividad de una persona entre Veras?"

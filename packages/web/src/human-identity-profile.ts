@@ -105,6 +105,20 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   });
   devices.append(addDevice); root.append(devices);
 
+  const recovery = section('Recuperación offline', 'El paquete offline permite volver a registrar un dispositivo desde la máquina que custodia el corpus. Vera conserva su huella y estado, nunca el secreto que contiene.');
+  const activePackage = view.recoveryPackages.find((one) => one.status === 'active');
+  if (activePackage === undefined) {
+    const absent = document.createElement('p');
+    absent.textContent = 'Todavía no existe un paquete de recuperación. Se crea localmente en la máquina de Vera y debe guardarse fuera de ella.';
+    recovery.append(absent);
+  } else {
+    const state = document.createElement('strong'); state.textContent = 'Paquete activo';
+    const detail = document.createElement('p'); detail.className = 'human-identity-note';
+    detail.textContent = `Huella ${activePackage.fingerprint} · creado ${new Date(activePackage.createdAt).toLocaleString()}. Guárdalo fuera de este equipo; crear otro revoca éste.`;
+    recovery.append(state, detail);
+  }
+  root.append(recovery);
+
   const continuity = section('Continuidad', 'Tu persona, autoría y agentes permanecen aunque agregues o quites dispositivos y medios de contacto.');
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);

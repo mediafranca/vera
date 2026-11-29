@@ -800,6 +800,14 @@ export interface HumanIdentityProfileView {
     createdAt: number;
     verifiedAt: number | null;
   }[];
+  recoveryPackages: {
+    id: string;
+    fingerprint: string;
+    status: 'active' | 'consumed' | 'revoked';
+    createdAt: number;
+    consumedAt: number | null;
+    revokedAt: number | null;
+  }[];
   agents: { id: string; name: string; status: 'active' | 'suspended';
     scopes: Array<'read' | 'write' | 'discard' | 'capture'> }[];
   transition: 'existing_identity_preserved';
