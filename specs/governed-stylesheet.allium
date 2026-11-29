@@ -38,6 +38,12 @@ contract GovernedStylesheetApplication {
         -- author to know or defeat Vera's internal selector specificity. The
         -- chosen theme similarly overrides the default presentation stylesheet.
 
+    @invariant HeadingsKeepAReadableHierarchy
+        -- A governed stylesheet may enlarge presentation headings, but cannot
+        -- make one smaller than the surrounding paragraph text or lighter than
+        -- Vera's heading weight. The readable hierarchy is a floor of the
+        -- projection, not an internal selector a theme must know how to defeat.
+
     @invariant RefreshResolvesTheCascadeAgain
         -- When a reader explicitly refreshes an active presentation, Vera reads
         -- the canonical default and theme pages again. A stylesheet revision is
