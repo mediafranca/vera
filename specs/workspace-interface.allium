@@ -1933,6 +1933,12 @@ surface VeraWorkspace {
         -- placed away from what it governs makes a reader learn a mapping that
         -- the layout could have told them.
 
+    @guarantee TheMapShowsWhenItIsWorking
+        -- While a neighbourhood is requested or composed, the eye control marks
+        -- that work visibly and through its accessible busy state. Concurrent
+        -- deliveries keep the signal alive until the newest one settles. A
+        -- reduced-motion preference replaces the pulse with a still emphasis.
+
     @guarantee BinaryMapChoicesStayCompact
         -- The journal and automatic-rotation choices are compact icon-labelled
         -- checkboxes in the eye menu, not textual buttons whose two labels make

@@ -83,6 +83,7 @@ import {
 } from './graph/render3d.ts';
 import { cleanupGraphD4, graphD4Camera, renderGraphD4 } from './graph/renderD4.ts';
 import { journalsInMap } from './graph/journals.ts';
+import { journalPageAtViewport } from './journal-focus.ts';
 import { mapEmbeddingSource } from './map-embedding.ts';
 import { activatePageShareFromLocation, isPageShareRoute } from './page-share.ts';
 import {
@@ -1561,6 +1562,12 @@ let journalDepth = 0;
 /** El oyente del desplazamiento en curso, para no apilar uno por redibujado. */
 let journalPull: (() => void) | null = null;
 
+/** El día que ocupa el centro de la lectura continua, sin convertirlo en navegación. */
+let journalMapPage: string | null = null;
+
+/** Reúne una ráfaga de desplazamiento en una sola medición de geometría. */
+let journalFocusFrame: number | null = null;
+
 /**
  * Qué lectura continua sigue vigente.
  *
@@ -1593,6 +1600,43 @@ function stopJournalPull(): void {
     $('#text').removeEventListener('scroll', journalPull);
     journalPull = null;
   }
+  if (journalFocusFrame !== null) {
+    window.cancelAnimationFrame(journalFocusFrame);
+    journalFocusFrame = null;
+  }
+  journalMapPage = null;
+}
+
+/**
+ * Hace que el mapa acompañe la lectura sin alterar la página activa.
+ *
+ * La mitad de la columna funciona como testigo estable: un título apenas
+ * asomado al pie todavía no reemplaza el día que se está leyendo; cuando el
+ * nuevo tramo ocupa el centro, su página pasa a ser el foco del mapa. Cambiar
+ * ese foco redibuja el vecindario, pero no toca URL, historial ni rastro.
+ */
+function syncJournalMapFocus(text: HTMLElement): void {
+  const leadingPage = text.dataset['page'] ?? workspace.activePage;
+  if (leadingPage == null) return;
+  const viewport = text.getBoundingClientRect();
+  const slices = [...text.querySelectorAll<HTMLElement>('.day-slice[data-page]')]
+    .map((slice) => ({
+      page: slice.dataset['page'] ?? '',
+      top: slice.getBoundingClientRect().top,
+    }))
+    .filter((slice) => slice.page !== '');
+  const next = journalPageAtViewport(leadingPage, viewport.top, text.clientHeight, slices);
+  if (next === journalMapPage) return;
+  journalMapPage = next;
+  if ($('#vera-root').dataset['layout'] !== 'text_only') void drawGraph();
+}
+
+function scheduleJournalMapFocus(text: HTMLElement): void {
+  if (journalFocusFrame !== null) return;
+  journalFocusFrame = window.requestAnimationFrame(() => {
+    journalFocusFrame = null;
+    if (journalPull !== null && text.isConnected) syncJournalMapFocus(text);
+  });
 }
 
 function continueBackwards(from: string, keptScroll: number): void {
@@ -1600,6 +1644,7 @@ function continueBackwards(from: string, keptScroll: number): void {
 
   stopJournalPull();
   const run = journalRun;
+  journalMapPage = text.dataset['page'] ?? workspace.activePage;
 
   // Los días que hay, del más reciente al más antiguo. `YYYY-MM-DD` ordena igual
   // como texto que como fecha, así que no hace falta interpretarlo.
@@ -1623,10 +1668,12 @@ function continueBackwards(from: string, keptScroll: number): void {
     if (settled) return;
     settled = true;
     text.scrollTop = keptScroll;
+    scheduleJournalMapFocus(text);
   };
 
   if (next < 0 || next >= days.length) {
     text.scrollTop = keptScroll;
+    scheduleJournalMapFocus(text);
     return;
   }
 
@@ -1671,6 +1718,7 @@ function continueBackwards(from: string, keptScroll: number): void {
         renderOutliner(slice, older, callbacksForJournalSlice(older, slice), null, null, isReadOnly(),
           isAnybody() && corpus?.transparentBlockTraceability === true);
         journalDepth += 1;
+        scheduleJournalMapFocus(text);
         if (journalDepth >= refill) settle();
       })
       .catch(() => {
@@ -1688,8 +1736,12 @@ function continueBackwards(from: string, keptScroll: number): void {
       });
   };
 
-  journalPull = pull;
-  text.addEventListener('scroll', pull, { passive: true });
+  journalPull = () => {
+    scheduleJournalMapFocus(text);
+    pull();
+  };
+  text.addEventListener('scroll', journalPull, { passive: true });
+  scheduleJournalMapFocus(text);
   pull();
 }
 
@@ -2996,13 +3048,29 @@ async function bringItOver(taking: Behind): Promise<void> {
 let graphTurn = 0;
 let graphDelivery: AbortController | null = null;
 
+/** Hace visible que el mapa está pidiendo o componiendo una entrega. */
+function setMapBusy(working: boolean): void {
+  const eye = document.querySelector<HTMLButtonElement>('#map-panel-toggle');
+  if (eye === null) return;
+  eye.dataset['working'] = String(working);
+  eye.setAttribute('aria-busy', String(working));
+  eye.setAttribute(
+    'aria-label',
+    working ? 'Controles del mapa; mapa trabajando' : 'Controles del mapa',
+  );
+}
+
 async function drawGraph(reach = 1): Promise<void> {
-  if (workspace.activePage === null) return;
+  const graphFocus = journalMapPage ?? workspace.activePage;
+  if (graphFocus === null) return;
   const container = $('#graph');
   const turn = ++graphTurn;
   graphDelivery?.abort();
   const delivery = new AbortController();
   graphDelivery = delivery;
+  setMapBusy(true);
+
+  try {
 
   /*
    * Las páginas rectoras no necesitan el vecindario del corpus para gobernar:
@@ -3060,13 +3128,13 @@ async function drawGraph(reach = 1): Promise<void> {
   const requestedDepth = Math.min(targetDepth, Math.max(1, reach));
   try {
     data = await api.graph(
-      workspace.activePage,
+      graphFocus,
       requestedDepth,
       workspace.mapScope === 'published',
       workspace.graphView === 'graph_d4' ? 'd4' : 'spatial',
       delivery.signal,
     );
-    data = journalsInMap(data, workspace.activePage, workspace.graphJournals);
+    data = journalsInMap(data, graphFocus, workspace.graphJournals);
     data = {
       ...data,
       resources: (data.resources ?? []).filter(
@@ -3142,8 +3210,8 @@ async function drawGraph(reach = 1): Promise<void> {
 
   // La página que se está leyendo es el nodo señalado: las dos vistas hablan de
   // lo mismo y deben decirlo a la vez.
-  selectNode(workspace.activePage);
-  selectNode3D(workspace.activePage);
+  selectNode(graphFocus);
+  selectNode3D(graphFocus);
 
   const onClick = (id: string): void => {
     // @invariant GraphNodeOpensTextPage: en un teléfono, tocar un nodo abre su
@@ -3171,7 +3239,9 @@ async function drawGraph(reach = 1): Promise<void> {
     // @guarantee GraphNodesAreTheirNames. En 2D los nombres no se traslapan:
     // dos nombres uno encima de otro no son ninguno de los dos.
     // Si lo abierto es un recorrido, su hilo. Ver ThreadSettings en render.ts.
-    thread: openTrail,
+    // El foco que nace del scroll orienta el mapa, pero no convierte un tramo
+    // anterior en la página abierta ni le presta el recorrido de la cabecera.
+    thread: graphFocus === workspace.activePage ? openTrail : null,
     fontFamily:
       getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() ||
       'system-ui, sans-serif',
@@ -3264,6 +3334,10 @@ async function drawGraph(reach = 1): Promise<void> {
     window.requestAnimationFrame(() => {
       if (turn === graphTurn) void drawGraph(requestedDepth + 1);
     });
+  }
+  } finally {
+    // Una entrega abortada no apaga la señal de la que la reemplazó.
+    if (turn === graphTurn) setMapBusy(false);
   }
 }
 
