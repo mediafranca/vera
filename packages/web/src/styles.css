@@ -2404,9 +2404,29 @@ html.presenting body {
 .vera-presentation .reveal h6 {
   color: var(--text);
   font-family: var(--font-body);
-  font-weight: 500;
+  /*
+   * La escala general del outline vive fuera de esta capa y, sin una guarda,
+   * puede reducir h2–h6 por debajo de la prosa de la lámina. La declaración
+   * importante pertenece a esta capa temprana: en la cascada de importantes
+   * vence a hojas gobernadas sin impedir que un tema aumente el título mediante
+   * --presentation-heading-size. `1em` se mide contra el cuerpo de la lámina.
+   */
+  font-size: max(1em, var(--presentation-heading-size, 1em)) !important;
+  font-weight: 650 !important;
   letter-spacing: -0.02em;
   text-transform: none;
+}
+
+.vera-presentation .reveal :is(h1, h2) {
+  --presentation-heading-size: 1.45em;
+}
+
+.vera-presentation .reveal h3 {
+  --presentation-heading-size: 1.25em;
+}
+
+.vera-presentation .reveal h4 {
+  --presentation-heading-size: 1.1em;
 }
 
 .vera-presentation .reveal a { color: var(--accent); }

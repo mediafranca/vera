@@ -214,4 +214,15 @@ describe('hojas gobernadas de presentación', () => {
     assert.match(styles, /@layer vera-presentation-base \{[\s\S]*?\.vera-presentation \.reveal \{/);
     assert.doesNotMatch(scopedPresentationStylesheet('.reveal { font-size: 1rem; }'), /@layer/);
   });
+
+  it('ningún tema encoge un encabezado por debajo de la prosa ni le quita jerarquía de peso', () => {
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    assert.match(
+      styles,
+      /@layer vera-presentation-base \{[\s\S]*?\.vera-presentation \.reveal h1,[\s\S]*?\.reveal h6 \{[\s\S]*?font-size: max\(1em, var\(--presentation-heading-size, 1em\)\) !important;[\s\S]*?font-weight: 650 !important;/,
+    );
+    assert.match(styles, /\.vera-presentation \.reveal :is\(h1, h2\) \{\s*--presentation-heading-size: 1\.45em;/);
+    assert.match(styles, /\.vera-presentation \.reveal h3 \{\s*--presentation-heading-size: 1\.25em;/);
+    assert.match(styles, /\.vera-presentation \.reveal h4 \{\s*--presentation-heading-size: 1\.1em;/);
+  });
 });
