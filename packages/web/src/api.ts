@@ -779,6 +779,7 @@ export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 
 export interface HumanIdentityProfileView {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
+  semanticPeople: { id: string; title: string }[];
   authenticators: { active: number; revoked: number };
   activeSessions: number;
   contacts: {

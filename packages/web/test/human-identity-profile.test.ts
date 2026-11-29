@@ -13,6 +13,10 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Identidad existente preservada/);
     assert.match(profile, /Mientras estén pendientes no pueden usarse/);
     assert.match(profile, /Mis agentes/);
+    assert.match(profile, /Persona en la biblioteca/);
+    assert.match(profile, /semanticPeople/);
+    assert.match(profile, /className = 'configuration-control'/);
+    assert.match(profile, /className = 'settings-action'/);
     assert.match(profile, /participantProfilePath\(agent\.id\)/);
   });
 

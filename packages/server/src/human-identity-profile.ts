@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import type { Store } from '@vera/store';
+import { participantAliases } from './participant-identities.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -17,6 +18,7 @@ export interface HumanContactPoint {
 
 export interface HumanIdentityProfile {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
+  semanticPeople: Array<{ id: string; title: string }>;
   authenticators: { active: number; revoked: number };
   activeSessions: number;
   contacts: HumanContactPoint[];
@@ -69,6 +71,15 @@ function contactRow(row: {
 
 export function humanIdentityProfile(store: Store, participant: string): HumanIdentityProfile {
   const identity = person(store, participant);
+  const aliases = participantAliases(store, participant);
+  const placeholders = aliases.map(() => '?').join(',');
+  const semanticPeople = store.db.prepare(`SELECT DISTINCT page.id,page.title FROM pages page
+    JOIN property_assignments identity ON identity.page_id=page.id
+    JOIN property_assignments type ON type.page_id=page.id
+    WHERE lower(trim(identity.key))='identidad participante'
+      AND trim(identity.value) IN (${placeholders})
+      AND lower(trim(type.key))='tipo' AND lower(trim(type.value))='persona'
+    ORDER BY lower(page.title),page.id`).all(...aliases) as HumanIdentityProfile['semanticPeople'];
   const authenticators = store.db.prepare(`SELECT
       sum(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,
       sum(CASE WHEN status='revoked' THEN 1 ELSE 0 END) AS revoked
@@ -84,6 +95,7 @@ export function humanIdentityProfile(store: Store, participant: string): HumanId
     WHERE ap.human_id=? AND ap.status='active' ORDER BY lower(p.name),p.id`).all(participant) as HumanIdentityProfile['agents'];
   return {
     participant: identity,
+    semanticPeople,
     authenticators: { active: authenticators.active ?? 0, revoked: authenticators.revoked ?? 0 },
     activeSessions: sessions.amount,
     contacts,

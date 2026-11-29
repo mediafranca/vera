@@ -10,7 +10,8 @@ const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8
 describe('administración del bibliotecario embebido', () => {
   it('vive como superficie de sistema y no como página duplicada', () => {
     assert.match(main, /window\.location\.pathname === '\/agentes'/);
-    assert.match(main, /classList\.add\('special-surface'\)/);
+    assert.match(main, /setSpecialSurface\(true\)/);
+    assert.match(main, /button\.disabled = special && layout !== 'text_only'/);
     assert.match(settings, /label: 'Agente de biblioteca'/);
   });
 

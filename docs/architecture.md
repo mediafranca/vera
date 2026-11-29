@@ -246,6 +246,13 @@ como dueña: reemplazarla no cambia el identificador portable. El formato de esa
 raíz y la política mínima de recuperación siguen abiertos hasta probar su
 privacidad, rotación y resistencia a pérdida.
 
+Una página semántica de tipo `Persona` es otro objeto. Puede describir a alguien
+que nunca entra a Vera; a la inversa, un participante puede existir sin ficha y
+sin raíz portable. `identidad participante` declara el vínculo local de manera
+explícita: nombres y correos coincidentes no lo deducen. La página conserva
+conocimiento publicable; passkeys, sesiones, contactos privados, sujetos OIDC y
+recuperación permanecen en el perfil de sistema y nunca pasan a su front matter.
+
 Los proveedores externos se vinculan por la pareja estable `(issuer, subject)`;
 un correo o nombre coincidente nunca fusiona identidades. OAuth también queda
 separado por dirección: una concesión de Vera hacia un servicio externo no es la

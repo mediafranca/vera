@@ -2072,6 +2072,15 @@ button { touch-action: manipulation; }
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+#view-switch button:disabled {
+  color: var(--text-dim);
+  background: none;
+  cursor: not-allowed;
+  opacity: .36;
+}
+
+#view-switch button:disabled:hover { color: var(--text-dim); }
+
 #view-switch .icon {
   width: 1.3rem;
   height: 1.3rem;
@@ -5896,11 +5905,10 @@ body.settings-open #text {
 #vera-root.special-surface #graph,
 #vera-root.special-surface #divider { display: none; }
 #vera-root.special-surface #text { max-width: none; width: 100%; }
-#vera-root.special-surface #view-switch { display: none; }
 
 .configuration-surface {
   box-sizing: border-box;
-  width: min(72rem, calc(100% - 2rem));
+  width: min(var(--content-width), calc(100% - 2rem));
   margin: 0 auto;
   padding: 1rem 0 4rem;
 }
@@ -6244,7 +6252,7 @@ body.settings-open #text {
 
 .participant-profile {
   box-sizing: border-box;
-  width: min(var(--content-width), 100%);
+  width: min(var(--content-width), calc(100% - 2rem));
   margin: 0 auto;
   padding: 1rem 0 4rem;
 }
@@ -6344,7 +6352,22 @@ body.settings-open #text {
 .human-contact-list small { color: var(--text-dim); }
 .human-contact-list button { margin-left: auto; }
 .human-contact-form { display: grid; gap: .75rem; max-width: 34rem; margin-top: 1rem; }
-.human-contact-form input[type='email'] { min-height: var(--form-control-height); }
+.configuration-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--form-control-height);
+  padding: 0 var(--form-control-padding-inline);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--form-control-radius);
+  font: inherit;
+}
+.configuration-control:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
 .human-contact-form fieldset { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 0; padding: 0; }
 .human-contact-form legend { width: 100%; margin-bottom: .35rem; color: var(--text-dim); font-family: var(--font-ui); font-size: .78rem; }
 .human-contact-form button,
