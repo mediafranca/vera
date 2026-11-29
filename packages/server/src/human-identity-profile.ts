@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import type { Store } from '@vera/store';
 import { participantAliases } from './participant-identities.ts';
+import { SCOPES, type Scope } from './credentials.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -33,7 +34,7 @@ export interface HumanIdentityProfile {
   activeSessions: number;
   devices: RegisteredDevice[];
   contacts: HumanContactPoint[];
-  agents: Array<{ id: string; name: string; status: 'active' | 'suspended' }>;
+  agents: Array<{ id: string; name: string; status: 'active' | 'suspended'; scopes: Scope[] }>;
   transition: 'existing_identity_preserved';
 }
 
@@ -124,7 +125,21 @@ export function humanIdentityProfile(store: Store, participant: string,
     ORDER BY created_at,id`).all(participant) as Parameters<typeof contactRow>[0][]).map(contactRow);
   const agents = store.db.prepare(`SELECT p.id,p.name,p.status FROM agent_principals ap
     JOIN participants p ON p.id=ap.agent_id
-    WHERE ap.human_id=? AND ap.status='active' ORDER BY lower(p.name),p.id`).all(participant) as HumanIdentityProfile['agents'];
+    WHERE ap.human_id=? AND ap.status='active' ORDER BY lower(p.name),p.id`).all(participant) as
+    Array<Omit<HumanIdentityProfile['agents'][number], 'scopes'>>;
+  const agentIds = agents.map((agent) => agent.id);
+  const scopeRows = agentIds.length === 0 ? [] : store.db.prepare(`SELECT participant_id,scopes FROM access_tokens
+    WHERE participant_id IN (${agentIds.map(() => '?').join(',')}) AND status='active'
+      AND (expires_at IS NULL OR expires_at>?)`).all(...agentIds, Date.now()) as
+    Array<{ participant_id: string; scopes: string }>;
+  const scopesByAgent = new Map<string, Set<Scope>>();
+  for (const row of scopeRows) {
+    const collected = scopesByAgent.get(row.participant_id) ?? new Set<Scope>();
+    for (const scope of row.scopes.split(',')) {
+      if ((SCOPES as readonly string[]).includes(scope)) collected.add(scope as Scope);
+    }
+    scopesByAgent.set(row.participant_id, collected);
+  }
   return {
     participant: identity,
     semanticPeople,
@@ -132,7 +147,8 @@ export function humanIdentityProfile(store: Store, participant: string,
     activeSessions: sessions.amount,
     devices,
     contacts,
-    agents,
+    agents: agents.map((agent) => ({ ...agent, scopes: SCOPES.filter((scope) =>
+      scopesByAgent.get(agent.id)?.has(scope) === true) })),
     transition: 'existing_identity_preserved',
   };
 }

@@ -83,6 +83,11 @@ contract ParticipantDirectoryGovernance {
         -- roles and aliases across the canonical identity and its historical
         -- aliases. It reveals counts and states, never credential material.
 
+    @invariant AgentPermissionsNameEffectiveCredentialScopes
+        -- An agent row names the distinct scopes carried by its active,
+        -- unexpired credentials. It does not infer authority from the agent's
+        -- name, principal, model or a count of unrelated space grants.
+
     @invariant DestructiveChoicesSayWhatTheyMean
         -- Reconcile preserves two historical identifiers under one canonical
         -- identity; suspend stops future participation; erase exists only for a
@@ -112,6 +117,7 @@ entity ParticipantSummary {
     credentials: Integer
     active_sessions: Integer
     permissions: Integer
+    active_scopes: Set<String>
     can_erase: Boolean
 }
 
@@ -170,6 +176,11 @@ surface ParticipantIdentityProfile {
         -- it offers no map or document-view controls that cannot affect it, and
         -- its identity, states and links remain legible under the active Vera
         -- appearance and through keyboard navigation.
+
+    @guarantee FamiliarNameReachesTheIdentity
+        -- When Vera greets the authenticated person by familiar name in the
+        -- administration header, that name is an underlined direct link to the
+        -- person's own participant profile.
 }
 
 surface ParticipantDirectory {
@@ -190,6 +201,7 @@ surface ParticipantDirectory {
             summary.credentials
             summary.active_sessions
             summary.permissions
+            summary.active_scopes
             summary.can_erase
 
     contracts:
@@ -206,4 +218,9 @@ surface ParticipantDirectory {
         -- territory without passing through the singular library-agent panel.
         -- The same agent is never repeated as a second top-level configuration
         -- object.
+
+    @guarantee CompactActionsRemainNamed
+        -- Repeated secondary actions may appear as icons, but every icon exposes
+        -- the complete action label on pointer hover and to assistive technology.
+        -- Primary actions that begin a workflow keep a visible textual label.
 }

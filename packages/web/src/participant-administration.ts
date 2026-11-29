@@ -7,6 +7,8 @@
 import { api, type ParticipantIdentityView } from './api.ts';
 import { participantProfilePath } from './activity-page.ts';
 import { createConfigurationSurface } from './configuration-surface.ts';
+import { administrationIconButton } from './administration-controls.ts';
+import type { IconName } from './icons.ts';
 
 type ParticipantKind = ParticipantIdentityView['kind'];
 
@@ -158,7 +160,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
           () => people.push({
             id: temporary, name: heldName, kind: heldKind, status: 'active', canonical: temporary,
             aliases: [], roles: [], activity: 0, credentials: { active: 0, revoked: 0 },
-            activeSessions: 0, authenticators: 0, permissions: 0, canErase: true, retainedBy: [],
+            activeSessions: 0, authenticators: 0, permissions: 0, scopes: [], canErase: true, retainedBy: [],
             canManage: true,
             principal: principalView === null ? null : {
               id: principalView.id, name: principalView.name, status: principalView.status,
@@ -202,6 +204,21 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
     return control;
   };
 
+  const iconAction = (
+    participant: string,
+    name: string,
+    label: string,
+    iconName: IconName,
+    run: () => void,
+    danger = false,
+  ): HTMLButtonElement => {
+    const named = `${label}: ${people.find((one) => one.id === participant)?.name ?? participant}`;
+    const control = administrationIconButton(iconName, named, { danger });
+    control.dataset['action'] = name;
+    control.title = label;
+    return control;
+  };
+
   const draw = (): void => {
     list.replaceChildren();
     declare.textContent = activeKind === 'human' ? 'Declarar persona' : 'Declarar agente';
@@ -236,6 +253,14 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
       }
       const facts = document.createElement('p'); facts.className = 'participant-directory-summary'; facts.textContent = summary(one);
       identity.append(heading, relation, badges, facts);
+      if (one.kind === 'agent') {
+        const scopes = document.createElement('p'); scopes.className = 'participant-directory-scopes';
+        const names = { read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar' } as const;
+        scopes.textContent = one.scopes.length === 0
+          ? 'Permisos · sin credenciales activas'
+          : `Permisos · ${one.scopes.map((scope) => names[scope]).join(', ')}`;
+        identity.append(scopes);
+      }
       if (one.kind === 'human') {
         const continuity = document.createElement('p'); continuity.className = 'participant-directory-continuity';
         const passkeys = `${one.authenticators} ${one.authenticators === 1 ? 'passkey' : 'passkeys'}`;
@@ -253,7 +278,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
       if (one.kind === 'agent' && one.canManage) actions.append(action(one.id, 'configure', 'Constitución y territorio', () => {
         window.location.href = `/agentes?participante=${encodeURIComponent(one.id)}`;
       }));
-      if (one.canManage) actions.append(action(one.id, 'rename', 'Renombrar', () => {
+      if (one.canManage) actions.append(iconAction(one.id, 'rename', 'Renombrar', 'edit-2', () => {
         const name = document.createElement('input'); name.value = one.name;
         participantDialog(`Renombrar ${one.name}`, [name], 'Guardar nombre', () => {
           const next = name.value.trim();
@@ -270,7 +295,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
       }));
 
       if (one.kind === 'human' && one.canManage && one.status === 'active' && one.id !== self) {
-        actions.append(action(one.id, 'replace-access', 'Renovar acceso…', () => {
+        actions.append(iconAction(one.id, 'replace-access', 'Renovar acceso', 'refresh-cw', () => {
           const explanation = document.createElement('p');
           explanation.textContent = 'Revoca las passkeys, sesiones y enlaces de matrícula anteriores, y crea un enlace nuevo para la misma persona. Sus superficies, permisos, roles, identidad e historia permanecen intactos.';
           participantDialog(`Renovar acceso de ${one.name}`, [explanation], 'Revocar y generar enlace', () => {
@@ -317,13 +342,13 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
         }, () => reason.value.trim() === '' ? 'La fusión necesita una razón auditable.' : null);
       }));
 
-      if (one.canManage && one.status === 'active' && !one.roles.includes('root_custodian')) actions.append(action(one.id, 'suspend', 'Suspender', () => {
+      if (one.canManage && one.status === 'active' && !one.roles.includes('root_custodian')) actions.append(iconAction(one.id, 'suspend', 'Suspender', 'player-pause', () => {
         const warning = document.createElement('p'); warning.textContent = 'La suspensión revoca sus accesos activos y conserva su identidad e historia.';
         participantDialog(`Suspender ${one.name}`, [warning], 'Suspender accesos', () => {
           commit(
             () => {
               one.status = 'suspended'; one.credentials.active = 0;
-              one.activeSessions = 0; one.authenticators = 0; one.permissions = 0;
+              one.activeSessions = 0; one.authenticators = 0; one.permissions = 0; one.scopes = [];
             },
             () => api.suspendParticipant(one.id),
             ({ participant }) => replace(participant),
@@ -331,7 +356,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
         });
       }));
 
-      if (one.canManage && one.canErase) actions.append(action(one.id, 'erase', 'Eliminar identidad vacía', () => {
+      if (one.canManage && one.canErase) actions.append(iconAction(one.id, 'erase', 'Eliminar identidad vacía', 'trash-2', () => {
         const warning = document.createElement('p');
         warning.textContent = `Vera comprobó que esta identidad carece de autoría, operaciones, exposiciones, decisiones y reconciliaciones. La eliminación retira también ${one.credentials.active + one.credentials.revoked} credenciales, ${one.activeSessions} sesiones activas y ${one.permissions} permisos.`;
         participantDialog(`Eliminar ${one.name}`, [warning], 'Eliminar definitivamente', () => {
@@ -340,7 +365,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
             () => api.eraseParticipant(one.id),
           );
         });
-      }, 'danger'));
+      }, true));
       else if (one.canManage && !one.roles.includes('root_custodian')) {
         const retained = document.createElement('p'); retained.className = 'participant-directory-retained';
         retained.textContent = `Conserva ${one.retainedBy.join(', ') || 'historia'}.`;

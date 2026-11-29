@@ -1,5 +1,6 @@
 import { api, type ContactPurpose, type HumanIdentityProfileView } from './api.ts';
 import { participantProfilePath } from './activity-page.ts';
+import { administrationIconButton } from './administration-controls.ts';
 import { openDeviceEnrollment } from './settings.ts';
 
 const purposeLabels: Record<ContactPurpose, string> = {
@@ -65,7 +66,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       : `última actividad ${new Date(device.lastSeenAt).toLocaleString()}`;
     state.textContent = `${device.current ? 'Este dispositivo · ' : ''}registrado ${new Date(device.registeredAt).toLocaleDateString()} · ${lastSeen} · ${device.activeSessions} sesiones${device.backedUp ? ' · acceso sincronizado por el sistema' : ''}`;
     const actions = document.createElement('div'); actions.className = 'registered-device-actions';
-    const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'settings-action'; rename.textContent = 'Cambiar nombre';
+    const rename = administrationIconButton('edit-2', 'Cambiar nombre');
     rename.onclick = () => void (async () => {
       const label = prompt('Nombre de este dispositivo', device.label);
       if (label === null || label.trim() === device.label) return;
@@ -77,9 +78,11 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
         alert(error instanceof Error ? error.message : 'No se pudo cambiar el nombre.'); rename.disabled = false;
       }
     })();
-    const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'settings-reset'; revoke.textContent = 'Quitar dispositivo';
+    const revoke = administrationIconButton('trash-2', 'Quitar dispositivo', { danger: true });
     revoke.disabled = view.devices.length <= 1;
-    revoke.title = revoke.disabled ? 'Registra otro dispositivo antes de quitar el último.' : '';
+    revoke.title = revoke.disabled
+      ? 'Quitar dispositivo · registra otro dispositivo antes de quitar el último'
+      : 'Quitar dispositivo';
     revoke.onclick = () => void (async () => {
       if (!confirm(`¿Quitar “${device.label}” y cerrar sus sesiones?`)) return;
       revoke.disabled = true;
@@ -110,16 +113,18 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   const list = document.createElement('ul'); list.className = 'participant-profile-links human-contact-list';
   for (const contact of view.contacts) {
     const item = document.createElement('li');
+    const identity = document.createElement('span'); identity.className = 'human-contact-identity';
     const address = document.createElement('span'); address.textContent = contact.value;
     const state = document.createElement('small');
     state.textContent = ` ${contact.status === 'verified' ? 'verificado' : 'pendiente'} · ${contact.purposes.map((one) => purposeLabels[one]).join(', ')}`;
-    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'settings-reset'; remove.textContent = 'Quitar';
+    identity.append(address, state);
+    const remove = administrationIconButton('trash-2', `Quitar ${contact.value}`, { danger: true });
     remove.onclick = () => void (async () => {
       remove.disabled = true;
       try { await api.revokeHumanContact(contact.id); root.replaceWith(await renderHumanIdentityProfile(onOpenAgents)); }
       catch (error) { alert(error instanceof Error ? error.message : 'No se pudo quitar el contacto.'); remove.disabled = false; }
     })();
-    item.append(address, state, remove); list.append(item);
+    item.append(identity, remove); list.append(item);
   }
   if (view.contacts.length > 0) contacts.append(list);
 
@@ -154,7 +159,14 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     const agentList = document.createElement('ul'); agentList.className = 'participant-profile-links';
     for (const agent of view.agents) {
       const item = document.createElement('li'); const link = document.createElement('a');
-      link.href = participantProfilePath(agent.id); link.textContent = agent.name; item.append(link); agentList.append(item);
+      link.href = participantProfilePath(agent.id); link.textContent = agent.name;
+      const scopes = document.createElement('small'); scopes.className = 'agent-scope-summary';
+      scopes.textContent = agent.scopes.length === 0
+        ? 'Sin credenciales activas'
+        : `Permisos · ${agent.scopes.map((scope) => ({
+          read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
+        })[scope]).join(', ')}`;
+      item.append(link, scopes); agentList.append(item);
     }
     agents.append(agentList);
   }

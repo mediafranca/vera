@@ -800,7 +800,8 @@ export interface HumanIdentityProfileView {
     createdAt: number;
     verifiedAt: number | null;
   }[];
-  agents: { id: string; name: string; status: 'active' | 'suspended' }[];
+  agents: { id: string; name: string; status: 'active' | 'suspended';
+    scopes: Array<'read' | 'write' | 'discard' | 'capture'> }[];
   transition: 'existing_identity_preserved';
 }
 
@@ -817,6 +818,7 @@ export interface ParticipantIdentityView {
   activeSessions: number;
   authenticators: number;
   permissions: number;
+  scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
   canErase: boolean;
   retainedBy: string[];
   principal: { id: string; name: string; status: 'active' | 'suspended' } | null;
