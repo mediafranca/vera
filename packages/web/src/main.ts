@@ -558,6 +558,22 @@ const $ = <T extends HTMLElement>(selector: string): T =>
 
 const isPhone = (): boolean => window.innerWidth <= PHONE;
 
+function syncLayoutControls(): void {
+  const special = $('#vera-root').classList.contains('special-surface');
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#view-switch [data-layout]')) {
+    const layout = button.dataset['layout'] as WorkspaceLayout | undefined;
+    const here = special ? layout === 'text_only' : layout === workspace.layout;
+    button.disabled = special && layout !== 'text_only';
+    button.setAttribute('aria-pressed', String(here));
+    button.classList.toggle('selected', here);
+  }
+}
+
+function setSpecialSurface(active: boolean): void {
+  $('#vera-root').classList.toggle('special-surface', active);
+  syncLayoutControls();
+}
+
 // ---------------------------------------------------------------------------
 // Disposición
 // ---------------------------------------------------------------------------
@@ -571,13 +587,7 @@ function applyLayout(): void {
   root.dataset['layout'] = effective;
   root.style.setProperty('--divider', String(workspace.divider));
 
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-layout]')) {
-    const here = button.dataset['layout'] === workspace.layout;
-    button.setAttribute('aria-pressed', String(here));
-    // El switch marca su posición con la clase; `aria-pressed` sigue siendo lo
-    // que se lee en voz alta.
-    button.classList.toggle('selected', here);
-  }
+  syncLayoutControls();
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
     button.setAttribute('aria-pressed', String(button.dataset['view'] === workspace.graphView));
   }
@@ -677,7 +687,8 @@ async function openToday(): Promise<void> {
  * nada antes de ponerse a escribir.
  */
 function drawUnstartedDay(date: string): void {
-  $('#vera-root').classList.remove('special-surface', 'ontology-government-open');
+  setSpecialSurface(false);
+  $('#vera-root').classList.remove('ontology-government-open');
   workspace.activePage = null;
   // Todavía no hay página, pero sí hay sitio: el día que se está mirando. Dejar
   // sólo «Vera» aquí haría que la ventana perdiera el nombre justo al abrirla,
@@ -1085,7 +1096,8 @@ async function openPage(
   pageDelivery?.abort();
   const delivery = new AbortController();
   pageDelivery = delivery;
-  $('#vera-root').classList.remove('special-surface', 'ontology-government-open');
+  setSpecialSurface(false);
+  $('#vera-root').classList.remove('ontology-government-open');
   let page: PageView | undefined;
   /*
    * Si el corpus tarda, se dice qué se está abriendo.
@@ -2082,7 +2094,7 @@ async function openCollectiveAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Personas e identidad');
   if (push && window.location.pathname !== '/personas') window.history.pushState({}, '', '/personas');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderCollectiveAdministration($('#text'));
 }
@@ -2093,7 +2105,7 @@ async function openParticipantsAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Participantes');
   if (push && window.location.pathname !== '/participantes') window.history.pushState({}, '', '/participantes');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderParticipantAdministration($('#text'));
 }
@@ -2104,7 +2116,7 @@ async function openAgentAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Agente de biblioteca y agentes');
   if (push && window.location.pathname !== '/agentes') window.history.pushState({}, '', '/agentes');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderAgentAdministration($('#text'));
 }
@@ -2115,7 +2127,7 @@ async function openSharingAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Espacios compartidos');
   if (push && window.location.pathname !== '/compartir') window.history.pushState({}, '', '/compartir');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderSharingAdministration($('#text'));
 }
@@ -2126,7 +2138,7 @@ async function openFilesAdministration(push = false): Promise<void> {
   workspace.focusRoot = null;
   nameWindow('Administración de archivos');
   if (push && window.location.pathname !== '/archivos') window.history.pushState({}, '', '/archivos');
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   closeSettings();
   await renderFilesAdministration($('#text'));
 }
@@ -2142,7 +2154,7 @@ async function openParticipantProfile(participant: string): Promise<void> {
   openView = null;
   replica = null;
   closeSettings();
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   const host = $('#text');
   const loading = document.createElement('p');
   loading.className = 'participant-profile-loading';
@@ -2173,7 +2185,7 @@ async function openHumanIdentityProfile(push = false): Promise<void> {
   openView = null;
   replica = null;
   closeSettings();
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   if (push && window.location.pathname !== '/mi-perfil') window.history.pushState({}, '', '/mi-perfil');
   nameWindow('Mi perfil');
   const host = $('#text');
@@ -3759,7 +3771,7 @@ async function openSearchResults(text: string, push = true): Promise<void> {
   openView = null;
   replica = null;
   closeSettings();
-  $('#vera-root').classList.add('special-surface');
+  setSpecialSurface(true);
   nameWindow(`Buscar: ${query}`);
 
   const url = searchRoute(query);
@@ -4716,7 +4728,7 @@ async function start(): Promise<void> {
   wireSearch();
   wireDivider();
 
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-layout]')) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#view-switch [data-layout]')) {
     button.addEventListener('click', () => setLayout(button.dataset['layout'] as WorkspaceLayout));
   }
   /*

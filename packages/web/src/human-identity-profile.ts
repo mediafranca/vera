@@ -39,6 +39,21 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   );
   root.append(header, facts);
 
+  const semantic = section('Persona en la biblioteca', 'Una ficha semántica puede describir a alguien sin darle cuenta. El vínculo con tu participante es explícito y no publica tus medios privados de acceso o recuperación.');
+  if (view.semanticPeople.length === 0) {
+    const absent = document.createElement('p'); absent.textContent = 'Tu participante todavía no está vinculado a una ficha de tipo Persona.';
+    semantic.append(absent);
+  } else {
+    const semanticList = document.createElement('ul'); semanticList.className = 'participant-profile-links';
+    for (const person of view.semanticPeople) {
+      const item = document.createElement('li'); const link = document.createElement('a');
+      link.href = `/p/${encodeURIComponent(person.id)}`; link.textContent = person.title;
+      item.append(link); semanticList.append(item);
+    }
+    semantic.append(semanticList);
+  }
+  root.append(semantic);
+
   const continuity = section('Continuidad', 'Esta transición conserva tu participante, autoría, acceso y agentes actuales. Añadir un correo no reemplaza ninguna llave activa.');
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);
@@ -50,7 +65,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     const address = document.createElement('span'); address.textContent = contact.value;
     const state = document.createElement('small');
     state.textContent = ` ${contact.status === 'verified' ? 'verificado' : 'pendiente'} · ${contact.purposes.map((one) => purposeLabels[one]).join(', ')}`;
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Quitar';
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'settings-reset'; remove.textContent = 'Quitar';
     remove.onclick = () => void (async () => {
       remove.disabled = true;
       try { await api.revokeHumanContact(contact.id); root.replaceWith(await renderHumanIdentityProfile(onOpenAgents)); }
@@ -61,7 +76,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   if (view.contacts.length > 0) contacts.append(list);
 
   const form = document.createElement('form'); form.className = 'human-contact-form';
-  const email = document.createElement('input'); email.type = 'email'; email.required = true;
+  const email = document.createElement('input'); email.type = 'email'; email.required = true; email.className = 'configuration-control';
   email.autocomplete = 'email'; email.placeholder = 'correo@ejemplo.cl'; email.setAttribute('aria-label', 'Correo de contacto');
   const choices = document.createElement('fieldset');
   const legend = document.createElement('legend'); legend.textContent = 'Usos previstos'; choices.append(legend);
@@ -70,7 +85,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     check.type = 'checkbox'; check.value = purpose; check.checked = purpose === 'contact';
     label.append(check, ` ${purposeLabels[purpose]}`); choices.append(label); return check;
   });
-  const add = document.createElement('button'); add.type = 'submit'; add.textContent = 'Añadir correo';
+  const add = document.createElement('button'); add.type = 'submit'; add.className = 'settings-action'; add.textContent = 'Añadir correo';
   form.append(email, choices, add);
   form.onsubmit = (event) => void (async () => {
     event.preventDefault(); add.disabled = true;
@@ -95,7 +110,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     }
     agents.append(agentList);
   }
-  const manage = document.createElement('button'); manage.type = 'button'; manage.textContent = 'Administrar mis agentes';
+  const manage = document.createElement('button'); manage.type = 'button'; manage.className = 'settings-action'; manage.textContent = 'Administrar mis agentes';
   manage.onclick = onOpenAgents; agents.append(manage); root.append(agents);
 
   const federation = section('Cuentas y Veras vinculadas', 'Google, Microsoft, GitHub y otras Veras se vincularán como pruebas revocables. Un nombre o correo coincidente nunca fusionará identidades.');

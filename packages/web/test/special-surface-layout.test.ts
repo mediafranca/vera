@@ -25,10 +25,12 @@ describe('superficies especiales', () => {
     const rule = styles.match(/#vera-root\.special-surface\s*\{([^}]+)\}/)?.[1] ?? '';
     assert.match(rule, /grid-template-columns:\s*1fr/);
     assert.match(rule, /grid-template-areas:\s*'bar'\s*'text'/);
-    assert.match(styles, /#vera-root\.special-surface #view-switch \{ display: none; \}/);
+    assert.doesNotMatch(styles, /#vera-root\.special-surface #view-switch \{ display: none; \}/);
+    assert.match(main, /button\.disabled = special && layout !== 'text_only'/);
+    assert.match(main, /setSpecialSurface\(true\)/);
     assert.match(configuration, /Administración operativa/);
     assert.match(configuration, /Las páginas del corpus conservan su mapa, procedencia e historia/);
-    assert.match(styles, /\.configuration-surface[\s\S]*?width: min\(72rem, calc\(100% - 2rem\)\)/);
+    assert.match(styles, /\.configuration-surface[\s\S]*?width: min\(var\(--content-width\), calc\(100% - 2rem\)\)/);
   });
 
   it('comparte el mismo marco y declara la autoridad de los campos', () => {

@@ -24,13 +24,35 @@ describe('perfil privado de identidad humana', () => {
       (id,participant_id,proof_digest,status,began_at,expires_at,last_seen_at)
       VALUES (?,?,?,'active',?,?,?)`)
       .run('session:1', 'participant:herbert', 'digest:1', 1, Date.now() + 60_000, 1);
+    store.db.prepare(`INSERT INTO pages (id,graph_id,title,title_key,visibility,created_at)
+      VALUES ('page:herbert','graph:1','Herbert Spencer','herbert spencer','private',1)`).run();
+    store.db.prepare(`INSERT INTO property_assignments (id,graph_id,page_id,key,value)
+      VALUES ('prop:herbert:type','graph:1','page:herbert','tipo','Persona'),
+             ('prop:herbert:participant','graph:1','page:herbert','identidad participante','participant:herbert')`).run();
 
     const profile = humanIdentityProfile(store, 'participant:herbert');
     assert.equal(profile.participant.id, 'participant:herbert');
     assert.deepEqual(profile.authenticators, { active: 1, revoked: 0 });
     assert.equal(profile.activeSessions, 1);
+    assert.deepEqual(profile.semanticPeople.map((one) => ({ ...one })),
+      [{ id: 'page:herbert', title: 'Herbert Spencer' }]);
     assert.deepEqual(profile.agents.map((one) => one.id), ['participant:cotito']);
     assert.equal(profile.transition, 'existing_identity_preserved');
+    store.close();
+  });
+
+  it('no confunde una Persona descrita con una cuenta ni enlaza por nombre o correo', () => {
+    const store = openStore({ path: ':memory:' });
+    saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });
+    store.db.prepare(`INSERT INTO pages (id,graph_id,title,title_key,visibility,created_at)
+      VALUES ('page:otra','graph:1','Herbert','herbert','private',1),
+             ('page:agente','graph:1','Agente Herbert','agente herbert','private',1)`).run();
+    store.db.prepare(`INSERT INTO property_assignments (id,graph_id,page_id,key,value) VALUES
+      ('prop:otra:type','graph:1','page:otra','tipo','Persona'),
+      ('prop:otra:email','graph:1','page:otra','email','herbert@example.cl'),
+      ('prop:agente:type','graph:1','page:agente','tipo','agente'),
+      ('prop:agente:participant','graph:1','page:agente','identidad participante','participant:herbert')`).run();
+    assert.deepEqual(humanIdentityProfile(store, 'participant:herbert').semanticPeople, []);
     store.close();
   });
 

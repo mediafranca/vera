@@ -21,6 +21,7 @@ enum BindingStatus { active | revoked }
 enum RecoveryStatus { proposed | completed | refused }
 enum GrantDirection { inbound_client | outbound_service }
 enum GrantStatus { active | revoked | expired }
+enum SemanticPersonLinkStatus { active | revoked }
 
 -- La raíz portable pertenece a la persona. Cada Vera conserva un participante
 -- local que puede vincularse con ella, sin convertir a esa instancia en dueña.
@@ -29,6 +30,21 @@ entity PortableHumanIdentity {
     local_participant: core/Participant
     status: PortableIdentityStatus
     established_at: Timestamp
+}
+
+-- Una página Persona describe a alguien dentro de una biblioteca. Puede existir
+-- sin cuenta; el participante y la raíz portable también pueden existir sin ella.
+entity SemanticPersonLink {
+    local_participant: core/Participant
+    person_page: core/Page
+    status: SemanticPersonLinkStatus
+    linked_at: Timestamp
+    revoked_at: Timestamp?
+
+    transitions status {
+        active -> revoked
+        terminal: revoked
+    }
 }
 
 -- Una Vera puede coordinar recuperación mientras la persona lo decida. La
@@ -110,6 +126,30 @@ contract StableHumanIdentity {
     revoke_contact: (person: core/Participant, contact: HumanContactPoint) -> HumanContactPoint
     link_identity: (person: core/Participant, kind: BindingKind, issuer: String, subject: String, proof: String) -> FederatedIdentityBinding
     unlink_identity: (person: core/Participant, binding: FederatedIdentityBinding) -> FederatedIdentityBinding
+    link_semantic_person: (person: core/Participant, page: core/Page) -> SemanticPersonLink
+    unlink_semantic_person: (person: core/Participant, link: SemanticPersonLink) -> SemanticPersonLink
+
+    @invariant EveryLayerIsOptional
+        -- Una Persona semántica puede describir a alguien sin cuenta; un
+        -- participante puede actuar sin ficha; y una identidad local puede
+        -- preceder a la raíz portable. Ninguna ausencia inventa la otra capa.
+
+    @invariant APersonLinkIsExplicit
+        -- Nombre, alias, URL y correo coincidentes nunca enlazan una página con
+        -- un participante. La relación se declara y puede revocarse.
+
+    @invariant SemanticPersonDoesNotCarryPrivateControl
+        -- Passkeys, sesiones, contactos privados, sujetos OIDC y evidencia de
+        -- recuperación pertenecen al perfil de sistema, no a propiedades de la
+        -- página Persona ni a su proyección pública.
+
+    @invariant APersonLinkDoesNotGrantAuthority
+        -- Vincular la ficha no convierte a su sujeto en dueño editorial de la
+        -- página, no crea membresía y no transfiere permisos de la biblioteca.
+
+    @invariant OneCanonicalSemanticPersonPerParticipantAndVera
+        -- Una Vera puede conservar páginas históricas o ambiguas, pero sólo una
+        -- ficha Persona activa es la representación canónica de un participante.
 
     @invariant ThePersonIsNotAKey
         -- El participante estable conserva autoría e historia. Passkeys, llaves,
@@ -198,6 +238,8 @@ surface PersonalIdentityProfile {
         participant.name
         for identity in PortableHumanIdentity where local_participant = person and status = active:
             identity.id
+        for semantic in SemanticPersonLink where local_participant = person and status = active:
+            semantic.person_page
         for contact in HumanContactPoint where participant = person and status != revoked:
             contact.kind
             contact.value
@@ -223,6 +265,8 @@ surface PersonalIdentityProfile {
         RevokeContact(person, contact)
         LinkIdentity(person, kind, issuer, subject, proof)
         UnlinkIdentity(person, binding)
+        LinkSemanticPerson(person, page)
+        UnlinkSemanticPerson(person, semantic)
         RecoverIdentity(person, evidence)
         GrantOAuth(person, direction, client_or_service, scopes)
         RevokeOAuth(person, grant)
