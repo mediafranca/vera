@@ -18,11 +18,14 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Vera permanece abierta en cada dispositivo registrado/);
     assert.match(profile, /Agregar dispositivo/);
     assert.match(profile, /Quitar dispositivo/);
-    assert.match(profile, /Registra otro dispositivo antes de quitar el último/);
+    assert.match(profile, /registra otro dispositivo antes de quitar el último/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /className = 'configuration-control'/);
     assert.match(profile, /className = 'settings-action'/);
     assert.match(profile, /participantProfilePath\(agent\.id\)/);
+    assert.match(profile, /Permisos ·/);
+    assert.match(profile, /administrationIconButton\('edit-2', 'Cambiar nombre'\)/);
+    assert.match(profile, /administrationIconButton\('trash-2'/);
   });
 
   it('tiene ruta propia y nunca necesita una página del corpus', () => {

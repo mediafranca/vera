@@ -9,6 +9,7 @@ import {
   revokeHumanContactPoint,
   revokeRegisteredDevice,
 } from '../src/human-identity-profile.ts';
+import { issueCredential } from '../src/credentials.ts';
 
 describe('perfil privado de identidad humana', () => {
   it('envuelve la identidad, acceso y agentes existentes sin reemplazarlos', () => {
@@ -18,6 +19,10 @@ describe('perfil privado de identidad humana', () => {
     store.db.prepare(`INSERT INTO agent_principals
       (agent_id,human_id,established_by,established_at,status) VALUES (?,?,?,?, 'active')`)
       .run('participant:cotito', 'participant:herbert', 'participant:herbert', 1);
+    issueCredential(store, {
+      participant: 'participant:cotito', scopes: ['read', 'write', 'discard'],
+      label: 'Cotito', issuedBy: 'participant:herbert',
+    });
     store.db.prepare(`INSERT INTO human_authenticators
       (credential_id,participant_id,public_key,counter,transports,device_type,backed_up,label,registered_at,status)
       VALUES (?, ?, X'01', 0, 'internal', 'singleDevice', 0, 'Alexei', 1, 'active')`)
@@ -40,7 +45,8 @@ describe('perfil privado de identidad humana', () => {
       activeSessions: one.activeSessions })), [{ label: 'Alexei', current: true, activeSessions: 1 }]);
     assert.deepEqual(profile.semanticPeople.map((one) => ({ ...one })),
       [{ id: 'page:herbert', title: 'Herbert Spencer' }]);
-    assert.deepEqual(profile.agents.map((one) => one.id), ['participant:cotito']);
+    assert.deepEqual(profile.agents.map((one) => ({ id: one.id, scopes: one.scopes })),
+      [{ id: 'participant:cotito', scopes: ['read', 'write', 'discard'] }]);
     assert.equal(profile.transition, 'existing_identity_preserved');
     store.close();
   });

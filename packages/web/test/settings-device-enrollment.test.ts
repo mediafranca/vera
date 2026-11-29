@@ -7,7 +7,9 @@ const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8
 
 describe('continuidad de la identidad entre dispositivos', () => {
   it('saluda a la persona y ofrece el QR como control accesible', () => {
-    assert.match(settings, /title\.textContent = `Hola, \$\{familiar\}`/);
+    assert.match(settings, /identityLink\.href = '\/mi-perfil'/);
+    assert.match(settings, /identityLink\.textContent = familiar/);
+    assert.match(settings, /identityLink\.className = 'settings-identity-link'/);
     assert.match(settings, /aria-label', 'Abrir Vera en otro dispositivo'/);
     assert.match(settings, /icon\('qrcode'\)/);
   });

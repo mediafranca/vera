@@ -18,6 +18,7 @@ import {
   type VoiceRuntimePaths,
 } from './api.ts';
 import { icon, type IconName } from './icons.ts';
+import { administrationIconButton } from './administration-controls.ts';
 import { openMediaDetails } from './media-dialog.ts';
 import { configurationField, createConfigurationSurface } from './configuration-surface.ts';
 import {
@@ -407,7 +408,13 @@ async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: H
   if (response === null || !response.ok) return;
   const identity = await response.json() as HumanIdentity;
   const familiar = identity.name.trim().split(/\s+/)[0] || identity.name;
-  title.textContent = `Hola, ${familiar}`;
+  title.replaceChildren('Hola, ');
+  const identityLink = document.createElement('a');
+  identityLink.className = 'settings-identity-link';
+  identityLink.href = '/mi-perfil';
+  identityLink.textContent = familiar;
+  identityLink.title = 'Abrir mi identidad en Vera';
+  title.append(identityLink);
 
   const add = document.createElement('button');
   add.type = 'button';
@@ -626,13 +633,13 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
     identity.append(facts); row.append(identity);
     const actions = document.createElement('span'); actions.className = 'sharing-permissions';
     if (person.activeSessions > 0) {
-      const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Cerrar sesiones';
+      const close = administrationIconButton('circle-x', `Cerrar sesiones de ${person.name}`);
       close.onclick = () => void sharingRequest(`/collective-participants/${encodeURIComponent(person.participant)}/sessions`, 'DELETE')
         .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       actions.append(close);
     }
     for (const role of person.roles.filter((one) => one !== 'root_custodian')) {
-      const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = `Revocar ${role}`;
+      const revoke = administrationIconButton('x', `Revocar rol ${role} de ${person.name}`, { danger: true });
       revoke.onclick = () => void sharingRequest(`/collective-participants/${encodeURIComponent(person.participant)}/roles/${encodeURIComponent(role)}`, 'DELETE')
         .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       actions.append(revoke);
@@ -721,10 +728,10 @@ async function drawCollectiveInvitationList(host: HTMLElement, initial?: Collect
     if (invitation.status === 'pending') {
       const held = rememberedInvitationUrl(invitation.id);
       if (held !== null) {
-        const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar';
+        const copy = administrationIconButton('copy', 'Copiar enlace de invitación');
         copy.onclick = () => void navigator.clipboard.writeText(held); row.append(copy);
       }
-      const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revocar';
+      const revoke = administrationIconButton('x', 'Revocar invitación', { danger: true });
       revoke.onclick = () => void sharingRequest(`/collective-invitations/${encodeURIComponent(invitation.id)}`, 'DELETE')
         .then(() => { forgetInvitationUrl(invitation.id); void drawCollectiveAdministration(host); })
         .catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
@@ -1263,7 +1270,7 @@ function criteriaAdministration(host: HTMLElement, space: SharedAdministration):
   for (const criterion of space.criteria) {
     const row = document.createElement('li'); const text = document.createElement('span');
     text.textContent = `${criterion.key}:: ${criterion.value}`; row.append(text);
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Quitar';
+    const remove = administrationIconButton('trash-2', `Quitar criterio ${criterion.key}`, { danger: true });
     remove.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/criteria/${encodeURIComponent(criterion.id)}`, 'DELETE')
       .then(() => drawSharing(host)); row.append(remove); list.append(row);
   }
@@ -1291,7 +1298,7 @@ function manualPagesAdministration(host: HTMLElement, space: SharedAdministratio
   for (const pageId of space.manualPages) {
     const row = document.createElement('li'); const text = document.createElement('span');
     text.textContent = pages.find((page) => page.id === pageId)?.title ?? pageId; row.append(text);
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Quitar';
+    const remove = administrationIconButton('trash-2', `Quitar página ${text.textContent ?? pageId}`, { danger: true });
     remove.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/pages/${encodeURIComponent(pageId)}`, 'DELETE')
       .then(() => drawSharing(host)); row.append(remove); list.append(row);
   }
@@ -1423,18 +1430,17 @@ function invitations(host: HTMLElement, space: SharedAdministration): HTMLElemen
       if (heldUrl !== null) {
         const address = document.createElement('input'); address.readOnly = true; address.value = heldUrl;
         address.setAttribute('aria-label', `Enlace pendiente para ${invitation.intendedContact ?? 'esta persona'}`);
-        const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar enlace';
+        const copy = administrationIconButton('copy', 'Copiar enlace pendiente');
         copy.onclick = () => void navigator.clipboard.writeText(heldUrl)
           .then(() => { copy.textContent = 'Copiado'; })
           .catch(() => { address.focus(); address.select(); copy.textContent = 'Enlace seleccionado'; });
         row.append(address, copy);
       }
-      const revoke = document.createElement('button'); revoke.textContent = 'Revocar';
+      const revoke = administrationIconButton('x', 'Revocar invitación', { danger: true });
       revoke.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/invitations/${encodeURIComponent(invitation.id)}`, 'DELETE')
         .then(() => { forgetInvitationUrl(invitation.id); void drawSharing(host); }); row.append(revoke);
     }
-    const remove = document.createElement('button'); remove.textContent = 'Eliminar';
-    remove.className = 'danger';
+    const remove = administrationIconButton('trash-2', 'Eliminar invitación', { danger: true });
     remove.onclick = () => {
       if (!confirm('¿Eliminar definitivamente esta invitación? Si fue canjeada, también se revocará el acceso de esa persona. Esta acción no se puede deshacer.')) return;
       remove.disabled = true;
@@ -1480,12 +1486,12 @@ function participants(host: HTMLElement, space: SharedAdministration): HTMLEleme
       row.append(permissionControls);
     }
     if (person.activeSessions > 0) {
-      const sessions = document.createElement('button'); sessions.textContent = 'Cerrar sesiones';
+      const sessions = administrationIconButton('circle-x', `Cerrar sesiones de ${person.name}`);
       sessions.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/participants/${encodeURIComponent(person.participant)}/sessions`, 'DELETE')
         .then(() => drawSharing(host)); row.append(sessions);
     }
     if (person.status === 'active') {
-      const revoke = document.createElement('button'); revoke.textContent = 'Revocar acceso';
+      const revoke = administrationIconButton('x', `Revocar acceso de ${person.name}`, { danger: true });
       revoke.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/grants/${encodeURIComponent(person.grant)}`, 'DELETE')
         .then(() => drawSharing(host)); row.append(revoke);
     }
@@ -1625,37 +1631,31 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
   const actionCell = document.createElement('td');
   const actions = document.createElement('div');
   actions.className = 'media-card-actions';
-  const inspect = document.createElement('button');
-  inspect.type = 'button';
-  inspect.textContent = 'Previsualizar';
+  const inspect = administrationIconButton('eye', 'Previsualizar archivo');
   inspect.addEventListener('click', () => openMediaDetails(file));
-  const save = document.createElement('button');
-  save.type = 'button';
-  save.textContent = 'Guardar';
+  const save = administrationIconButton('save', 'Guardar descripción');
+  const actionState = document.createElement('span');
+  actionState.className = 'media-action-state';
+  actionState.setAttribute('aria-live', 'polite');
   save.addEventListener('click', async () => {
     save.disabled = true;
     const result = await api.describeMedia(file.hash, { description: description.value, alternativeText: alt.value });
     save.disabled = false;
-    if ('error' in result) { save.textContent = result.error; return; }
+    if ('error' in result) { actionState.textContent = result.error; return; }
     file.description = result.description;
     file.alternativeText = result.alternativeText;
-    save.textContent = 'Guardado';
-    window.setTimeout(() => { save.textContent = 'Guardar'; }, 1200);
+    actionState.textContent = 'Guardado';
+    window.setTimeout(() => { actionState.textContent = ''; }, 1200);
   });
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.textContent = 'Copiar referencia';
+  const copy = administrationIconButton('copy', 'Copiar referencia');
   copy.addEventListener('click', async () => {
     const label = file.alternativeText || file.description || file.originalName || 'archivo';
     const destination = file.path.replace(/ /g, '%20');
     await navigator.clipboard.writeText(file.mediaType.startsWith('image/') ? `![${label}](${destination})` : `[${label}](${destination})`);
-    copy.textContent = 'Copiada';
-    window.setTimeout(() => { copy.textContent = 'Copiar referencia'; }, 1200);
+    actionState.textContent = 'Referencia copiada';
+    window.setTimeout(() => { actionState.textContent = ''; }, 1200);
   });
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'media-delete';
-  remove.textContent = 'Eliminar';
+  const remove = administrationIconButton('trash-2', 'Eliminar archivo', { danger: true, className: 'media-delete' });
   remove.title = file.usages.length > 0
     ? `Eliminar el archivo y retirarlo de ${file.usages.length} ${file.usages.length === 1 ? 'bloque' : 'bloques'}`
     : 'Eliminar este archivo';
@@ -1668,13 +1668,13 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
     remove.disabled = true;
     const result = await api.deleteMedia(file.hash);
     if ('error' in result) {
-      remove.textContent = result.error;
+      actionState.textContent = result.error;
       remove.disabled = false;
       return;
     }
     row.remove();
   });
-  actions.append(inspect, save, copy, remove);
+  actions.append(inspect, save, copy, remove, actionState);
   actionCell.append(actions);
   row.append(fileCell, metadata, usageCell, actionCell);
   return row;
