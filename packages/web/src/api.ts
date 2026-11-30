@@ -1358,6 +1358,13 @@ export const api = {
     body: JSON.stringify(configuration),
   }),
 
+  diagnostics: () => json<{ entries: DiagnosticEntryView[] }>('/diagnostics'),
+
+  reportDiagnostic: (entry: { level: DiagnosticEntryView['level']; component: string; message: string }) =>
+    json<{ recorded: true }>('/diagnostics/client', { method: 'POST', body: JSON.stringify(entry) }),
+
+  clearDiagnostics: () => json<{ cleared: true }>('/diagnostics', { method: 'DELETE' }),
+
   applyDiscards: (decisions: readonly DiscardDecision[]) =>
     json<{ applied: DiscardDecision[] }>('/mcp/discards', {
       method: 'POST',
@@ -2467,6 +2474,13 @@ export interface VoiceConfigurationView {
   textToSpeech: VoiceEngineView & { voice: string };
   hardware: { architecture: string; logicalCpus: number; memoryGiB: number };
   installation: { host: string; container: string; note: string };
+}
+
+export interface DiagnosticEntryView {
+  at: number;
+  level: 'info' | 'warning' | 'error';
+  component: string;
+  message: string;
 }
 
 export interface OperationReviewProposal {

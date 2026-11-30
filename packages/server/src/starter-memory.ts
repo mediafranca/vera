@@ -14,7 +14,7 @@ import {
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
 
-export const STARTER_MEMORY_VERSION = 5;
+export const STARTER_MEMORY_VERSION = 6;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -288,6 +288,13 @@ export const STARTER_CHANGES: readonly StarterChange[] = [
     '**Repara la sintaxis.** Corrige Markdown mal cerrado, listas inconsistentes, sangrías accidentales y cercos incompletos conservando texto, enlaces, citas y atribución.'), version: 5 },
   { ...block('page-formatting', 'page-formatting-account', 5,
     '**Rinde cuenta.** Antes de escribir inspecciona la página completa; después resume qué cambió. Toda modificación usa operaciones ordinarias y queda en el registro canónico.'), version: 5 },
+
+  { ...page('diagnostics', 'VERA: Diagnóstico'), version: 6 },
+  { ...property('diagnostics', 'tipo', 'página especial'), version: 6 },
+  { ...property('diagnostics', 'special-kind', 'diagnostics'), version: 6 },
+  { ...block('diagnostics', 'diagnostics-title', 0, '# Registro de diagnóstico'), version: 6 },
+  { ...block('diagnostics', 'diagnostics-intro', 1,
+    'Superficie privada para inspeccionar y limpiar errores operativos de esta instalación. El registro es acotado y no contiene cuerpos de páginas ni credenciales; el historial canónico de la biblioteca permanece separado.'), version: 6 },
 
   ...GOVERNANCE_STARTER_CHANGES,
 ];

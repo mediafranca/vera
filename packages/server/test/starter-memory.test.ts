@@ -39,7 +39,7 @@ describe('memoria inicial distribuida', () => {
     assert.equal(first.version, STARTER_MEMORY_VERSION);
     assert.equal(first.applied, STARTER_CHANGES.length + 5 + 6 + 12);
     assert.equal(first.duplicates, 0);
-    assert.equal(first.pages, 17);
+    assert.equal(first.pages, 18);
     assert.ok(first.blocks > 90);
 
     const store = openStore({ path: databasePath, graphName: 'mind' });
@@ -91,6 +91,7 @@ describe('memoria inicial distribuida', () => {
         'VERA — Principios',
         'VERA — Teclado y atajos',
         'VERA: Conexiones',
+        'VERA: Diagnóstico',
         'VERA: Gobierno',
         'VERA: Objetos',
         'VERA: Propiedades',

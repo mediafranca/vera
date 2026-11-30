@@ -42,6 +42,8 @@ const databasePath = process.argv[3] ?? setting('VERA_DATABASE') ?? 'data/vera.s
 const host = process.argv[4] ?? setting('VERA_HOST') ?? '127.0.0.1';
 // Configurable para que una instancia de pruebas no escriba en el almacén real.
 const objectsRoot = process.argv[5] ?? setting('VERA_OBJECTS') ?? 'objects';
+const diagnosticLogPath = setting('VERA_DIAGNOSTIC_LOG') ??
+  join(dirname(resolve(databasePath)), 'diagnostics.log');
 const speechRuntime = setting('VERA_TTS_RUNTIME') ?? join(homedir(), '.local/share/vera/kokoro');
 const voicePaths: VoiceRuntimePaths = {
   ffmpeg: setting('VERA_FFMPEG') ?? '',
@@ -200,6 +202,7 @@ const processConnections = pictosApi === undefined
 const { vera } = listen({
   port,
   databasePath,
+  diagnosticLogPath,
   host,
   webRoot,
   objectsRoot,

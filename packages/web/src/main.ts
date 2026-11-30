@@ -17,6 +17,7 @@ import {
   type PageView,
 } from './api.ts';
 import { renderActivityPage } from './activity-page.ts';
+import { renderDiagnosticsPage } from './diagnostics-page.ts';
 import { heldHere, holdsNothing, type Held } from './held.ts';
 import { countInto, type Counting } from './waiting.ts';
 import {
@@ -2025,6 +2026,10 @@ async function applyRoute(): Promise<void> {
     await openActivityAdministration();
     return;
   }
+  if (window.location.pathname === '/diagnostico') {
+    await openDiagnosticsAdministration();
+    return;
+  }
   if (window.location.pathname === '/personas') {
     await openCollectiveAdministration();
     return;
@@ -2239,6 +2244,35 @@ async function openActivityAdministration(push = false): Promise<void> {
   const loading = document.createElement('p'); loading.textContent = 'leyendo el registro…';
   host.replaceChildren(loading);
   host.replaceChildren(await renderActivityPage(restore, notice));
+}
+
+/** Presenta fallos operativos sin mezclarlos con la historia canónica del corpus. */
+async function openDiagnosticsAdministration(push = false): Promise<void> {
+  stopJournalPull();
+  opening += 1;
+  pageDelivery?.abort();
+  pageDelivery = null;
+  graphDelivery?.abort();
+  workspace.activePage = null;
+  workspace.focusRoot = null;
+  openView = null;
+  replica = null;
+  closeSettings();
+  setSpecialSurface(true);
+  if (push && window.location.pathname !== '/diagnostico') window.history.pushState({}, '', '/diagnostico');
+  nameWindow('Registro de diagnóstico');
+  const host = $('#text');
+  const loading = document.createElement('p');
+  loading.textContent = 'leyendo el diagnóstico…';
+  host.replaceChildren(loading);
+  try {
+    host.replaceChildren(await renderDiagnosticsPage());
+  } catch (error) {
+    const failure = document.createElement('p');
+    failure.className = 'participant-profile-error';
+    failure.textContent = error instanceof Error ? error.message : 'No se pudo leer el diagnóstico.';
+    host.replaceChildren(failure);
+  }
 }
 
 /**
@@ -4115,10 +4149,10 @@ function wireTheme(): void {
     };
     drawVoiceControl();
   });
-  void api.voiceConfiguration(false).then((state) => {
+  void api.voiceConfiguration().then((state) => {
     voiceControl = {
       enabled: state.switches.enabled,
-      speechToText: state.switches.enabled && state.switches.speechToText,
+      speechToText: state.speechToText.effective,
     };
     drawVoiceControl();
   }).catch(() => drawVoiceControl());
@@ -4468,6 +4502,7 @@ function wireTheme(): void {
       onOpenAgents: () => void openAgentAdministration(true),
       onOpenSharing: () => void openSharingAdministration(true),
       onOpenActivity: () => void openActivityAdministration(true),
+      onOpenDiagnostics: () => void openDiagnosticsAdministration(true),
     });
     document.body.classList.add('settings-open');
     // Recordar la sección entre aperturas: se vuelve a la misma que se dejó.
@@ -5081,6 +5116,20 @@ function rememberReadingPlace(): void {
 }
 
 window.addEventListener('pagehide', rememberReadingPlace);
+
+// Los fallos del cliente dejan de vivir sólo en DevTools. Se registra el
+// mensaje acotado, nunca el estado de la página, el cuerpo de una petición ni
+// una credencial. Si el servidor también está caído, fallar al registrar se
+// ignora para evitar una cascada de errores sobre el propio diagnóstico.
+window.addEventListener('error', (event) => {
+  const source = event.filename === '' ? 'Navegador' : `Navegador · ${event.filename.split('/').pop() ?? 'script'}`;
+  void api.reportDiagnostic({ level: 'error', component: source, message: event.message || 'Error de navegador' })
+    .catch(() => undefined);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const message = event.reason instanceof Error ? event.reason.message : String(event.reason ?? 'Promesa rechazada');
+  void api.reportDiagnostic({ level: 'error', component: 'Navegador', message }).catch(() => undefined);
+});
 
 /*
  * Si el compilado que sirve el servidor ya no es el que esta ventana cargó,

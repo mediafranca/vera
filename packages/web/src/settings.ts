@@ -78,6 +78,7 @@ export interface SettingsHandlers {
   onOpenAgents(): void;
   onOpenSharing(): void;
   onOpenActivity(): void;
+  onOpenDiagnostics(): void;
   /**
    * Dibuja el estado del corpus y su índice.
    *
@@ -108,6 +109,7 @@ type CentreDestination = {
 const CENTRE_DESTINATIONS: CentreDestination[] = [
   { section: 'biblioteca', label: 'Archivos', note: 'Imágenes, audios, documentos y adjuntos', open: (h) => h.onOpenFiles() },
   { section: 'biblioteca', label: 'Registro de actividad', note: 'Cambios, eliminaciones y restauraciones', open: (h) => h.onOpenActivity() },
+  { section: 'biblioteca', label: 'Registro de diagnóstico', note: 'Errores operativos locales, copia y limpieza', terms: 'errores logs windows depuración', open: (h) => h.onOpenDiagnostics() },
   { section: 'personas', label: 'Mi perfil', note: 'Identidad, dispositivos, contacto, recuperación y agentes propios', terms: 'dispositivo acceso correo identidad recuperación agentes', open: (h) => h.onOpenIdentity() },
   { section: 'personas', label: 'Directorio', note: 'Personas y agentes, autoridad, credenciales, sesiones y roles', open: (h) => h.onOpenPeople() },
   { section: 'bibliotecario', label: 'Agente de biblioteca', note: 'Identidad, personalidad, harness, runtime y territorio' },
@@ -1737,6 +1739,11 @@ async function drawLibrary(host: HTMLElement, handlers: SettingsHandlers): Promi
     'Cambios atribuidos, eliminaciones y restauraciones de la biblioteca',
     handlers.onOpenActivity,
   ));
+  actions.append(destination(
+    'Registro de diagnóstico',
+    'Errores operativos locales de Vera, Desktop y el navegador',
+    handlers.onOpenDiagnostics,
+  ));
   host.append(actions);
   if (shared === null) drawPortability(host);
 }
@@ -2011,7 +2018,7 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         state = await api.configureVoice(next);
         document.dispatchEvent(new CustomEvent('vera:voice-configuration', { detail: {
           enabled: state.switches.enabled,
-          speechToText: state.switches.enabled && state.switches.speechToText,
+          speechToText: state.speechToText.effective,
         } }));
         draw();
       };
