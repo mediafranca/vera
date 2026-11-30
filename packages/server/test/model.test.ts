@@ -113,6 +113,33 @@ describe('adaptador compatible con OpenAI', () => {
     }
   });
 
+  it('pide un cierre sin razonamiento cuando LM Studio devuelve vacío después de leer herramientas', async () => {
+    const requests: Array<Record<string, unknown>> = [];
+    const server = createServer(async (request, response) => {
+      let raw = ''; for await (const chunk of request) raw += chunk.toString();
+      const body = JSON.parse(raw) as Record<string, unknown>;
+      requests.push(body);
+      response.writeHead(200, { 'content-type': 'application/json' });
+      if (request.url === '/v1/responses') response.end(JSON.stringify({ output: [] }));
+      else response.end(JSON.stringify({ choices: [{ message: {
+        content: requests.length < 3 ? '' : 'Respuesta final después de leer la página.',
+      } }] }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address(); assert.ok(address !== null && typeof address === 'object');
+    try {
+      assert.deepEqual(await ask('Observación de read_page: contenido suficiente', {
+        model: 'openai:qwen3.5:9b', apiKey: 'lm-studio', endpoint: `http://127.0.0.1:${address.port}/v1`,
+      }), { text: 'Respuesta final después de leer la página.' });
+      assert.equal(requests.length, 3);
+      assert.equal(requests[1]!['reasoning_effort'], undefined);
+      assert.equal(requests[2]!['reasoning_effort'], 'none');
+      assert.deepEqual(requests[2]!['chat_template_kwargs'], { enable_thinking: false });
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error === undefined ? resolve() : reject(error)));
+    }
+  });
+
   it('usa chat completions cuando Ollama todavía no ofrece Responses', async () => {
     const paths: string[] = [];
     const server = createServer(async (request, response) => {

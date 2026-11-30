@@ -185,13 +185,13 @@ describe('superficies del sistema de diseño', () => {
     const defaults = new Map(DEFAULT_TOKENS.map((token) => [token.name, token]));
 
     assert.deepEqual(defaults.get('--bg-raised'), {
-      name: '--bg-raised', light: '#e8ebf1', dark: '#390e30',
+      name: '--bg-raised', light: '#e8ebf1', dark: '#2c0c25',
     });
     assert.deepEqual(defaults.get('--rule'), {
-      name: '--rule', light: '#454f6e21', dark: '#5220606e',
+      name: '--rule', light: '#454f6e21', dark: '#1e01176e',
     });
     assert.deepEqual(defaults.get('--text-size'), {
-      name: '--text-size', light: '15px', dark: '16px',
+      name: '--text-size', light: '15px', dark: '17px',
     });
     assert.deepEqual(defaults.get('--line-height'), {
       name: '--line-height', light: '1.744', dark: '1.744',
@@ -234,7 +234,7 @@ describe('superficies del sistema de diseño', () => {
     assert.equal(parsed['format'], 'vera.design-tokens');
     assert.equal(parsed['version'], 1);
     assert.equal(parsed['exportedAt'], '2026-10-21T20:00:00.000Z');
-    assert.equal(parsed['name'], 'Vera');
+    assert.equal(parsed['name'], 'Vera Original');
     assert.deepEqual(parsed['tokens'], DEFAULT_TOKENS);
     assert.equal('scheme' in parsed, false);
     assert.equal('layout' in parsed, false);
@@ -346,7 +346,7 @@ describe('superficies del sistema de diseño', () => {
     legacy[0]!.light = '#010203';
     storage.setItem('vera.tokens', JSON.stringify(legacy));
 
-    assert.equal(loadDesignLibrary().designs.length, 1);
+    assert.deepEqual(loadDesignLibrary().designs.map((design) => design.name), ['Vera Original', 'Lucienne']);
     assert.ok(loadDesignLibrary().common.some((token) => token.name === '--text-size'));
     assert.ok(loadDesignLibrary().common.some((token) => token.name === '--font-body'));
     assert.ok(loadDesignLibrary().designs[0]!.tokens.every((token) => token.name !== '--text-size' && token.name !== '--font-body'));
@@ -354,13 +354,13 @@ describe('superficies del sistema de diseño', () => {
 
     createDesign(true);
     let library = loadDesignLibrary();
-    assert.equal(library.designs.length, 2);
+    assert.equal(library.designs.length, 3);
     assert.match(library.designs.find((one) => one.id === library.active)!.name, /^Copia de Vera/);
 
     const copied = library.active;
     assert.equal(renameActiveDesign('Lectura'), 'Lectura');
     importDesign('Portátil', DEFAULT_TOKENS);
-    assert.equal(loadDesignLibrary().designs.length, 3);
+    assert.equal(loadDesignLibrary().designs.length, 4);
     const imported = loadDesignLibrary().active;
     selectDesign('design:vera');
     assert.equal(loadDesignLibrary().active, 'design:vera');
@@ -369,8 +369,24 @@ describe('superficies del sistema de diseño', () => {
     selectDesign(imported);
     assert.ok(removeActiveDesign());
     library = loadDesignLibrary();
-    assert.equal(library.designs.length, 1);
+    assert.equal(library.designs.length, 2);
+    assert.ok(removeActiveDesign());
+    assert.equal(loadDesignLibrary().designs.length, 1);
     assert.equal(removeActiveDesign(), null);
+  });
+
+  it('migra una biblioteca de un solo tema y añade Lucienne una vez', () => {
+    const storage = new MemoryStorage();
+    globalThis.localStorage = storage as unknown as Storage;
+    storage.setItem('vera.designs', JSON.stringify({
+      format: 'vera.designs', version: 2, active: 'design:vera', common: [],
+      designs: [{ id: 'design:vera', name: 'Vera Original', tokens: [] }],
+    }));
+
+    const library = loadDesignLibrary();
+    assert.equal(library.version, 3);
+    assert.deepEqual(library.designs.map((design) => design.name), ['Vera Original', 'Lucienne']);
+    assert.equal(library.designs.filter((design) => design.name === 'Lucienne').length, 1);
   });
 
   it('inscribe los diseños locales cuando la biblioteca remota todavía está vacía', async () => {

@@ -83,6 +83,9 @@ describe('arquitectura de configuración', () => {
     assert.match(settings, /veraVoiceConfiguration/);
     assert.match(settings, /api\.voiceConfiguration\(false\)/);
     assert.match(settings, /Comprobando Whisper y FFmpeg en segundo plano/);
+    assert.match(settings, /voice-diagnostic-status/);
+    assert.match(settings, /details\.open = open/);
+    assert.match(settings, /choose\.textContent = 'Buscando…'/);
     assert.match(settings, /localRevision !== diagnosisRevision/);
   });
 

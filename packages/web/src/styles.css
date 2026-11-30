@@ -177,7 +177,7 @@
 .librarian-conversation-surface {
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: min(var(--administration-width, 80rem), calc(100% - 2rem));
   height: 100%;
   min-height: 0;
@@ -187,13 +187,11 @@
 }
 
 .librarian-conversation-header {
-  display: grid;
-  grid-template-columns: minmax(11rem, 1fr) minmax(0, 3fr) auto;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: .75rem;
-  min-height: 3.25rem;
-  padding: .75rem 0;
+  gap: 1rem;
+  padding: 1rem 0;
   border-bottom: 1px solid var(--rule);
   background: color-mix(in srgb, var(--bg-raised) 90%, var(--accent) 10%);
 }
@@ -213,9 +211,10 @@
   min-width: 0;
   gap: .05rem;
 }
+.librarian-conversation-identity .page-title { margin: .15rem 0 0; }
 .librarian-conversation-name {
   color: var(--text);
-  font: 650 1.05rem/1.2 var(--font-ui);
+  font: inherit;
   text-decoration: none;
 }
 .librarian-conversation-name:is(:hover, :focus-visible) { color: var(--accent); text-decoration: underline; }
@@ -226,28 +225,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.librarian-conversation-close {
-  display: grid;
-  place-items: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-.librarian-conversation-close:is(:hover, :focus-visible) {
-  outline: 0;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--text);
-}
+.librarian-conversation-back { flex: 0 0 auto; }
 .librarian-conversation-sessions {
   display: flex;
   min-width: 0;
   width: 100%;
   gap: .35rem;
+  padding: .65rem 0;
+  border-bottom: 1px solid var(--rule);
 }
 .librarian-conversation-tabs {
   display: flex;
@@ -312,7 +297,7 @@
   box-shadow: 0 12px 30px rgb(0 0 0 / 18%);
 }
 .librarian-conversation-history-list button { text-align: left; }
-.librarian-conversation-sessions button,
+.librarian-conversation-history-list button,
 .librarian-conversation-microphone {
   padding: .35rem .55rem;
   border: 1px solid var(--rule);
@@ -555,9 +540,7 @@
 
 @media (max-width: 640px) {
   .librarian-conversation-surface { width: calc(100% - 1rem); }
-  .librarian-conversation-header { grid-template-columns: minmax(5rem, 1fr) minmax(0, 3fr) auto; }
   .librarian-conversation-turn { max-width: 94%; }
-  .librarian-conversation-identity .librarian-conversation-name { display: none; }
   .librarian-conversation-tabs { display: flex; }
 }
 
@@ -5998,7 +5981,7 @@ body.settings-open #text {
 }
 #vera-root.special-surface #graph,
 #vera-root.special-surface #divider { display: none; }
-#vera-root.special-surface #text { max-width: none; width: 100%; }
+#vera-root.special-surface #text { box-sizing: border-box; max-width: none; width: 100%; }
 
 .configuration-surface {
   box-sizing: border-box;
@@ -7537,6 +7520,23 @@ body.settings-open #text {
 .voice-path-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
 .voice-path-entry input { min-width: 0; font-family: var(--font-mono); font-size: .74rem; }
 .voice-path-entry button { white-space: nowrap; }
+.voice-diagnostic-status {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 1.5rem;
+}
+.voice-diagnostic-status[data-checking='true']::before {
+  content: '';
+  box-sizing: border-box;
+  width: .9rem;
+  height: .9rem;
+  flex: 0 0 auto;
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: agent-administration-spin .8s linear infinite;
+}
 
 .voice-paths {
   display: grid;

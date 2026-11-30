@@ -344,26 +344,49 @@ export async function ask(
           return { error: compatibleModelError(body.error?.message ?? `OpenAI respondió ${response.status}`) };
         }
       }
-      const fallback = await fetch(`${apiBase}/chat/completions`, {
-        method: 'POST', headers,
-        body: JSON.stringify({
-          model: selected.descriptor.name,
-          messages: [{ role: 'user', content: prompt }],
-          max_tokens: options.maxTokens ?? 200,
-          temperature: options.temperature ?? 0,
-          ...(localOllama ? { think: false } : {}),
-        }),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
-      });
-      const fallbackBody = await parse(fallback) as null | {
-        error?: { message?: string };
-        choices?: Array<{ message?: { content?: string } }>;
+      const chatCompletion = async (finishWithoutThinking = false): Promise<{
+        response: Response;
+        body: null | { error?: { message?: string }; choices?: Array<{ message?: { content?: string } }> };
+      }> => {
+        const response = await fetch(`${apiBase}/chat/completions`, {
+          method: 'POST', headers,
+          body: JSON.stringify({
+            model: selected.descriptor.name,
+            messages: [{ role: 'user', content: prompt }],
+            max_tokens: options.maxTokens ?? 200,
+            temperature: options.temperature ?? 0,
+            ...(localOllama ? { think: false } : {}),
+            ...(finishWithoutThinking ? {
+              reasoning_effort: 'none',
+              chat_template_kwargs: { enable_thinking: false },
+            } : {}),
+          }),
+          signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
+        });
+        return { response, body: await parse(response) as null | {
+          error?: { message?: string };
+          choices?: Array<{ message?: { content?: string } }>;
+        } };
       };
-      if (!fallback.ok) {
-        return { error: compatibleModelError(fallbackBody?.error?.message ?? `el endpoint compatible respondió ${fallback.status}`) };
+      let fallback = await chatCompletion();
+      if (!fallback.response.ok) {
+        return { error: compatibleModelError(fallback.body?.error?.message ?? `el endpoint compatible respondió ${fallback.response.status}`) };
       }
-      if (fallbackBody === null) return { error: 'el endpoint compatible no devolvió JSON' };
-      const text = fallbackBody.choices?.[0]?.message?.content ?? '';
+      if (fallback.body === null) return { error: 'el endpoint compatible no devolvió JSON' };
+      let text = fallback.body.choices?.[0]?.message?.content ?? '';
+      if (text.trim() === '' && !localOllama) {
+        // LM Studio y otros runtimes de modelos razonadores pueden gastar toda
+        // la salida en razonamiento después de leer herramientas y dejar vacío
+        // `message.content`. Repetimos el cierre sobre el mismo transcript, sin
+        // razonamiento oculto; no volvemos a ejecutar ninguna herramienta.
+        fallback = await chatCompletion(true);
+        if (!fallback.response.ok) {
+          return { error: compatibleModelError(fallback.body?.error?.message ??
+            `el endpoint compatible respondió ${fallback.response.status} al pedir la respuesta final`) };
+        }
+        if (fallback.body === null) return { error: 'el endpoint compatible no devolvió JSON al pedir la respuesta final' };
+        text = fallback.body.choices?.[0]?.message?.content ?? '';
+      }
       return text.trim() === '' ? { error: 'el modelo compatible no respondió nada' } : { text: text.trim() };
     } catch (error) {
       const why = error instanceof Error ? error.message : 'error desconocido';

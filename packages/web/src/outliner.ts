@@ -954,6 +954,11 @@ export async function openLibrarianConversation(
   mark.className = 'librarian-dialog-mark';
   mark.innerHTML = icon('vera');
   const words = document.createElement('div');
+  const kind = document.createElement('p');
+  kind.className = 'configuration-surface-kind';
+  kind.textContent = 'Conversación';
+  const title = document.createElement('h1');
+  title.className = 'page-title';
   const name = document.createElement('a');
   name.className = 'librarian-conversation-name';
   name.href = '/agentes';
@@ -964,7 +969,8 @@ export async function openLibrarianConversation(
     leave(false);
     callbacks.onOpenLibrarianSettings?.();
   });
-  words.append(name);
+  title.append(name);
+  words.append(kind, title);
   identity.append(mark, words);
   const sessionControls = document.createElement('div');
   sessionControls.className = 'librarian-conversation-sessions';
@@ -982,11 +988,11 @@ export async function openLibrarianConversation(
   sessionControls.append(sessionTabs, history);
   const close = document.createElement('button');
   close.type = 'button';
-  close.className = 'librarian-conversation-close';
-  close.innerHTML = icon('x');
-  close.title = 'Cerrar conversación';
+  close.className = 'configuration-surface-back librarian-conversation-back';
+  close.textContent = '← Volver';
+  close.title = 'Volver a la página';
   close.setAttribute('aria-label', close.title);
-  header.append(identity, sessionControls, close);
+  header.append(identity, close);
 
   const stream = document.createElement('section');
   stream.className = 'librarian-conversation-stream';
@@ -1159,7 +1165,6 @@ export async function openLibrarianConversation(
             }).then(async (nextRequest) => {
               await callbacks.onLibrarianRequested?.(nextRequest.id);
               await refresh(true);
-              callbacks.onReload(null);
             }).catch(() => toast('no se pudo franquear el umbral')).finally(() => {
               if (bypass.isConnected) bypass.disabled = false;
             });
@@ -1384,7 +1389,6 @@ export async function openLibrarianConversation(
       await callbacks.onLibrarianRequested?.(request.id);
       showLibrarianActivity([request], callbacks.librarianName);
       await refresh(true);
-      callbacks.onReload(null);
     }).catch(() => {
       const at = optimistic.findIndex((item) => item.key === pending.key);
       if (at >= 0) optimistic.splice(at, 1);
@@ -1455,7 +1459,6 @@ export async function openLibrarianConversation(
       });
       await callbacks.onLibrarianRequested?.(request.id);
       await refresh(true);
-      callbacks.onReload(null);
     }).catch((error: unknown) => {
       toast(error instanceof Error ? error.message : 'no se pudo enviar el audio');
     }).finally(() => {
@@ -1467,7 +1470,7 @@ export async function openLibrarianConversation(
     });
   });
 
-  surface.append(header, stream, form);
+  surface.append(header, sessionControls, stream, form);
   host.replaceChildren(surface);
   renderTurns(view, true);
   const clock = window.setInterval(() => {
