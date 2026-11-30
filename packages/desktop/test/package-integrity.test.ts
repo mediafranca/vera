@@ -7,6 +7,12 @@ const root = JSON.parse(readFileSync(new URL('../../../package.json', import.met
   build?: {
     asar?: { unpack?: string[] };
     mac?: { universal?: { x64ArchFiles?: string } };
+    win?: { icon?: string };
+    nsis?: {
+      installerIcon?: string;
+      uninstallerIcon?: string;
+      installerHeaderIcon?: string;
+    };
     extraResources?: Array<{ from?: string; to?: string }>;
   };
 };
@@ -38,6 +44,13 @@ test('Desktop lleva el canvas nativo que PDF.js resuelve en ejecución', () => {
   assert.match(packageVerifier, /canvas-linux-x64-gnu/);
   assert.match(desktopWorkflow, /canvas-darwin-arm64@0\.1\.80/);
   assert.match(desktopWorkflow, /canvas-darwin-x64@0\.1\.80/);
+});
+
+test('Windows empaqueta el isotipo de Vera en la aplicación y el instalador', () => {
+  assert.equal(root.build?.win?.icon, 'build/icon.ico');
+  assert.equal(root.build?.nsis?.installerIcon, 'build/icon.ico');
+  assert.equal(root.build?.nsis?.uninstallerIcon, 'build/icon.ico');
+  assert.equal(root.build?.nsis?.installerHeaderIcon, 'build/icon.ico');
 });
 
 test('la lectura de PDF no condiciona el arranque de una biblioteca', () => {
