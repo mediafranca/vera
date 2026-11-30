@@ -169,6 +169,7 @@ describe('identidad estable de participantes', () => {
     assert.equal(before.status, 200, JSON.stringify(before.json));
     assert.equal(before.json['participant'].id, OWNER);
     assert.equal(before.json['transition'], 'existing_identity_preserved');
+    assert.deepEqual(before.json['access'], { mode: 'local-owner' });
     assert.ok((before.json['agents'] as any[]).every((one) => typeof one.id === 'string'));
 
     const added = await call('/human-identity/contacts', 'POST', {
@@ -181,6 +182,30 @@ describe('identidad estable de participantes', () => {
     const revoked = await call(`/human-identity/contacts/${encodeURIComponent(added.json['contact'].id)}`, 'DELETE');
     assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
     assert.equal((await call('/human-identity')).json['contacts'].length, 0);
+  });
+
+  it('crea localmente la matrícula que convierte loopback en sesión humana', async () => {
+    const made = await call('/human-auth/local-enrollment', 'POST');
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    assert.match(String(made.json['enrollment']), /^enrollment:/);
+    assert.match(String(made.json['secret']), /^vera_enroll_/);
+    const row = running.vera.store.db.prepare(`SELECT participant_id,authorized_by,status
+      FROM authenticator_enrollments WHERE id=?`).get(made.json['enrollment']) as {
+      participant_id: string; authorized_by: string; status: string;
+    };
+    assert.equal(row.participant_id, OWNER);
+    assert.equal(row.authorized_by, OWNER);
+    assert.equal(row.status, 'pending');
+
+    const current = issueSession(running.vera.store, OWNER);
+    const protectedRequest = await fetch(`${base}/human-auth/local-enrollment`, {
+      method: 'POST', headers: { cookie: `vera_session=${current.secret}` },
+    });
+    assert.equal(protectedRequest.status, 409);
+    const profile = await fetch(`${base}/human-identity`, {
+      headers: { cookie: `vera_session=${current.secret}` },
+    }).then((response) => response.json()) as any;
+    assert.deepEqual(profile.access, { mode: 'human-session' });
   });
 
   it('administra dispositivos sólo desde una sesión humana y cierra las sesiones del dispositivo quitado', async () => {

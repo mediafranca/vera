@@ -405,7 +405,8 @@ export interface HumanIdentity {
  */
 async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: HTMLButtonElement): Promise<void> {
   const session = await fetch('/human-auth/me').catch(() => null);
-  let identity: HumanIdentity | null = session !== null && session.ok
+  const hasHumanSession = session !== null && session.ok;
+  let identity: HumanIdentity | null = hasHumanSession
     ? await session.json() as HumanIdentity
     : null;
   if (identity === null) {
@@ -429,6 +430,10 @@ async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: H
   identityLink.textContent = familiar;
   identityLink.title = 'Abrir mi identidad en Vera';
   title.append(identityLink);
+
+  // El QR concede otro autenticador a la misma persona. La presencia local
+  // permite editar una Vera personal, pero no sustituye una sesión humana.
+  if (!hasHumanSession) return;
 
   const add = document.createElement('button');
   add.type = 'button';
@@ -1941,6 +1946,10 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
       };
       const save = async (next: Partial<typeof state.switches> & { paths?: Partial<VoiceRuntimePaths> }): Promise<void> => {
         state = await api.configureVoice(next);
+        document.dispatchEvent(new CustomEvent('vera:voice-configuration', { detail: {
+          enabled: state.switches.enabled,
+          speechToText: state.switches.enabled && state.switches.speechToText,
+        } }));
         draw();
       };
       switches.append(
