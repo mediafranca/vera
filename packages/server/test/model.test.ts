@@ -15,6 +15,7 @@ import {
   readingFrom,
   readingPrompt,
   readLocalModelOutput,
+  isLocalOllamaEndpoint,
   READING_PROMPT_CHARS,
   ask,
 } from '../src/model.ts';
@@ -75,6 +76,35 @@ describe('adaptador Gemini residente', () => {
 });
 
 describe('adaptador compatible con OpenAI', () => {
+  it('reconoce únicamente el servidor local canónico de Ollama', () => {
+    assert.equal(isLocalOllamaEndpoint('http://127.0.0.1:11434/v1'), true);
+    assert.equal(isLocalOllamaEndpoint('http://localhost:11434/v1'), true);
+    assert.equal(isLocalOllamaEndpoint('https://api.openai.com/v1'), false);
+    assert.equal(isLocalOllamaEndpoint('http://127.0.0.1:9000/v1'), false);
+  });
+
+  it('intenta Chat Completions si Responses devuelve HTTP 200 sin texto', async () => {
+    const paths: string[] = [];
+    const server = createServer(async (request, response) => {
+      paths.push(request.url ?? '');
+      for await (const _chunk of request) { /* consume la petición */ }
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(request.url === '/v1/responses'
+        ? JSON.stringify({ output: [] })
+        : JSON.stringify({ choices: [{ message: { content: 'Respuesta recuperada.' } }] }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address(); assert.ok(address !== null && typeof address === 'object');
+    try {
+      assert.deepEqual(await ask('Lee el contexto', {
+        model: 'openai:qwen3.5:9b', apiKey: 'ollama', endpoint: `http://127.0.0.1:${address.port}/v1`,
+      }), { text: 'Respuesta recuperada.' });
+      assert.deepEqual(paths, ['/v1/responses', '/v1/chat/completions']);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error === undefined ? resolve() : reject(error)));
+    }
+  });
+
   it('usa chat completions cuando Ollama todavía no ofrece Responses', async () => {
     const paths: string[] = [];
     const server = createServer(async (request, response) => {
