@@ -72,6 +72,10 @@ otras personas, corpus y contextos universitarios.
 
 ## Conocer Vera
 
+El repositorio se documenta primero en inglés para favorecer su visibilidad
+internacional. La documentación pública viva en español es la fuente original
+y más actualizada del producto:
+
 - [Presentación](https://vera.mediafranca.net/vera/)
 - [Manual](https://vera.mediafranca.net/vera-manual/)
 - [Principios](https://vera.mediafranca.net/vera-principios/) y [postura ética](https://vera.mediafranca.net/vera-postura-etica/)
@@ -164,7 +168,7 @@ Antes de escribir en una instancia propia, sigue la guía de
 [portabilidad](docs/portabilidad.md): la identidad inicial determina quién firma
 las operaciones del grafo, y explica por qué conviene **hacer un fork** antes de
 clonar. Para desarrollar también hacen falta el validador de Allium y los pasos
-de [CONTRIBUTING.md](CONTRIBUTING.md).
+de [CONTRIBUTING.es.md](CONTRIBUTING.es.md).
 
 ```sh
 npm run spec
@@ -226,18 +230,28 @@ conexión MCP, portabilidad, exposición, obligaciones de prueba y planes de
 trabajo. Las [especificaciones Allium](specs/) son la fuente de verdad del
 comportamiento.
 
-## Participar
+## Dos formas de participar
 
-Vera necesita personas que prueben la aplicación, describan defectos, mejoren
-la documentación, contrasten las especificaciones y contribuyan código. No hace
-falta empezar programando:
+### Usar la aplicación publicada
+
+Descarga Vera Desktop, constituye una biblioteca real y úsala para tus propios
+fines. Esta comunidad contribuye describiendo fricciones, contrastando promesas
+y discutiendo qué debe llegar a ser una memoria soberana. No hace falta empezar
+programando.
+
+### Trabajar desde una copia viva
+
+Clona o bifurca el repositorio, ejecuta Vera localmente, adáptala en una rama
+breve y abre un pull request a `main`. Ésta es la vía preferida para código,
+specs, documentación, traducciones y pruebas.
 
 - usa [Discussions](https://github.com/mediafranca/vera/discussions) para
   preguntas, propuestas tempranas y conversaciones de diseño;
 - abre un [issue](https://github.com/mediafranca/vera/issues/new/choose) cuando
   haya un defecto reproducible o una tarea ya suficientemente definida;
-- lee [CONTRIBUTING.md](CONTRIBUTING.md) antes de abrir un pull request: todo PR
-  ordinario apunta a `dev` y debe preservar las garantías Allium;
+- lee [CONTRIBUTING.es.md](CONTRIBUTING.es.md) antes de abrir un pull request:
+  cada PR usa su propia rama, apunta a `main`, incrementa SemVer y preserva las
+  garantías Allium;
 - consulta [GOVERNANCE.md](GOVERNANCE.md) para saber cómo se toman decisiones,
   [SUPPORT.md](SUPPORT.md) para pedir ayuda y
   [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) para las reglas de convivencia.
@@ -247,19 +261,19 @@ Los reportes de seguridad siguen un canal privado descrito en
 
 ## Proyectos relacionados
 
-[Vera Conecta](https://vera.mediafranca.net/vera-conecta/) es el puente
-compartido entre una instalación local de Vera y clientes MCP en Internet, sin
-abrir puertos, IP pública ni Tailscale. Vive en un repositorio propio porque
-es infraestructura de red con su propio ciclo de despliegue. El relay y su
-interfaz Desktop están probados extremo a extremo y el servicio comunitario
-opera en [conecta.mediafranca.net](https://conecta.mediafranca.net). El
-[código y el contrato técnico](https://github.com/mediafranca/vera-conecta)
-permanecen abiertos; cada instalación conserva localmente su corpus y autoriza
-por separado a cada cliente remoto.
+- [**Vera**](https://github.com/mediafranca/vera) gobierna el corpus, identidad,
+  procedencia y operaciones locales.
+- [**Vera Conecta**](https://github.com/mediafranca/vera-conecta) es el puente
+  hacia clientes MCP remotos y captura estrecha; no aloja el grafo.
+- [**Vera Clip**](https://github.com/mediafranca/vera-clip) captura selecciones
+  y artículos deliberados mediante una capacidad revocable.
+
+Sus versiones evolucionan por separado. Un número coincidente no declara
+compatibilidad; el recorrido entre repositorios debe funcionar extremo a extremo.
 
 Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
 [LICENCIA.md](LICENCIA.md), [AUTHORS.md](AUTHORS.md),
-[CONTRIBUTING.md](CONTRIBUTING.md) y [NOTICE](NOTICE).
+[CONTRIBUTING.es.md](CONTRIBUTING.es.md) y [NOTICE](NOTICE).
 
 <p align="center">
   <img src="https://vera.mediafranca.net/assets/raised-fist.svg" width="104" alt="Puño alzado">
@@ -277,4 +291,11 @@ Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
   <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
 </p>
 
-<p align="center">Vera forma parte de <a href="https://mediafranca.net/">MediaFranca</a>.</p>
+<p align="center">Vera, Vera Conecta y Vera Clip son una iniciativa de <a href="https://mediafranca.net/">MediaFranca</a>.</p>
+
+[![CI Desktop](https://github.com/mediafranca/vera/actions/workflows/desktop.yml/badge.svg)](https://github.com/mediafranca/vera/actions/workflows/desktop.yml)
+[![GitHub release](https://img.shields.io/github/v/release/mediafranca/vera?include_prereleases)](https://github.com/mediafranca/vera/releases)
+[![Licencia](https://img.shields.io/github/license/mediafranca/vera)](LICENSE)
+[![Discusiones](https://img.shields.io/github/discussions/mediafranca/vera)](https://github.com/mediafranca/vera/discussions)
+[![Issues abiertos](https://img.shields.io/github/issues/mediafranca/vera)](https://github.com/mediafranca/vera/issues)
+[![Último commit](https://img.shields.io/github/last-commit/mediafranca/vera)](https://github.com/mediafranca/vera/commits/main)
