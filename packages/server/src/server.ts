@@ -5861,11 +5861,29 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     if (request.method === 'GET' && path === '/human-identity') {
       try {
         const sessionSecret = cookie('vera_session');
-        send(response, 200, humanIdentityProfile(store, who.participant,
-          authenticatorForSession(store, sessionSecret)));
+        const sessionParticipant = participantForSession(store, sessionSecret);
+        send(response, 200, {
+          ...humanIdentityProfile(store, who.participant, authenticatorForSession(store, sessionSecret)),
+          access: { mode: sessionParticipant === who.participant ? 'human-session' : 'local-owner' },
+        });
       } catch (error) {
         send(response, 403, { error: error instanceof Error ? error.message : String(error) });
       }
+      return;
+    }
+
+    if (request.method === 'POST' && path === '/human-auth/local-enrollment') {
+      const remote = request.socket.remoteAddress ?? '';
+      const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+      if (!loopback || profile !== 'personal' || who.participant !== owner.id) {
+        send(response, 403, { error: 'esta matrícula inicial sólo se crea desde la Vera personal local' });
+        return;
+      }
+      if (participantForSession(store, cookie('vera_session')) !== null) {
+        send(response, 409, { error: 'ya existe una sesión humana activa; usa Agregar dispositivo' });
+        return;
+      }
+      send(response, 201, beginDeviceEnrollment(store, owner.id));
       return;
     }
 

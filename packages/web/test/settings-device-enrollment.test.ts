@@ -12,6 +12,7 @@ describe('continuidad de la identidad entre dispositivos', () => {
     assert.match(settings, /identityLink\.className = 'settings-identity-link'/);
     assert.match(settings, /aria-label', 'Abrir Vera en otro dispositivo'/);
     assert.match(settings, /icon\('qrcode'\)/);
+    assert.match(settings, /if \(!hasHumanSession\) return/);
   });
 
   it('crea la matrícula sólo al abrir el modal y ofrece QR y enlace', () => {

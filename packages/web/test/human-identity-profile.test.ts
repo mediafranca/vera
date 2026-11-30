@@ -17,6 +17,11 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Mis dispositivos/);
     assert.match(profile, /Vera permanece abierta en cada dispositivo registrado/);
     assert.match(profile, /Agregar dispositivo/);
+    assert.match(profile, /Protege esta identidad/);
+    assert.match(profile, /Dueño local por loopback/);
+    assert.match(profile, /api\.beginLocalHumanEnrollment/);
+    assert.match(profile, /startRegistration/);
+    assert.match(profile, /view\.access\.mode === 'human-session'/);
     assert.match(profile, /Quitar dispositivo/);
     assert.match(profile, /registra otro dispositivo antes de quitar el último/);
     assert.match(profile, /Recuperación offline/);

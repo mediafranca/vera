@@ -341,6 +341,7 @@ function closeSettings(): void {
 
 /** Lo que el grafo tiene. Se pide al arrancar y se enseña en Memoria. */
 let corpus: CorpusHealth | null = null;
+let voiceControl: { enabled: boolean; speechToText: boolean } = { enabled: false, speechToText: false };
 
 const isAnybody = (): boolean => corpus?.access === 'anybody';
 const isReadOnly = (): boolean => isAnybody() && corpus?.canEdit !== true && corpus?.canContribute !== true;
@@ -371,7 +372,7 @@ function useCorpus(health: CorpusHealth): void {
     $('#brand').title = 'Portada publicada';
     $('#brand').setAttribute('aria-label', 'Ir a la portada publicada');
   }
-  $('#insert-voice').hidden = isAnybody();
+  $('#insert-voice').hidden = isAnybody() || !voiceControl.enabled;
   $('#sync-state').hidden = isAnybody();
   const librarianButton = $<HTMLButtonElement>('#librarian');
   const librarianLabel = health.librarian === null || health.librarian === undefined
@@ -4068,6 +4069,30 @@ function wireTheme(): void {
   // La marca y el micrófono no cambian nunca, así que se dibujan una vez.
   $('#brand').innerHTML = brandMark();
   $('#insert-voice').innerHTML = icon('mic');
+  const drawVoiceControl = (): void => {
+    const button = $<HTMLButtonElement>('#insert-voice');
+    button.hidden = isAnybody() || !voiceControl.enabled;
+    const label = voiceControl.speechToText
+      ? 'Grabar audio para transcribir'
+      : 'Grabar audio';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  };
+  document.addEventListener('vera:voice-configuration', (event) => {
+    const detail = (event as CustomEvent<{ enabled?: unknown; speechToText?: unknown }>).detail;
+    voiceControl = {
+      enabled: detail?.enabled === true,
+      speechToText: detail?.speechToText === true,
+    };
+    drawVoiceControl();
+  });
+  void api.voiceConfiguration(false).then((state) => {
+    voiceControl = {
+      enabled: state.switches.enabled,
+      speechToText: state.switches.enabled && state.switches.speechToText,
+    };
+    drawVoiceControl();
+  }).catch(() => drawVoiceControl());
   $('#search-open').innerHTML = icon('search');
   $('#search-close').innerHTML = icon('x');
   $('#settings').innerHTML = icon('settings');

@@ -779,6 +779,7 @@ export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 
 export interface HumanIdentityProfileView {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
+  access: { mode: 'human-session' | 'local-owner' };
   semanticPeople: { id: string; title: string }[];
   semanticCandidates: { id: string; title: string }[];
   authenticators: { active: number; revoked: number };
@@ -1869,6 +1870,23 @@ export const api = {
     json<ParticipantProfileView>(`/participants/${encodeURIComponent(participant)}`),
 
   humanIdentity: () => json<HumanIdentityProfileView>('/human-identity'),
+
+  beginLocalHumanEnrollment: () => json<{ enrollment: string; secret: string; expiresAt: number }>(
+    '/human-auth/local-enrollment', { method: 'POST' },
+  ),
+
+  humanRegistrationOptions: (enrollment: string, secret: string) => json<unknown>(
+    '/human-auth/registration/options', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enrollment, secret }),
+    },
+  ),
+
+  finishHumanRegistration: (enrollment: string, secret: string, response: unknown, label: string) =>
+    json<{ participant: string; expiresAt: number }>('/human-auth/registration/verify', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enrollment, secret, response, label }),
+    }),
 
   addHumanContact: (value: string, purposes: ContactPurpose[]) =>
     json<{ contact: HumanIdentityProfileView['contacts'][number] }>('/human-identity/contacts', {

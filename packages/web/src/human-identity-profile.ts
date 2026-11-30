@@ -1,4 +1,5 @@
 import { api, type ContactPurpose, type HumanIdentityProfileView } from './api.ts';
+import { startRegistration } from '@simplewebauthn/browser';
 import { participantProfilePath } from './activity-page.ts';
 import { administrationIconButton } from './administration-controls.ts';
 import { openDeviceEnrollment } from './settings.ts';
@@ -82,9 +83,40 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       operational.textContent = 'Ver ficha operativa'; operational.className = 'human-identity-operational-link';
       value.append(document.createElement('br'), operational); return row;
     })(),
-    fact('Acceso actual', `${view.devices.length} dispositivos · ${view.activeSessions} sesiones`),
+    fact('Acceso actual', view.access.mode === 'human-session'
+      ? `Sesión humana activa · ${view.devices.length} dispositivos`
+      : 'Dueño local por loopback · sin sesión humana'),
   );
   root.append(header, facts);
+
+  if (view.access.mode === 'local-owner') {
+    const protection = section(
+      'Protege esta identidad',
+      'Esta instalación te reconoce como dueño porque estás en el mismo computador. El loopback no demuestra por sí solo quién está frente a la pantalla. Registra una passkey para crear una sesión humana y proteger el acceso con el PIN, la huella o el rostro del dispositivo.',
+    );
+    const deviceName = document.createElement('input');
+    deviceName.className = 'configuration-control'; deviceName.value = 'Este computador';
+    deviceName.setAttribute('aria-label', 'Nombre de este dispositivo'); deviceName.maxLength = 80;
+    const protect = document.createElement('button'); protect.type = 'button'; protect.className = 'settings-action';
+    protect.textContent = 'Proteger esta identidad';
+    const status = document.createElement('p'); status.className = 'human-identity-note';
+    protect.onclick = () => void (async () => {
+      protect.disabled = true; deviceName.disabled = true; status.textContent = 'Abriendo la protección del dispositivo…';
+      try {
+        const made = await api.beginLocalHumanEnrollment();
+        const options = await api.humanRegistrationOptions(made.enrollment, made.secret);
+        const response = await startRegistration({ optionsJSON: options as Parameters<typeof startRegistration>[0]['optionsJSON'] });
+        await api.finishHumanRegistration(made.enrollment, made.secret, response,
+          deviceName.value.trim() || 'Este computador');
+        root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+      } catch (error) {
+        protect.disabled = false; deviceName.disabled = false;
+        status.dataset['bad'] = 'true';
+        status.textContent = error instanceof Error ? error.message : 'No se pudo proteger la identidad.';
+      }
+    })();
+    protection.append(deviceName, protect, status); root.append(protection);
+  }
 
   const semantic = section('Persona en la biblioteca', 'Una ficha semántica puede describir a alguien sin darle cuenta. El vínculo con tu participante es explícito y no publica tus medios privados de acceso o recuperación.');
   if (view.semanticPeople.length === 0) {
@@ -182,13 +214,20 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     actions.append(rename, revoke); item.append(heading, state, actions); deviceList.append(item);
   }
   devices.append(deviceList);
-  const addDevice = document.createElement('button'); addDevice.type = 'button'; addDevice.className = 'settings-action';
-  addDevice.textContent = 'Agregar dispositivo';
-  addDevice.onclick = () => void openDeviceEnrollment({
-    participant: view.participant.id, name: view.participant.name,
-    authenticators: view.authenticators.active, activeSessions: view.activeSessions,
-  });
-  devices.append(addDevice); root.append(devices);
+  if (view.access.mode === 'human-session') {
+    const addDevice = document.createElement('button'); addDevice.type = 'button'; addDevice.className = 'settings-action';
+    addDevice.textContent = 'Agregar dispositivo';
+    addDevice.onclick = () => void openDeviceEnrollment({
+      participant: view.participant.id, name: view.participant.name,
+      authenticators: view.authenticators.active, activeSessions: view.activeSessions,
+    });
+    devices.append(addDevice);
+  } else {
+    const locked = document.createElement('p'); locked.className = 'human-identity-note';
+    locked.textContent = 'Protege primero esta identidad para poder añadir otro dispositivo mediante QR.';
+    devices.append(locked);
+  }
+  root.append(devices);
 
   const recovery = section('Recuperación offline', 'El paquete offline permite volver a registrar un dispositivo desde la máquina que custodia el corpus. Vera conserva su huella y estado, nunca el secreto que contiene.');
   const activePackage = view.recoveryPackages.find((one) => one.status === 'active');

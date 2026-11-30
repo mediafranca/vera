@@ -6,6 +6,8 @@ const voice = readFileSync(new URL('../src/voice.ts', import.meta.url), 'utf8');
 const block = readFileSync(new URL('../src/audio-block.ts', import.meta.url), 'utf8');
 const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
 
 describe('grabación móvil', () => {
   it('instala las fronteras de cierre antes de iniciar MediaRecorder', () => {
@@ -30,5 +32,15 @@ describe('grabación móvil', () => {
     assert.match(main, /insertVoice\.addEventListener\('pointerdown',[\s\S]*event\.preventDefault\(\)/);
     assert.match(main, /if \(!speakAtCursor\(\)\) notice\('Pon el cursor/);
     assert.doesNotMatch(main, /const block = await startDay\(today\(\)\);[\s\S]*speakInto\(block, today\(\)\)/);
+  });
+
+  it('oculta el micrófono hasta que la voz esté activada y reacciona a su configuración', () => {
+    assert.match(html, /id="insert-voice"[\s\S]*hidden/);
+    assert.match(main, /voiceControl\.enabled/);
+    assert.match(main, /api\.voiceConfiguration\(false\)/);
+    assert.match(main, /vera:voice-configuration/);
+    assert.match(main, /Grabar audio para transcribir/);
+    assert.match(main, /Grabar audio/);
+    assert.match(settings, /new CustomEvent\('vera:voice-configuration'/);
   });
 });
