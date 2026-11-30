@@ -48,6 +48,7 @@ export const FIELD_KINDS = [
   'número',
   'fecha',
   'enlace',
+  'participante',
   'url',
   'sí/no',
   'una de',
@@ -69,6 +70,9 @@ const FIELD_ALIASES: Record<string, FieldKind> = {
   enlace: 'enlace',
   link: 'enlace',
   página: 'enlace',
+  participante: 'participante',
+  participant: 'participante',
+  'identidad participante': 'participante',
   url: 'url',
   enlace_externo: 'url',
   'enlace externo': 'url',
@@ -167,6 +171,11 @@ export function readFieldValue(
   if (trimmed === '') return { state: 'empty', canonical: '', reason: null };
   if (field === null || field === 'texto' || field === 'enlace') {
     return { state: 'valid', canonical: trimmed, reason: null };
+  }
+  if (field === 'participante') {
+    return /^participant:[^\s,]+$/.test(trimmed)
+      ? { state: 'valid', canonical: trimmed, reason: null }
+      : { state: 'invalid', canonical: null, reason: 'se esperaba una identidad participant:…' };
   }
   if (field === 'número') {
     const canonical = canonicalNumber(trimmed);

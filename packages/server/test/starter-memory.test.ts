@@ -143,6 +143,11 @@ describe('memoria inicial distribuida', () => {
       })).filter((block) => block.properties.length > 0);
     };
     assert.equal(readPropertyDeclarations(declared('VERA: Propiedades')).length, STARTER_PROPERTY_DEFINITIONS.length);
+    assert.equal(
+      readPropertyDeclarations(declared('VERA: Propiedades'))
+        .find((property) => property.name === 'identidad participante')?.field,
+      'participante',
+    );
     assert.deepEqual(
       readPropertyDeclarations(declared('VERA: Propiedades')).find((one) => one.name === 'autor')?.range,
       ['Persona'],

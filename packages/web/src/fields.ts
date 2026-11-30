@@ -325,6 +325,74 @@ export function editFieldInPlace(
   }
 }
 
+/**
+ * Elige una identidad de un conjunto cerrado sin pedir que se copie su clave.
+ *
+ * Los vocabularios editoriales permanecen abiertos y usan `completeInPlace`;
+ * las identidades operativas no. Un participante sólo existe después de ser
+ * declarado por la puerta de identidad, de modo que escribir otro texto aquí
+ * fabricaría una referencia rota en vez de ampliar un vocabulario.
+ */
+export function selectInPlace(
+  host: HTMLElement,
+  original: string,
+  label: string,
+  choices: readonly (Choice & { disabled?: boolean })[],
+  commit: (next: string) => Promise<boolean>,
+): void {
+  if (host.querySelector('select') !== null) return;
+  const held = host.innerHTML;
+  const field = document.createElement('select');
+  field.className = 'inline-edit inline-select';
+  field.setAttribute('aria-label', label);
+  for (const choice of choices) {
+    const option = document.createElement('option');
+    option.value = choice.value;
+    option.textContent = choice.hint === undefined
+      ? choice.value
+      : `${choice.hint} · ${choice.value}`;
+    option.disabled = choice.disabled === true;
+    option.selected = choice.value === original;
+    field.append(option);
+  }
+  if (![...field.options].some((option) => option.value === original)) {
+    const historical = document.createElement('option');
+    historical.value = original;
+    historical.textContent = `${original} · identidad no disponible`;
+    historical.disabled = true;
+    historical.selected = true;
+    field.prepend(historical);
+  }
+  host.replaceChildren(field);
+  field.focus();
+
+  let settled = false;
+  const finish = (accept: boolean): void => {
+    if (settled) return;
+    settled = true;
+    const next = field.value;
+    if (!accept || next === original) {
+      host.innerHTML = held;
+      return;
+    }
+    void commit(next).then((applied) => {
+      if (!applied) host.innerHTML = held;
+    });
+  };
+  field.addEventListener('change', () => finish(true));
+  field.addEventListener('blur', () => finish(false));
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finish(true);
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+}
+
 /** Una respuesta que se ofrece mientras se escribe. */
 export interface Choice {
   value: string;

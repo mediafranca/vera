@@ -119,7 +119,21 @@ describe('front matter habitable', () => {
     assert.match(source, /editFieldInPlace\(value, property\.value/);
     assert.match(source, /field === 'posición geográfica'/);
     assert.match(source, /pickGeographicPosition/);
+    assert.match(source, /field === 'participante'/);
+    assert.match(source, /selectInPlace\(/);
+    assert.match(source, /participantProfilePath\(property\.value\)/);
     assert.match(source, /renderTemplateInspector\([\s\S]*properties,/);
+  });
+
+  it('hace de la conversación una superficie completa con pestañas y pausa accesible', () => {
+    const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    assert.match(source, /role', 'tablist'/);
+    assert.match(source, /aria-selected/);
+    assert.match(source, /pauseRefresh\.setAttribute\('aria-pressed'/);
+    assert.match(source, /article\.setAttribute\('role', 'status'\)/);
+    assert.match(styles, /\.librarian-conversation-dialog \{[\s\S]*?width: 100vw;[\s\S]*?height: 100dvh;/);
+    assert.match(styles, /\.librarian-conversation-tabs button\[aria-selected='true'\]/);
   });
 
   it('renombra una propiedad como un solo lote canónico', () => {

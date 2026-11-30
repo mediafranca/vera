@@ -177,10 +177,14 @@
 .librarian-conversation-dialog {
   display: none;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(48rem, calc(100vw - 1rem));
-  height: min(48rem, calc(100dvh - 1rem));
-  max-height: calc(100dvh - 1rem);
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
   padding: 0;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
 }
 .librarian-conversation-dialog[open] { display: grid; }
@@ -242,7 +246,28 @@
   margin-left: auto;
   gap: .35rem;
 }
+.librarian-conversation-tabs {
+  display: flex;
+  min-width: 0;
+  max-width: min(42vw, 36rem);
+  gap: .2rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.librarian-conversation-tabs button {
+  flex: 0 0 auto;
+  max-width: 13rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.librarian-conversation-tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  color: var(--text);
+}
 .librarian-conversation-sessions select {
+  display: none;
   min-width: 7rem;
   max-width: 15rem;
   padding: .35rem .45rem;
@@ -485,7 +510,8 @@
   }
   .librarian-conversation-turn { max-width: 94%; }
   .librarian-conversation-identity span { display: none; }
-  .librarian-conversation-sessions select { max-width: 9rem; }
+  .librarian-conversation-tabs { display: none; }
+  .librarian-conversation-sessions select { display: block; max-width: 9rem; }
 }
 
 @keyframes librarian-mark-pulse {
