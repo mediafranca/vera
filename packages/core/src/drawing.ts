@@ -22,10 +22,9 @@
 //
 // ## Lo que no lleva
 //
-// Ni color ni grosor. La tinta es el color del texto de la página y el papel su
-// fondo, los dos del tema, que cambia; el grosor sale de la presión. Por eso la
-// figura se dibuja con `currentColor` y nada más: un dibujo hecho de día se lee
-// de noche.
+// Ni color literal ni grosor. Un trazo puede nombrar el rol semántico de su
+// tinta; el tema resuelve ese rol en claro y oscuro. El grosor sale de la
+// presión. Los dibujos anteriores, sin rol, siguen usando el texto de la página.
 
 /** Un punto por donde pasó la mano, con la fuerza que llevaba. */
 export interface Point {
@@ -35,8 +34,24 @@ export interface Point {
   pressure: number;
 }
 
+/** Las tintas que el sistema de diseño sabe resolver en cualquier tema. */
+export type DrawingInk =
+  | 'foreground'
+  | 'subdued'
+  | 'accent'
+  | 'central'
+  | 'incoming'
+  | 'outgoing'
+  | 'warm';
+
+export const DRAWING_INKS: readonly DrawingInk[] = [
+  'foreground', 'subdued', 'accent', 'central', 'incoming', 'outgoing', 'warm',
+];
+
 /** El recorrido entre apoyar y levantar. */
-export type Stroke = Point[];
+export type Stroke = Point[] & { ink?: DrawingInk };
+
+export const inkOf = (stroke: Stroke): DrawingInk => stroke.ink ?? 'foreground';
 
 export interface Extents {
   left: number;
@@ -91,7 +106,8 @@ export function writeDrawing(strokes: readonly Stroke[]): string {
       py = y;
       pp = p;
     });
-    lines.push(pieces.join(' '));
+    const ink = inkOf(stroke);
+    lines.push(`${ink === 'foreground' ? '' : `@${ink} `}${pieces.join(' ')}`);
   }
   if (lines.length === 0) return '';
   return `\`\`\`dibujo\n${lines.join('\n')}\n\`\`\``;
@@ -114,6 +130,11 @@ export function readDrawing(content: string): Stroke[] {
     const words = line.trim().split(/\s+/).filter((one) => one !== '');
     if (words.length === 0) continue;
     const stroke: Stroke = [];
+    const declaredInk = words[0]?.startsWith('@') ? words.shift()?.slice(1) : undefined;
+    if (declaredInk !== undefined && DRAWING_INKS.includes(declaredInk as DrawingInk)) {
+      const ink = declaredInk as DrawingInk;
+      if (ink !== 'foreground') stroke.ink = ink;
+    }
     let x = 0;
     let y = 0;
     let p = 50;
@@ -222,9 +243,8 @@ export interface DrawnSvg {
 /**
  * El dibujo entero, como una figura que se puede poner en la página.
  *
- * Con `currentColor` y sin fondo: la tinta la pone quien lo enseña y el papel es
- * el de la página. @invariant NoColourIsStored — nada de lo que se guarda dice
- * de qué color es esto.
+ * Sin fondo y con tintas semánticas: el tema vigente resuelve cada rol. Un trazo
+ * histórico sin rol usa `currentColor`.
  *
  * El `viewBox` es el recuadro de los trazos más un margen, así que la figura
  * viene ya encuadrada en lo dibujado y no en el lienzo donde se dibujó.
@@ -246,25 +266,40 @@ export function drawingSvg(
    * agrupamos en un path todos los segmentos que comparten ancho. El número de
    * nodos queda acotado por los niveles de presión, no por los puntos.
    */
-  const byWidth = new Map<string, string[]>();
+  const byInkAndWidth = new Map<string, { ink: DrawingInk; width: string; pieces: string[] }>();
   const dots: string[] = [];
+  const inkCss = (ink: DrawingInk): string => {
+    const token: Record<DrawingInk, string> = {
+      foreground: 'currentColor',
+      subdued: 'var(--text-dim, currentColor)',
+      accent: 'var(--accent, currentColor)',
+      central: 'var(--node-central, currentColor)',
+      incoming: 'var(--link-in, currentColor)',
+      outgoing: 'var(--link-out, currentColor)',
+      warm: 'var(--warm, currentColor)',
+    };
+    return token[ink];
+  };
   for (const stroke of strokes) {
+    const ink = inkOf(stroke);
+    const colour = inkCss(ink);
     if (stroke.length === 1) {
       const point = stroke[0]!;
-      dots.push(`<circle cx="${round(point.x)}" cy="${round(point.y)}" r="${round(widthAt(point.pressure, nib) / 2)}"/>`);
+      dots.push(`<circle cx="${round(point.x)}" cy="${round(point.y)}" r="${round(widthAt(point.pressure, nib) / 2)}" fill="${colour}"/>`);
       continue;
     }
     for (const segment of segmentsOf(stroke, nib)) {
-      const key = round(segment.width);
-      const pieces = byWidth.get(key) ?? [];
-      pieces.push(
+      const width = round(segment.width);
+      const key = `${ink}:${width}`;
+      const group = byInkAndWidth.get(key) ?? { ink, width, pieces: [] };
+      group.pieces.push(
         `M ${round(segment.from.x)} ${round(segment.from.y)} L ${round(segment.to.x)} ${round(segment.to.y)}`,
       );
-      byWidth.set(key, pieces);
+      byInkAndWidth.set(key, group);
     }
   }
-  const paths = [...byWidth]
-    .map(([strokeWidth, pieces]) => `<path d="${pieces.join(' ')}" stroke-width="${strokeWidth}"/>`)
+  const paths = [...byInkAndWidth.values()]
+    .map(({ ink, width, pieces }) => `<path d="${pieces.join(' ')}" stroke="${inkCss(ink)}" stroke-width="${width}"/>`)
     .join('');
 
   const box = `${round(extents.left)} ${round(extents.top)} ${round(extents.width)} ${round(extents.height)}`;

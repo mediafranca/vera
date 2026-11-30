@@ -37,6 +37,15 @@ describe('escribir y leer un dibujo', () => {
     assert.match(said, /^```dibujo\n120,340,62 3,2\n```$/);
   });
 
+  it('guarda el rol de tinta y nunca el color resuelto por el tema', () => {
+    const stroke = [point(1, 2), point(3, 4)] as Stroke;
+    stroke.ink = 'accent';
+    const said = writeDrawing([stroke]);
+    assert.match(said, /\n@accent 1,2,50 2,2\n/);
+    assert.deepEqual(readDrawing(said), [stroke]);
+    assert.ok(!/#[0-9a-f]{3,8}/i.test(said));
+  });
+
   it('la presión sólo se escribe cuando cambia', () => {
     const igual = writeDrawing([[point(0, 0, 0.5), point(1, 1, 0.5), point(2, 2, 0.5)]]);
     assert.equal(igual.split('\n')[1], '0,0,50 1,1 1,1');
@@ -126,13 +135,22 @@ describe('el recuadro de lo dibujado', () => {
 describe('la figura', () => {
   const strokes: Stroke[] = [[point(0, 0, 0.2), point(30, 0, 0.9), point(60, 10, 0.4)]];
 
-  it('no dice de qué color es', () => {
-    // @invariant NoColourIsStored. La tinta es el color del texto y el papel el
-    // fondo de la página: los dos del tema, que cambia.
+  it('usa la tinta principal para trazos históricos sin rol', () => {
     const drawn = drawingSvg(strokes);
     assert.match(drawn?.svg ?? '', /fill="currentColor"/);
     assert.ok(!/#[0-9a-f]{3,6}/i.test(drawn?.svg ?? ''));
     assert.ok(!(drawn?.svg ?? '').includes('background'));
+  });
+
+  it('proyecta cada rol como token del tema y no como hexadecimal', () => {
+    const accent = [point(0, 0), point(10, 10)] as Stroke;
+    accent.ink = 'accent';
+    const subdued = [point(0, 10), point(10, 20)] as Stroke;
+    subdued.ink = 'subdued';
+    const svg = drawingSvg([accent, subdued])?.svg ?? '';
+    assert.match(svg, /stroke="var\(--accent, currentColor\)"/);
+    assert.match(svg, /stroke="var\(--text-dim, currentColor\)"/);
+    assert.ok(!/#[0-9a-f]{3,8}/i.test(svg));
   });
 
   it('viene encuadrada en lo dibujado', () => {

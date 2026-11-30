@@ -100,11 +100,9 @@ contract ADrawingIsABlock {
 -- misma línea. Se guarda con el trazo porque es del trazo, no de cómo se
 -- presenta.
 --
--- No guarda color. Ninguno. El color de la tinta es el del texto de la página y
--- el del papel es el de su fondo, y los dos los decide el tema, que cambia. Un
--- dibujo con su color escrito dentro sería el único elemento de Vera que no
--- obedece a los tokens, y en tema oscuro se vería negro sobre negro. No hay
--- selector de color porque no hay color que elegir: hay tinta.
+-- No guarda un color literal. Guarda el rol semántico de la tinta dentro del
+-- sistema de diseño; el tema resuelve ese rol de manera distinta en claro y en
+-- oscuro. Así la intención cromática sobrevive sin congelar un hexadecimal.
 contract AStrokeRemembersHowItWasMade {
     trace: (drawing: Drawing) -> Stroke
 
@@ -113,10 +111,11 @@ contract AStrokeRemembersHowItWasMade {
         -- informe —un dedo, un ratón— vale la misma para todos, y eso es una
         -- respuesta y no una ausencia: el trazo sigue siendo legible.
 
-    @invariant NoColourIsStored
-        -- El dibujo no dice de qué color es. La tinta es el color del texto y el
-        -- papel es el fondo de la página; los dos vienen del tema y cambian con
-        -- él. Es lo que hace que un dibujo hecho de día se lea de noche.
+    @invariant OnlyTheInkRoleIsStored
+        -- El trazo guarda uno de los roles de tinta gobernados por el sistema de
+        -- diseño y nunca un valor RGB, hexadecimal ni el resultado del tema. Al
+        -- presentar el dibujo, el tema claro u oscuro vigente resuelve ese rol.
+        -- Un trazo histórico sin rol declarado usa `foreground`.
 
     @invariant TheEncodingIsCheapAndStillATextFile
         -- Los puntos se escriben corto —enteros, y cada uno respecto del
@@ -166,6 +165,12 @@ value Stroke {
     -- Los puntos por donde pasó, en orden. Un trazo es el recorrido entre apoyar
     -- y levantar; dos trazos separados no son uno con un salto.
     points: List<Point>
+    -- La intención cromática, no su valor renderizado.
+    ink: InkRole
+}
+
+enum InkRole {
+    foreground | subdued | accent | central | incoming | outgoing | warm
 }
 
 value Point {
@@ -313,8 +318,9 @@ rule DrawingOpensAWholeScreen {
 
     @invariant PencilAndEraserAreTheOnlyTools
         -- El lienzo ofrece exactamente dos modos: el lápiz deja tinta y la goma
-        -- retira trazos. No hay paleta, selector de color ni regla de grosores:
-        -- el color sigue viniendo del texto y el grosor, de la presión.
+        -- retira trazos. Elegir una tinta cambia el rol semántico de los trazos
+        -- siguientes, pero no añade una tercera herramienta. No hay regla de
+        -- grosores: el grosor sigue viniendo de la presión.
 
     @invariant PrecisionNeverHidesThePointer
         -- Lápiz y goma conservan una referencia precisa y visible bajo la mano.
@@ -371,6 +377,8 @@ rule LeavingTheCanvasKeepsWhatWasDrawn {
         -- tecla que guarde y otra que tire, porque en un dibujo hecho a mano no
         -- existe el momento en que uno decide si lo quiere: ya lo hizo. Lo que
         -- no se quiera se deshace, que es como se deshace todo lo demás.
+        -- Pulsar Enter acepta y cierra sin exigir abrir los controles; el visto
+        -- ofrece el mismo acto a quien trabaja sólo con la mano.
 
     @invariant AnEmptyCanvasWritesNothing
         -- Abrir el lienzo y salir sin dibujar no deja bloque ni operación.
@@ -397,12 +405,19 @@ rule UndoingInsideTheCanvasIsNotUndoingInTheGraph {
         -- mano no depende de conocer un gesto táctil oculto que una palma pueda
         -- activar por accidente.
 
-    @invariant TheCanvasControlsAreOneToolbar
-        -- Lápiz, goma, deshacer, rehacer y terminar forman una sola barra
-        -- continua. Todos ofrecen el mismo blanco táctil, comparten altura y
-        -- separadores, y sus pictogramas pertenecen a la misma familia visual
-        -- que el resto de Vera. La agrupación no borra sus nombres accesibles ni
-        -- el estado activo o indisponible de cada acción.
+    @invariant TheCanvasControlsAreASlidingTray
+        -- Los controles viven en un cajón que entra y sale por el borde derecho
+        -- sin quitar espacio al lienzo. Un tirador permanece alcanzable cuando
+        -- el cajón está cerrado. Dentro hay una retícula de tres filas por cuatro
+        -- columnas: las cuatro acciones clásicas arriba; siete tintas semánticas
+        -- en círculos mayores; y el visto para guardar y cerrar. Sus pictogramas,
+        -- nombres accesibles y estados activos o indisponibles permanecen.
+
+    @invariant PaletteColoursAreDesignTokens
+        -- Cada círculo corresponde a `foreground`, `subdued`, `accent`,
+        -- `central`, `incoming`, `outgoing` o `warm`. La muestra y los trazos ya
+        -- hechos se resuelven contra el esquema claro u oscuro vigente. Elegir
+        -- una tinta no reescribe los trazos anteriores.
 }
 
 rule ADrawingIsShownAtItsOwnSize {

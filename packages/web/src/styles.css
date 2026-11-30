@@ -10180,16 +10180,52 @@ html[data-working-slow='true']::after {
   cursor: crosshair;
 }
 
-/* Abajo y a un lado, donde cae el pulgar sin estorbar a la mano que dibuja. */
-.canvas-controls {
+/*
+ * Un cajón lateral: el lienzo queda entero cuando no hacen falta controles.
+ * El tirador permanece visible y el movimiento respeta la preferencia de
+ * reducir animaciones.
+ */
+.canvas-controls-drawer {
   position: absolute;
-  right: calc(1rem + env(safe-area-inset-right));
-  bottom: calc(1rem + env(safe-area-inset-bottom));
+  right: env(safe-area-inset-right);
+  top: 50%;
   display: flex;
   align-items: center;
-  overflow: hidden;
+  transform: translate(12.5rem, -50%);
+  transition: transform 180ms ease-out;
+}
+
+.canvas-controls-drawer.open {
+  transform: translate(0, -50%);
+}
+
+.canvas-drawer-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 3.5rem;
+  padding: 0;
   border: 1px solid var(--accent);
-  border-radius: 0.3ex;
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  background: var(--bg);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.canvas-drawer-toggle svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.canvas-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 2.75rem);
+  grid-template-rows: repeat(3, 2.75rem);
+  gap: 0.25rem;
+  padding: 0.65rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.7rem 0 0 0.7rem;
   background: var(--bg);
 }
 
@@ -10211,16 +10247,13 @@ html[data-working-slow='true']::after {
   height: 2.75rem;
   padding: 0.45rem;
   border: 0;
-  border-radius: 0;
+  border-radius: 50%;
   background: transparent;
-}
-
-.canvas-controls > .canvas-tool + .canvas-tool {
-  border-left: 1px solid var(--accent);
 }
 
 .canvas-tool.active {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .canvas-tool:disabled {
@@ -10233,6 +10266,29 @@ html[data-working-slow='true']::after {
   height: 1.1rem;
 }
 
+.canvas-ink {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.canvas-ink > span {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid color-mix(in srgb, var(--text) 35%, transparent);
+  border-radius: 50%;
+  background: var(--canvas-ink);
+}
+
+.canvas-ink.active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 /*
  * Con una marca dentro y no una palabra, el botón deja de ser un rótulo.
  *
@@ -10243,11 +10299,17 @@ html[data-working-slow='true']::after {
 .canvas-button.done {
   background: transparent;
   color: var(--accent);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .canvas-button.done svg {
   width: 1.1rem;
   height: 1.1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-controls-drawer { transition: none; }
 }
 
 /*
