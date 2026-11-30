@@ -1,6 +1,6 @@
 {
   "name": "vera",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "private": true,
   "type": "module",
   "description": "Biblioteca soberana: corpus versionado, editable, replicable y auditable",
@@ -19,6 +19,7 @@
   ],
   "scripts": {
     "spec": "bash scripts/check-specs.sh",
+    "docs:i18n": "node scripts/check-doc-i18n.mjs",
     "spec:analyse": "allium analyse specs/",
     "traceability:check": "node scripts/check-traceability.mjs",
     "benchmark:context": "node scripts/context-baseline.mjs",

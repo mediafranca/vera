@@ -72,7 +72,9 @@ people, corpora and university contexts.
 
 ## Learn about Vera
 
-The project's public documentation is currently written in Spanish:
+The repository is documented primarily in English for international
+visibility. The living public documentation in Spanish is the original and
+most current product source at [vera.mediafranca.net](https://vera.mediafranca.net):
 
 - [Overview](https://vera.mediafranca.net/vera/)
 - [Manual](https://vera.mediafranca.net/vera-manual/)
@@ -229,18 +231,28 @@ connection, portability, exposure, test obligations and work plans. The
 [Allium specifications](specs/) are the source of truth for behaviour. Most
 technical documentation is in Spanish.
 
-## Get involved
+## Two ways to participate
 
-Vera needs people to test the application, describe defects, improve the
-documentation, check the specifications and contribute code. You do not have to
-start by programming:
+### Use the published application
+
+Download Vera Desktop, constitute a real library, and use it for your own
+purposes. This community contributes by describing friction, testing promises,
+and discussing what a sovereign memory should become. You do not have to start
+by programming.
+
+### Work from a live checkout
+
+Clone or fork the repository, run Vera locally, adapt it on a short-lived
+branch, and open a pull request to `main`. This is the preferred route for
+code, specifications, documentation, translations, and tests.
 
 - use [Discussions](https://github.com/mediafranca/vera/discussions) for
   questions, early proposals and design conversations;
 - open an [issue](https://github.com/mediafranca/vera/issues/new/choose) when
   there is a reproducible defect or a sufficiently defined task;
 - read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request: every
-  ordinary PR targets `dev` and must preserve the Allium guarantees;
+  PR uses its own branch, targets `main`, increments SemVer, and preserves the
+  Allium guarantees;
 - see [GOVERNANCE.md](GOVERNANCE.md) for how decisions are made,
   [SUPPORT.md](SUPPORT.md) for getting help and
   [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community rules.
@@ -249,15 +261,15 @@ Security reports follow a private channel described in [SECURITY.md](SECURITY.md
 
 ## Related projects
 
-[Vera Conecta](https://vera.mediafranca.net/vera-conecta/) is the shared bridge
-between a local Vera installation and MCP clients on the Internet, with no open
-ports, public IP or Tailscale. It lives in its own repository because it is
-network infrastructure with its own deployment cycle. The relay and its Desktop
-interface are tested end to end, and the community service runs at
-[conecta.mediafranca.net](https://conecta.mediafranca.net). The
-[code and technical contract](https://github.com/mediafranca/vera-conecta)
-remain open; each installation keeps its corpus locally and authorizes each
-remote client separately.
+- [**Vera**](https://github.com/mediafranca/vera) governs the corpus, identity,
+  provenance, and local operations.
+- [**Vera Conecta**](https://github.com/mediafranca/vera-conecta) is the shared
+  bridge to remote MCP clients and narrow capture transport; it hosts no graph.
+- [**Vera Clip**](https://github.com/mediafranca/vera-clip) captures deliberate
+  browser selections and articles through a revocable capability.
+
+Their versions evolve independently. A matching number does not assert
+compatibility; the cross-repository journey must work end to end.
 
 ## License
 
@@ -281,4 +293,11 @@ Vera is released under [GNU AGPL-3.0-only](LICENSE). See also
   <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
 </p>
 
-<p align="center">Vera is part of <a href="https://mediafranca.net/">MediaFranca</a>.</p>
+<p align="center">Vera, Vera Conecta, and Vera Clip are a <a href="https://mediafranca.net/">MediaFranca</a> initiative.</p>
+
+[![Desktop CI](https://github.com/mediafranca/vera/actions/workflows/desktop.yml/badge.svg)](https://github.com/mediafranca/vera/actions/workflows/desktop.yml)
+[![GitHub release](https://img.shields.io/github/v/release/mediafranca/vera?include_prereleases)](https://github.com/mediafranca/vera/releases)
+[![License](https://img.shields.io/github/license/mediafranca/vera)](LICENSE)
+[![Discussions](https://img.shields.io/github/discussions/mediafranca/vera)](https://github.com/mediafranca/vera/discussions)
+[![Open issues](https://img.shields.io/github/issues/mediafranca/vera)](https://github.com/mediafranca/vera/issues)
+[![Last commit](https://img.shields.io/github/last-commit/mediafranca/vera)](https://github.com/mediafranca/vera/commits/main)
