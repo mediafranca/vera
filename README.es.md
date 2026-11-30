@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://vera.mediafranca.net/assets/vera_vera-logo.svg" width="112" alt="Logo de Vera">
+  <img src="packages/web/public/favicon.svg" width="112" alt="Logo de Vera">
 </p>
 
 # Vera
