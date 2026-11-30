@@ -65,6 +65,7 @@ import {
   editInPlace,
   editWrappedInPlace,
   placeNear,
+  selectInPlace,
   type Choice,
 } from './fields.ts';
 import { pickGeographicPosition } from './geo-picker.ts';
@@ -939,6 +940,10 @@ export async function openLibrarianConversation(
   identity.append(mark, words);
   const sessionControls = document.createElement('div');
   sessionControls.className = 'librarian-conversation-sessions';
+  const sessionTabs = document.createElement('div');
+  sessionTabs.className = 'librarian-conversation-tabs';
+  sessionTabs.setAttribute('role', 'tablist');
+  sessionTabs.setAttribute('aria-label', 'Conversaciones guardadas');
   const sessionSelect = document.createElement('select');
   sessionSelect.setAttribute('aria-label', 'Conversación guardada');
   const sessionLabel = document.createElement('span');
@@ -956,7 +961,7 @@ export async function openLibrarianConversation(
   pauseRefresh.textContent = 'Pausar';
   pauseRefresh.title = 'Pausar la actualización automática de esta conversación';
   pauseRefresh.setAttribute('aria-pressed', 'false');
-  sessionControls.append(sessionLabel, sessionSelect, newSession, archiveSession, pauseRefresh);
+  sessionControls.append(sessionTabs, sessionLabel, sessionSelect, newSession, archiveSession, pauseRefresh);
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'librarian-conversation-close';
@@ -980,6 +985,10 @@ export async function openLibrarianConversation(
   ): HTMLElement => {
     const article = document.createElement('article');
     article.className = `librarian-conversation-turn ${hand}`;
+    if (hand === 'status') {
+      article.setAttribute('role', 'status');
+      article.setAttribute('aria-live', 'polite');
+    }
     const heading = document.createElement('header');
     const author = document.createElement('strong');
     author.textContent = who;
@@ -1208,6 +1217,21 @@ export async function openLibrarianConversation(
       return option;
     }));
     if (view.conversation === null) sessionSelect.selectedIndex = -1;
+    sessionTabs.replaceChildren(...conversations.map((conversation) => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.dataset['conversation'] = conversation.id;
+      const selected = conversation.id === view.conversation?.id;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      tab.textContent = conversation.status === 'closed'
+        ? `${conversation.title} · archivada`
+        : conversation.title;
+      tab.title = `${conversation.title} · ${when(conversation.createdAt)}`;
+      tab.addEventListener('click', () => activateConversation(conversation.id, tab));
+      return tab;
+    }));
     const only = conversations.length <= 1;
     sessionSelect.hidden = only;
     sessionLabel.hidden = !only;
@@ -1255,10 +1279,11 @@ export async function openLibrarianConversation(
   });
 
   close.addEventListener('click', () => dialog.close());
-  sessionSelect.addEventListener('change', () => {
-    const id = sessionSelect.value;
-    if (id === '') return;
+  const activateConversation = (id: string, control: HTMLButtonElement | HTMLSelectElement): void => {
+    if (id === '' || id === view.conversation?.id) return;
+    control.disabled = true;
     sessionSelect.disabled = true;
+    sessionTabs.setAttribute('aria-busy', 'true');
     void api.activateLibrarianConversation(id).then(async () => {
       view = await api.librarianConversation(id);
       conversations = await api.librarianConversations();
@@ -1266,7 +1291,12 @@ export async function openLibrarianConversation(
       renderSessions();
     }).catch(() => toast('no se pudo abrir la conversación')).finally(() => {
       sessionSelect.disabled = false;
+      sessionTabs.removeAttribute('aria-busy');
+      if (control.isConnected) control.disabled = false;
     });
+  };
+  sessionSelect.addEventListener('change', () => {
+    activateConversation(sessionSelect.value, sessionSelect);
   });
   newSession.addEventListener('click', () => {
     newSession.disabled = true;
@@ -5355,6 +5385,10 @@ export function renderOutliner(
     );
     const field = schema?.field ?? null;
     const referential = field === 'enlace';
+    const participantReference = field === 'participante';
+    const participantDirectory = participantReference
+      ? api.participants().catch(() => null)
+      : null;
     const answers = answersIn(property.value);
     const several = answers.length > 1;
     const openVocabulary = property.key === corpusNames().topic;
@@ -5362,6 +5396,26 @@ export function renderOutliner(
     const editValue = (): void => {
       if (field === 'posición geográfica') {
         void pickGeographicPosition(property.value, (next) => void answer(next));
+        return;
+      }
+      if (participantReference && participantDirectory !== null) {
+        void participantDirectory.then((directory) => {
+          if (directory === null) {
+            toast('no se pudo leer el padrón de participantes');
+            return;
+          }
+          selectInPlace(
+            value,
+            property.value,
+            `participante de ${property.key}`,
+            directory.participants.map((participant) => ({
+              value: participant.id,
+              hint: `${participant.name} · ${participant.kind === 'human' ? 'persona' : 'agente'}`,
+              disabled: participant.status !== 'active',
+            })),
+            answer,
+          );
+        });
         return;
       }
       if (referential || field === 'una de' || openVocabulary || isChoosable(offered)) {
@@ -5378,7 +5432,24 @@ export function renderOutliner(
       editFieldInPlace(value, property.value, `valor de ${property.key}`, field, answer);
     };
 
-    if (field === 'posición geográfica') {
+    if (participantReference && participantDirectory !== null) {
+      const profile = document.createElement('a');
+      profile.className = 'property-word property-participant';
+      profile.href = participantProfilePath(property.value);
+      profile.textContent = property.value;
+      profile.title = `abrir la ficha de ${property.value}`;
+      void participantDirectory.then((directory) => {
+        const participant = directory?.participants.find((candidate) => candidate.id === property.value);
+        if (participant === undefined) {
+          profile.classList.add('property-reference-unresolved');
+          profile.title = `${property.value} no corresponde a un participante disponible`;
+          return;
+        }
+        profile.textContent = participant.name;
+        profile.title = `${participant.id} · abrir ficha operativa`;
+      });
+      value.append(profile);
+    } else if (field === 'posición geográfica') {
       const position = document.createElement('button');
       position.type = 'button';
       position.className = 'property-word property-geographic';

@@ -161,6 +161,7 @@ describe('readPropertyDeclarations', () => {
     assert.equal(fieldKindOf('date'), 'fecha');
     assert.equal(fieldKindOf('  Enlace '), 'enlace');
     assert.equal(fieldKindOf('booleano'), 'sí/no');
+    assert.equal(fieldKindOf('participant'), 'participante');
     assert.equal(fieldKindOf('color'), null);
   });
 });
@@ -181,6 +182,8 @@ describe('readFieldValue', () => {
   it('distingue una opción nueva de un valor estructuralmente inválido', () => {
     assert.equal(readFieldValue('una de', 'en revisión', ['borrador', 'publicado']).state, 'unlisted');
     assert.equal(readFieldValue('número', 'doce').state, 'invalid');
+    assert.equal(readFieldValue('participante', 'participant:herbert').state, 'valid');
+    assert.equal(readFieldValue('participante', 'Herbert').state, 'invalid');
   });
 
   it('lee y escribe una posición portable sin depender del mapa', () => {

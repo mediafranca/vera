@@ -664,6 +664,12 @@ contract PageFrontMatter {
         -- string another. Neither is carelessness; both are what an open field
         -- does to a closed question.
 
+    @invariant ParticipantAnswersNamePeopleAndStoreStableIdentity
+        -- Una referencia de participante se elige por el nombre de una persona
+        -- o agente existente y guarda su identificador estable. La fila conduce
+        -- a su ficha operativa y conserva el identificador como detalle; nunca
+        -- pide recordar o escribir un hash.
+
     @invariant CompletionConvergesOnWhatIsAlreadySaid
         -- Completing a vocabulary answer offers what the corpus already uses,
         -- including through its alternative labels, so that someone typing

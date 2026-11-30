@@ -123,7 +123,7 @@ enum MigrationStatus { previewed | applied | discarded }
 -- cuyo valor es genuinamente una frase, y decirlo es distinto de no haberlo
 -- decidido nunca.
 enum PropertyValueKind {
-    boolean | one_of | concept | page_reference | external_url | date | number | geographic_position | free_text
+    boolean | one_of | concept | page_reference | participant_reference | external_url | date | number | geographic_position | free_text
 }
 
 -- Dónde vive una instancia de un objeto de la biblioteca. Esto describe el
@@ -1390,6 +1390,13 @@ surface LibraryGovernment {
         -- decimal notation, boolean is always yes or no, and geographic
         -- position is always a portable geo URI. A second form does not invent
         -- a second grammar for the same property.
+
+    @guarantee ParticipantReferencesChooseExistingIdentities
+        -- Una propiedad declarada como referencia a participante guarda la
+        -- identidad estable `participant:…`, pero se responde eligiendo entre
+        -- participantes existentes y leyendo sus nombres. Un texto libre no
+        -- puede fabricar por accidente otra identidad ni confundir la página
+        -- semántica Persona con la cuenta operativa que la representa.
 
     @guarantee FrontMatterIsAnEditableFormAndNotAHiddenGesture
         -- Every editable property exposes a visible edit action. Following a

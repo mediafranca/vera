@@ -1,5 +1,6 @@
-import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 
 import { replaceSeparated, separatedQuery } from '../src/fields.ts';
 
@@ -20,5 +21,14 @@ describe('autocompletado de respuestas separadas', () => {
       value: 'diseño, Hypomnemata',
       cursor: 19,
     });
+  });
+});
+
+describe('selección de identidades cerradas', () => {
+  it('usa un select y conserva como sólo lectura una identidad histórica ausente', () => {
+    const source = readFileSync(new URL('../src/fields.ts', import.meta.url), 'utf8');
+    assert.match(source, /export function selectInPlace/);
+    assert.match(source, /document\.createElement\('select'\)/);
+    assert.match(source, /identidad no disponible/);
   });
 });

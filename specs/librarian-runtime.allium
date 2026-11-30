@@ -618,6 +618,12 @@ surface LibrarianRuntimeAdministration {
         -- sobrevive al sondeo de una solicitud. La persona puede pausar y
         -- reanudar ese sondeo sin detener ni alterar la solicitud durable.
 
+    @guarantee ConversationOccupiesTheReadingSurface
+        -- Conversar es una superficie primaria de Vera: ocupa la ventana
+        -- disponible en escritorio y móvil, mantiene el compositor visible y
+        -- cambia entre conversaciones guardadas mediante pestañas accesibles.
+        -- Cerrar vuelve a la página sin crear otra interfaz para Desktop.
+
     @guarantee VoiceSettingsOpenBeforeSlowLocalDiscoveryFinishes
         -- Voz presenta primero la configuración guardada y diagnostica Whisper,
         -- FFmpeg y síntesis en segundo plano. Sólo muestra como comprobadas las
