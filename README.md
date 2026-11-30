@@ -274,7 +274,7 @@ compatibility; the cross-repository journey must work end to end.
 ## License
 
 Vera is released under [GNU AGPL-3.0-only](LICENSE). See also
-[LICENCIA.md](LICENCIA.md), [AUTHORS.md](AUTHORS.md),
+[LICENSE_EXPLAINED.md](LICENSE_EXPLAINED.md), [AUTHORS.md](AUTHORS.md),
 [CONTRIBUTING.md](CONTRIBUTING.md) and [NOTICE](NOTICE).
 
 <p align="center">

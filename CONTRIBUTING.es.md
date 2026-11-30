@@ -214,7 +214,7 @@ de este repositorio son documentación y se leen como tal.
 - **`node_modules/`, `dist/`, `.claude/`.**
 - **Cambios de formato mezclados con cambios de fondo.** Si hay que reformatear,
   va en su propio commit y el asunto lo dice.
-- **[`AUTHORS.md`](AUTHORS.md) dentro de un commit que además hace otra cosa.**
+- **[`AUTHORS.es.md`](AUTHORS.es.md) dentro de un commit que además hace otra cosa.**
   Cambiar ese archivo cambia quién cobra; va solo.
 
 ## 4. Antes de proponer un cambio
@@ -280,11 +280,11 @@ escribir**. Abre una discusión o un issue, propón la spec, y el código despu�
 
 ## 6. Etiqueta
 
-Toda participación se rige por el [Código de conducta](CODE_OF_CONDUCT.md).
+Toda participación se rige por el [Código de conducta](CODE_OF_CONDUCT.es.md).
 Las preguntas de uso y diseño van a
 [Discussions](https://github.com/mediafranca/vera/discussions); los defectos
 reproducibles y el trabajo aceptado van a Issues. La política completa de
-decisión, custodia y mantenimiento está en [GOVERNANCE.md](GOVERNANCE.md).
+decisión, custodia y mantenimiento está en [GOVERNANCE.es.md](GOVERNANCE.es.md).
 
 - **Se discute el trabajo, no a quien lo hizo.** «Esto rompe el invariante X» y
   no «no entendiste el invariante X».
@@ -319,14 +319,14 @@ Al enviar un cambio declaras tres cosas, sin CLA ni cesión adicional:
 
 1. **Tu contribución entra bajo la licencia del proyecto:** `AGPL-3.0-only`.
 2. **Conservas tu autoría** sobre lo que escribiste, y puedes pasar a figurar en
-   [`AUTHORS.md`](AUTHORS.md).
+   [`AUTHORS.es.md`](AUTHORS.es.md).
 3. **Tienes derecho a aportar ese material** y a conceder esos permisos; no
    incorporas código incompatible ni secretos o corpus de terceros.
 
 No hay cesión de derechos patrimoniales a MediaFranca por contribuir. Quién entra
-al registro de autoría y con qué criterio está en [`AUTHORS.md`](AUTHORS.md).
+al registro de autoría y con qué criterio está en [`AUTHORS.es.md`](AUTHORS.es.md).
 Por qué la licencia es la que es está en
-[`LICENCIA.md`](LICENCIA.md).
+[`LICENCIA.es.md`](LICENCIA.es.md).
 
 El proyecto aplica *inbound = outbound*: las contribuciones aceptadas reciben la
 misma licencia AGPL que el resto. No existe hoy licencia dual. Relicenciar una

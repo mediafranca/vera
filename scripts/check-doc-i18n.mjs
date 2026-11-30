@@ -5,6 +5,13 @@ const pairs = [
   ["README.md", "README.es.md"],
   ["CONTRIBUTING.md", "CONTRIBUTING.es.md"],
   ["VERSIONING.md", "VERSIONING.es.md"],
+  ["CODE_OF_CONDUCT.md", "CODE_OF_CONDUCT.es.md"],
+  ["GOVERNANCE.md", "GOVERNANCE.es.md"],
+  ["SUPPORT.md", "SUPPORT.es.md"],
+  ["SECURITY.md", "SECURITY.es.md"],
+  ["AUTHORS.md", "AUTHORS.es.md"],
+  ["LICENSE_EXPLAINED.md", "LICENCIA.es.md"],
+  ["NOTICE", "NOTICE.es"],
 ];
 const posix = (path) => path.split(sep).join("/");
 const failures = [];

@@ -94,7 +94,7 @@ multiusuario general listo para producción.
 > La aplicación privada escucha en loopback por omisión. No expongas directamente
 > ese puerto a Internet: las passkeys y sesiones humanas no reemplazan una
 > frontera de red revisada, TLS ni una política de exposición. Lee
-> [Seguridad](SECURITY.md) y [Exponer Vera](docs/exponer-vera.md) antes de cambiar
+> [Seguridad](SECURITY.es.md) y [Exponer Vera](docs/exponer-vera.md) antes de cambiar
 > la frontera de red.
 
 ## Instalar Vera
@@ -252,12 +252,12 @@ specs, documentación, traducciones y pruebas.
 - lee [CONTRIBUTING.es.md](CONTRIBUTING.es.md) antes de abrir un pull request:
   cada PR usa su propia rama, apunta a `main`, incrementa SemVer y preserva las
   garantías Allium;
-- consulta [GOVERNANCE.md](GOVERNANCE.md) para saber cómo se toman decisiones,
-  [SUPPORT.md](SUPPORT.md) para pedir ayuda y
-  [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) para las reglas de convivencia.
+- consulta [GOVERNANCE.es.md](GOVERNANCE.es.md) para saber cómo se toman decisiones,
+  [SUPPORT.es.md](SUPPORT.es.md) para pedir ayuda y
+  [CODE_OF_CONDUCT.es.md](CODE_OF_CONDUCT.es.md) para las reglas de convivencia.
 
 Los reportes de seguridad siguen un canal privado descrito en
-[SECURITY.md](SECURITY.md).
+[SECURITY.es.md](SECURITY.es.md).
 
 ## Proyectos relacionados
 
@@ -272,8 +272,8 @@ Sus versiones evolucionan por separado. Un número coincidente no declara
 compatibilidad; el recorrido entre repositorios debe funcionar extremo a extremo.
 
 Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
-[LICENCIA.md](LICENCIA.md), [AUTHORS.md](AUTHORS.md),
-[CONTRIBUTING.es.md](CONTRIBUTING.es.md) y [NOTICE](NOTICE).
+[LICENCIA.es.md](LICENCIA.es.md), [AUTHORS.es.md](AUTHORS.es.md),
+[CONTRIBUTING.es.md](CONTRIBUTING.es.md) y [NOTICE.es](NOTICE.es).
 
 <p align="center">
   <img src="https://vera.mediafranca.net/assets/raised-fist.svg" width="104" alt="Puño alzado">
