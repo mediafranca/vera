@@ -37,6 +37,32 @@ export interface ProcessingModel {
   name: string;
   provider: 'local' | 'openai' | 'gemini';
   location: 'this_device' | 'external';
+  /** Endpoint ya conectado por esta instalación; nunca contiene credenciales. */
+  endpoint: string | null;
+}
+
+async function ollamaModels(): Promise<ProcessingModel[]> {
+  const configured = process.env['VERA_OLLAMA_ENDPOINT']?.trim();
+  if (configured === undefined || configured === '') return [];
+  const endpoint = configured.replace(/\/$/, '').replace(/\/v1$/, '');
+  if (!isLocalOllamaEndpoint(`${endpoint}/v1`)) return [];
+  try {
+    const response = await fetch(`${endpoint}/api/tags`, { signal: AbortSignal.timeout(500) });
+    if (!response.ok) return [];
+    const body = await response.json() as { models?: Array<{ name?: string }> };
+    return (body.models ?? []).flatMap((entry) => {
+      const name = entry.name?.trim();
+      return name === undefined || name === '' ? [] : [{
+        id: `openai:${name}`,
+        name,
+        provider: 'openai' as const,
+        location: 'this_device' as const,
+        endpoint: `${endpoint}/v1`,
+      }];
+    });
+  } catch {
+    return [];
+  }
 }
 
 const localDirectories = (): string[] => {
@@ -80,20 +106,24 @@ export async function processingModels(): Promise<ProcessingModel[]> {
     name: path.split('/').at(-1)?.replace(/\.gguf$/i, '') ?? 'modelo local',
     provider: 'local' as const,
     location: 'this_device' as const,
+    endpoint: null,
   }));
+  const ollama = await ollamaModels();
   const remote = openAIModels().map((model) => ({
     id: `openai:${model}`,
     name: model,
     provider: 'openai' as const,
     location: 'external' as const,
+    endpoint: null,
   }));
   const gemini = geminiModels().map((model) => ({
     id: `gemini:${model}`,
     name: model,
     provider: 'gemini' as const,
     location: 'external' as const,
+    endpoint: null,
   }));
-  return [...local, ...remote, ...gemini];
+  return [...local, ...ollama, ...remote, ...gemini];
 }
 
 async function selectedModel(id?: string, remoteKey?: string): Promise<{ descriptor: ProcessingModel; path?: string } | null> {
@@ -101,9 +131,9 @@ async function selectedModel(id?: string, remoteKey?: string): Promise<{ descrip
   const descriptor = id === undefined ? catalog[0] : catalog.find((one) => one.id === id) ?? (
     (remoteKey ?? '').trim() === '' ? undefined
       : id.startsWith('openai:')
-        ? { id, name: id.slice('openai:'.length), provider: 'openai' as const, location: 'external' as const }
+        ? { id, name: id.slice('openai:'.length), provider: 'openai' as const, location: 'external' as const, endpoint: null }
         : id.startsWith('gemini:')
-          ? { id, name: id.slice('gemini:'.length), provider: 'gemini' as const, location: 'external' as const }
+          ? { id, name: id.slice('gemini:'.length), provider: 'gemini' as const, location: 'external' as const, endpoint: null }
           : undefined
   );
   if (descriptor === undefined) return null;

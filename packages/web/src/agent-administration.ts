@@ -321,18 +321,31 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   }
   const externalAgent = document.createElement('input'); externalAgent.value = config.externalAgent ?? '';
   externalAgent.placeholder = 'identificador del agente';
-  const model = document.createElement('input'); model.value = config.model ?? '';
-  model.placeholder = 'gemini:gemini-3.8-flash u openai:modelo'; model.setAttribute('list', 'librarian-models');
-  const models = document.createElement('datalist'); models.id = 'librarian-models';
+  const model = document.createElement('select');
+  const noModel = document.createElement('option'); noModel.value = ''; noModel.textContent = 'Elegir un modelo conectado';
+  model.append(noModel);
   for (const offered of modelCatalog.models) {
     const option = document.createElement('option'); option.value = offered.id;
     option.label = `${offered.name} · ${offered.location === 'external' ? 'externo' : 'en este equipo'}`;
-    models.append(option);
+    option.textContent = option.label; option.dataset['endpoint'] = offered.endpoint ?? '';
+    model.append(option);
   }
+  if (config.model !== null && ![...model.options].some((option) => option.value === config.model)) {
+    const current = document.createElement('option'); current.value = config.model;
+    current.textContent = `${config.model} · configuración vigente`; model.append(current);
+  }
+  model.value = config.model ?? '';
   const endpoint = document.createElement('input'); endpoint.type = 'url';
   endpoint.value = config.endpoint ?? ''; endpoint.placeholder = 'endpoint alternativo (opcional)';
   const reference = document.createElement('input'); reference.value = config.secretReference ?? 'VERA_LIBRARIAN_API_KEY';
   reference.pattern = '[A-Z][A-Z0-9_]{2,63}';
+  model.addEventListener('change', () => {
+    const selected = model.selectedOptions[0];
+    if (selected?.dataset['endpoint'] !== undefined && selected.dataset['endpoint'] !== '') {
+      endpoint.value = selected.dataset['endpoint'];
+      reference.value = '';
+    }
+  });
   const enabled = document.createElement('input'); enabled.type = 'checkbox'; enabled.checked = config.enabled;
   const dialectic = document.createElement('input'); dialectic.type = 'checkbox'; dialectic.checked = config.dialectic.enabled;
   const routine = document.createElement('input'); routine.type = 'checkbox'; routine.checked = config.routine.enabled;
@@ -391,7 +404,7 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   externalAgent.addEventListener('input', describeEffectiveRuntime);
   model.addEventListener('input', describeEffectiveRuntime);
   form.append(
-    models, field('Runtime de ejecución', adapter), field('Agente de OpenClaw', externalAgent),
+    field('Runtime de ejecución', adapter), field('Agente de OpenClaw', externalAgent),
     field('Proveedor y modelo', model), field('Endpoint de inferencia (sólo modo embebido)', endpoint),
     field('Referencia del secreto', reference), field('Clave (sólo Desktop)', key),
     privacy, portability, effective, contract, field('Presupuesto de contexto (caracteres)', contextBudget),
@@ -495,7 +508,13 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
     connect.onclick = () => void (async () => {
       connect.disabled = true; ollamaNote.textContent = 'Comprobando y guardando el modelo local…';
       try {
-        adapter.value = 'embedded_model'; model.value = `openai:${localModels.value}`;
+        adapter.value = 'embedded_model';
+        const modelId = `openai:${localModels.value}`;
+        if (![...model.options].some((option) => option.value === modelId)) {
+          const option = document.createElement('option'); option.value = modelId;
+          option.textContent = `${localModels.value} · en este equipo`; model.append(option);
+        }
+        model.value = modelId;
         endpoint.value = 'http://127.0.0.1:11434/v1'; reference.value = 'VERA_LIBRARIAN_API_KEY'; key.value = 'ollama';
         enabled.checked = true; dialectic.checked = false; routine.checked = false;
         for (const [permission, box] of permissionControls) box.checked = permission !== 'daily_round';

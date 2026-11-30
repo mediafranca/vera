@@ -268,6 +268,7 @@ import {
   mergeReadings,
   modelPresence,
   processingModels,
+  isLocalOllamaEndpoint,
   proposeHierarchy,
   MOST_PASSES,
   READABLE_CHARS,
@@ -1209,6 +1210,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return options.librarianHook === undefined ? 'degraded' : 'ready';
     }
     if ((config.model.startsWith('openai:') || config.model.startsWith('gemini:')) &&
+      !isLocalOllamaEndpoint(config.endpoint ?? '') &&
       (resolvedRuntimeSecret(config.secretReference, config.model) ?? '').trim() === '') {
       return 'degraded';
     }
@@ -1233,6 +1235,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     }
     if (config.adapter === 'embedded_model' &&
       (config.model.startsWith('openai:') || config.model.startsWith('gemini:')) &&
+      !isLocalOllamaEndpoint(config.endpoint ?? '') &&
       (resolvedRuntimeSecret(config.secretReference, config.model) ?? '').trim() === '') {
       return 'La biblioteca conserva el modelo y su configuración, pero este dispositivo no tiene la credencial local. Abre la configuración del agente de biblioteca para guardarla en este equipo.';
     }

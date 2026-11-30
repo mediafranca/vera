@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { type Change, VeraGraph } from '@vera/core';
+import { titleKey, type Change, VeraGraph } from '@vera/core';
 import { loadGraph, openStore, recordOperation, saveParticipant } from '@vera/store';
 import { ensureInstanceProfile, type InstanceProfile } from './instance-governance.ts';
 import { activeOwnerLibrarian, ensureOwnerLibrarian } from './owner-librarian.ts';
@@ -14,7 +14,7 @@ import {
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
 
-export const STARTER_MEMORY_VERSION = 6;
+export const STARTER_MEMORY_VERSION = 7;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -32,6 +32,62 @@ interface StarterChange {
   /** La versión en que nació esta operación; no cambia al crecer el starter. */
   readonly version?: number;
   readonly change: Change;
+}
+
+const LATE_GOVERNANCE_PROPERTY_IDS = ['discard-request', 'same-as-page'] as const;
+
+/**
+ * Dos propiedades nacieron después de publicar la generación 2. Una biblioteca
+ * histórica reconoce esa generación por el título de su página rectora y, por
+ * diseño, no vuelve a sembrarla completa. Esta migración acotada añade sólo las
+ * declaraciones realmente ausentes, en la página histórica y sin reemplazar
+ * ninguna definición que la persona ya haya editado.
+ */
+function migrateLateGovernanceProperties(
+  store: ReturnType<typeof openStore>,
+  graph: VeraGraph,
+): { applied: number; duplicates: number } {
+  const page = graph.pageTitled('VERA: Propiedades');
+  if (page === undefined) return { applied: 0, duplicates: 0 };
+  const present = new Set(graph.blocksOf(page.id).map((one) => titleKey(one.content)));
+  let applied = 0;
+  let duplicates = 0;
+  let position = graph.blocksOf(page.id).filter((one) => one.parent === null).length;
+  for (const id of LATE_GOVERNANCE_PROPERTY_IDS) {
+    const definition = STARTER_PROPERTY_DEFINITIONS.find((one) => one.id === id);
+    if (definition === undefined || present.has(titleKey(definition.name))) {
+      continue;
+    }
+    const block = `block:starter-property-${definition.id}-v7`;
+    const changes: readonly Change[] = [
+      { kind: 'create_block', stableId: block, page: page.id, parent: null, position, content: definition.name },
+      ...(definition.subject === undefined ? [] : [{ kind: 'set_property' as const, block, propertyKey: 'sujeto', propertyValue: definition.subject }]),
+      ...(definition.field === undefined ? [] : [{ kind: 'set_property' as const, block, propertyKey: 'campo', propertyValue: definition.field }]),
+      ...(definition.many === true ? [{ kind: 'set_property' as const, block, propertyKey: 'varios', propertyValue: 'sí' }] : []),
+      ...(definition.range === undefined ? [] : [{ kind: 'set_property' as const, block, propertyKey: 'rango', propertyValue: definition.range.join(', ') }]),
+      ...(definition.role === undefined ? [] : [{ kind: 'set_property' as const, block, propertyKey: 'papel', propertyValue: definition.role }]),
+      ...(definition.values === undefined ? [] : [{ kind: 'set_property' as const, block, propertyKey: 'valores', propertyValue: definition.values.join(', ') }]),
+      { kind: 'set_property', block, propertyKey: 'qué', propertyValue: definition.says },
+    ];
+    for (const [index, change] of changes.entries()) {
+      const outcome = graph.submitOperation({
+        originId: `starter-memory:v7:property-${definition.id}:${index}`,
+        participant: DISTRIBUTION_PARTICIPANT,
+        channel: 'agent_generation',
+        change,
+      });
+      if (outcome.status === 'rejected') {
+        throw new Error(`no se pudo migrar la propiedad ${definition.name}: ${outcome.reason}`);
+      }
+      if (outcome.status === 'applied') {
+        recordOperation(store, graph, outcome.operation);
+        applied += 1;
+      } else duplicates += 1;
+    }
+    present.add(titleKey(definition.name));
+    position += 1;
+  }
+  return { applied, duplicates };
 }
 
 const page = (id: string, title: string): StarterChange => ({
@@ -471,6 +527,9 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
       recordOperation(store, graph, outcome.operation);
       applied += 1;
     }
+    const governanceMigration = migrateLateGovernanceProperties(store, graph);
+    applied += governanceMigration.applied;
+    duplicates += governanceMigration.duplicates;
 
     if (newGraph) {
       const librarian = activeOwnerLibrarian(store);

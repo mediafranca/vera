@@ -145,6 +145,7 @@ describe('front matter habitable', () => {
     assert.match(conversation, /surface\.append\(header, sessionControls, stream, form\)/);
     assert.doesNotMatch(conversation, /callbacks\.onReload/);
     assert.match(styles, /\.librarian-conversation-surface \{[\s\S]*?var\(--administration-width, 80rem\)/);
+    assert.match(styles, /\.librarian-conversation-header \{[\s\S]*?border-bottom: 1px solid var\(--rule\);[\s\S]*?background: transparent;/);
     assert.match(styles, /#vera-root\.special-surface #text \{ box-sizing: border-box/);
     assert.doesNotMatch(styles, /\.librarian-conversation-sessions button,/);
     assert.match(styles, /\.librarian-conversation-tab:has/);
