@@ -231,6 +231,45 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   }
   root.append(devices);
 
+  const sessions = section('Sesiones abiertas', 'Cada ingreso tiene una vigencia propia. Cerrar una sesión no quita el dispositivo ni altera tu persona, autoría o agentes.');
+  if (view.sessions.length === 0) {
+    const empty = document.createElement('p'); empty.textContent = 'No hay sesiones humanas abiertas.';
+    sessions.append(empty);
+  } else {
+    const sessionList = document.createElement('ul'); sessionList.className = 'registered-device-list human-session-list';
+    for (const session of view.sessions) {
+      const item = document.createElement('li'); item.className = 'registered-device-card human-session-card';
+      const heading = document.createElement('strong');
+      heading.textContent = `${session.deviceLabel}${session.current ? ' · Esta sesión' : ''}`;
+      const state = document.createElement('p'); state.className = 'human-identity-note';
+      state.textContent = `Abierta ${new Date(session.beganAt).toLocaleString()} · última actividad ${new Date(session.lastSeenAt).toLocaleString()} · caduca ${new Date(session.expiresAt).toLocaleString()}`;
+      const close = document.createElement('button'); close.type = 'button'; close.className = 'settings-action';
+      close.textContent = session.current ? 'Cerrar esta sesión' : 'Cerrar sesión';
+      close.disabled = view.access.mode !== 'human-session';
+      close.title = close.disabled ? 'Abre una sesión humana protegida para administrar sesiones' : close.textContent;
+      close.onclick = () => void (async () => {
+        if (session.current && !confirm('¿Cerrar esta sesión? Tendrás que volver a identificarte para continuar.')) return;
+        close.disabled = true;
+        try {
+          const result = await api.revokeHumanSession(session.id);
+          if (result.current) { location.assign('/login'); return; }
+          root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+        } catch (error) {
+          alert(error instanceof Error ? error.message : 'No se pudo cerrar la sesión.');
+          close.disabled = false;
+        }
+      })();
+      item.append(heading, state, close); sessionList.append(item);
+    }
+    sessions.append(sessionList);
+  }
+  if (view.access.mode !== 'human-session' && view.sessions.length > 0) {
+    const locked = document.createElement('p'); locked.className = 'human-identity-note';
+    locked.textContent = 'El dueño local puede ver el estado, pero necesita una sesión humana protegida para cerrar otras sesiones.';
+    sessions.append(locked);
+  }
+  root.append(sessions);
+
   const recovery = section('Recuperación offline', 'El paquete offline permite volver a registrar un dispositivo desde la máquina que custodia el corpus. Vera conserva su huella y estado, nunca el secreto que contiene.');
   const activePackage = view.recoveryPackages.find((one) => one.status === 'active');
   if (activePackage === undefined) {

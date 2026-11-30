@@ -4,6 +4,7 @@ import type { Store } from '@vera/store';
 import { participantAliases } from './participant-identities.ts';
 import { SCOPES, type Scope } from './credentials.ts';
 import { listOwnerRecoveryPackages, type OwnerRecoveryPackageView } from './owner-recovery-kit.ts';
+import { expireHumanSessions } from './human-auth.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -28,12 +29,23 @@ export interface RegisteredDevice {
   backedUp: boolean;
 }
 
+export interface HumanSessionView {
+  id: string;
+  deviceId: string | null;
+  deviceLabel: string;
+  beganAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+  current: boolean;
+}
+
 export interface HumanIdentityProfile {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
   semanticPeople: Array<{ id: string; title: string }>;
   semanticCandidates: Array<{ id: string; title: string }>;
   authenticators: { active: number; revoked: number };
   activeSessions: number;
+  sessions: HumanSessionView[];
   devices: RegisteredDevice[];
   contacts: HumanContactPoint[];
   recoveryPackages: OwnerRecoveryPackageView[];
@@ -85,7 +97,8 @@ function contactRow(row: {
 }
 
 export function humanIdentityProfile(store: Store, participant: string,
-  currentAuthenticator: string | null = null): HumanIdentityProfile {
+  currentAuthenticator: string | null = null, currentSession: string | null = null): HumanIdentityProfile {
+  expireHumanSessions(store);
   const identity = person(store, participant);
   const aliases = participantAliases(store, participant);
   const placeholders = aliases.map(() => '?').join(',');
@@ -113,9 +126,24 @@ export function humanIdentityProfile(store: Store, participant: string,
       sum(CASE WHEN status='revoked' THEN 1 ELSE 0 END) AS revoked
     FROM human_authenticators WHERE participant_id IN (${placeholders})`).get(...aliases) as
     { active: number | null; revoked: number | null };
-  const sessions = store.db.prepare(`SELECT count(*) AS amount FROM human_sessions
-    WHERE participant_id IN (${placeholders}) AND status='active' AND expires_at>?`)
-    .get(...aliases, Date.now()) as { amount: number };
+  const sessions = (store.db.prepare(`SELECT s.id,s.authenticator_id,a.label,
+      s.began_at,s.last_seen_at,s.expires_at
+    FROM human_sessions s
+    LEFT JOIN human_authenticators a ON a.credential_id=s.authenticator_id
+    WHERE s.participant_id IN (${placeholders}) AND s.status='active' AND s.expires_at>?
+    ORDER BY s.last_seen_at DESC,s.began_at DESC,s.id`).all(...aliases, Date.now()) as Array<{
+      id: string; authenticator_id: string | null; label: string | null;
+      began_at: number; last_seen_at: number; expires_at: number;
+    }>).map((session): HumanSessionView => ({
+      id: session.id,
+      deviceId: session.authenticator_id,
+      deviceLabel: session.label?.trim() || (session.authenticator_id === null
+        ? 'Acceso sin dispositivo' : 'Dispositivo registrado'),
+      beganAt: session.began_at,
+      lastSeenAt: session.last_seen_at,
+      expiresAt: session.expires_at,
+      current: session.id === currentSession,
+    }));
   const devices = (store.db.prepare(`SELECT a.credential_id,a.label,a.registered_at,a.backed_up,
       count(s.id) AS active_sessions,max(s.last_seen_at) AS last_seen_at
     FROM human_authenticators a
@@ -160,7 +188,8 @@ export function humanIdentityProfile(store: Store, participant: string,
     semanticPeople,
     semanticCandidates,
     authenticators: { active: authenticators.active ?? 0, revoked: authenticators.revoked ?? 0 },
-    activeSessions: sessions.amount,
+    activeSessions: sessions.length,
+    sessions,
     devices,
     contacts,
     recoveryPackages: listOwnerRecoveryPackages(store, participant),
@@ -168,6 +197,14 @@ export function humanIdentityProfile(store: Store, participant: string,
       scopesByAgent.get(agent.id)?.has(scope) === true) })),
     transition: 'existing_identity_preserved',
   };
+}
+
+export function revokeHumanSession(store: Store, participant: string, session: string): boolean {
+  const aliases = participantAliases(store, participant);
+  const placeholders = aliases.map(() => '?').join(',');
+  return Number(store.db.prepare(`UPDATE human_sessions SET status='revoked',revoked_at=?
+    WHERE id=? AND participant_id IN (${placeholders}) AND status='active'`)
+    .run(Date.now(), session, ...aliases).changes) === 1;
 }
 
 function normalizedDeviceLabel(raw: unknown): string {

@@ -247,6 +247,7 @@ import {
   renameRegisteredDevice,
   revokeHumanContactPoint,
   revokeRegisteredDevice,
+  revokeHumanSession,
 } from './human-identity-profile.ts';
 import {
   activeManifest,
@@ -357,6 +358,7 @@ import {
   registrationOptions,
   replaceHumanAccess,
   revokeSession,
+  sessionIdForSecret,
 } from './human-auth.ts';
 import { completeOwnerBootstrapIfDue } from './owner-bootstrap.ts';
 import {
@@ -5960,7 +5962,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const sessionSecret = cookie('vera_session');
         const sessionParticipant = participantForSession(store, sessionSecret);
         send(response, 200, {
-          ...humanIdentityProfile(store, who.participant, authenticatorForSession(store, sessionSecret)),
+          ...humanIdentityProfile(store, who.participant, authenticatorForSession(store, sessionSecret),
+            sessionIdForSecret(store, sessionSecret)),
           access: { mode: sessionParticipant === who.participant ? 'human-session' : 'local-owner' },
         });
       } catch (error) {
@@ -6009,6 +6012,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       } catch (error) {
         send(response, 409, { error: error instanceof Error ? error.message : String(error) });
       }
+      return;
+    }
+
+    if (request.method === 'DELETE' && /^\/human-identity\/sessions\/[^/]+$/.test(path)) {
+      const sessionSecret = cookie('vera_session');
+      const participant = participantForSession(store, sessionSecret);
+      if (participant === null) { send(response, 401, { error: 'hace falta una sesión humana activa' }); return; }
+      const currentSession = sessionIdForSecret(store, sessionSecret);
+      const session = decodeURIComponent(path.slice('/human-identity/sessions/'.length));
+      if (!revokeHumanSession(store, participant, session)) {
+        send(response, 404, { error: 'la sesión no existe en este perfil o ya terminó' }); return;
+      }
+      const current = currentSession === session;
+      if (current) response.setHeader('set-cookie', 'vera_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+      send(response, 200, { status: 'revoked', current });
       return;
     }
 

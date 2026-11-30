@@ -15,6 +15,12 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Mis agentes/);
     assert.match(profile, /Persona en la biblioteca/);
     assert.match(profile, /Mis dispositivos/);
+    assert.match(profile, /Sesiones abiertas/);
+    assert.match(profile, /Esta sesión/);
+    assert.match(profile, /última actividad/);
+    assert.match(profile, /caduca/);
+    assert.match(profile, /api\.revokeHumanSession/);
+    assert.match(profile, /location\.assign\('\/login'\)/);
     assert.match(profile, /Vera permanece abierta en cada dispositivo registrado/);
     assert.match(profile, /Agregar dispositivo/);
     assert.match(profile, /Protege esta identidad/);
