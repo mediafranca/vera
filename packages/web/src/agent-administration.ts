@@ -14,6 +14,7 @@ import {
   type TerritoryAdministrationView,
   type TerritoryPermission,
 } from './api.ts';
+import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import { configurationField, createConfigurationSurface } from './configuration-surface.ts';
 
 function announceLibrarianIdentity(librarian: { agent: string; name: string } | null): void {
@@ -32,7 +33,7 @@ function control(label: string, action: () => Promise<void> | void, className = 
   button.className = className;
   button.onclick = () => void (async () => {
     button.disabled = true;
-    try { await action(); } catch (error) { alert(error instanceof Error ? error.message : 'No se pudo completar.'); }
+    try { await action(); } catch (error) { void veraAlert(error instanceof Error ? error.message : 'No se pudo completar.'); }
     finally { if (button.isConnected) button.disabled = false; }
   })();
   return button;
@@ -280,7 +281,7 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
     const designate = control('Designar agente', async () => {
       const candidate = view.eligible.find((one) => one.agent === successor.value);
       if (candidate === undefined) return;
-      const accepted = confirm(`¿Designar a ${candidate.name} como agente de biblioteca en reemplazo de ${view.librarian!.name}? Las identidades y sus historias permanecerán separadas.`);
+      const accepted = await veraConfirm(`¿Designar a ${candidate.name} como agente de biblioteca en reemplazo de ${view.librarian!.name}? Las identidades y sus historias permanecerán separadas.`);
       if (!accepted) return;
       const next = await api.designateLibrarianRuntime(candidate.agent);
       announceLibrarianIdentity(next.librarian);

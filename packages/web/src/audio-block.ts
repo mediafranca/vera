@@ -9,6 +9,7 @@
 // escribiendo; lo demás es la edición ordinaria de un bloque ordinario.
 
 import { audioUrl, startRecording, voice, type Recording } from './voice.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 import { countInto } from './waiting.ts';
 
 export interface AudioBlockHandlers {
@@ -309,8 +310,8 @@ export function renderAudioBlock(
   if (recording.pending === true) {
     const drop = action('descartar', 'quiet');
     drop.title = 'Eliminar la grabación de este dispositivo antes de sincronizarla';
-    drop.addEventListener('click', () => {
-      if (!window.confirm('Esta grabación todavía existe sólo en este dispositivo. ¿Descartarla?')) return;
+    drop.addEventListener('click', async () => {
+      if (!await veraConfirm('Esta grabación todavía existe sólo en este dispositivo. ¿Descartarla?', true)) return;
       drop.disabled = true;
       void voice.discardPending(recording.id).then((removed) => {
         if (!removed) {
@@ -328,13 +329,13 @@ export function renderAudioBlock(
     // el texto del bloque y no toca el audio.
     const again = recording.transcript !== null;
     const ask = action(again ? 'retranscribir' : 'transcribir', again ? 'plain' : 'primary');
-    ask.addEventListener('click', () => {
+    ask.addEventListener('click', async () => {
       // @guarantee WhatWillBeLostIsSaidBeforeItIsLost: lo que se pierde al
       // retranscribir es lo que una persona escribió encima. Sólo se advierte si
       // de verdad hay algo así: avisar siempre enseña a no leer los avisos.
       const edited =
         again && blockText.trim() !== '' && blockText.trim() !== (recording.transcript ?? '').trim();
-      if (edited && !window.confirm('El texto de este bloque se editó a mano. Retranscribir lo reemplaza. ¿Seguir?')) {
+      if (edited && !await veraConfirm('El texto de este bloque se editó a mano. Retranscribir lo reemplaza. ¿Seguir?', true)) {
         return;
       }
       ask.disabled = true;
@@ -373,13 +374,13 @@ export function renderAudioBlock(
 
     const drop = action('borrar el audio', 'quiet');
     drop.title = 'La grabación deja de poder oírse. Lo escrito sigue escrito.';
-    drop.addEventListener('click', () => {
+    drop.addEventListener('click', async () => {
       // Sin transcripción, borrar el audio no deja nada. Con ella, deja el texto.
       const nothingKept = recording.transcript === null && blockText.trim() === '';
       const warning = nothingKept
         ? 'Este audio no se ha transcrito: al borrarlo no queda nada de lo que se dijo. ¿Seguir?'
         : 'El audio deja de poder oírse. El texto y su procedencia se quedan. ¿Seguir?';
-      if (!window.confirm(warning)) return;
+      if (!await veraConfirm(warning, true)) return;
       drop.disabled = true;
       void voice.discardAudio(recording.id).then((next) => {
         if ('error' in next) {

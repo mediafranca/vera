@@ -136,6 +136,7 @@ import { renderHumanIdentityProfile } from './human-identity-profile.ts';
 import { renderParticipantAdministration } from './participant-administration.ts';
 import { renderAgentAdministration } from './agent-administration.ts';
 import { openDocumentImportDialog } from './document-import-dialog.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 
 const PHONE = 640;
 
@@ -3630,8 +3631,8 @@ function drawTrail(): void {
     clear.innerHTML = icon('circle-x');
     clear.title = 'limpiar rastro';
     clear.setAttribute('aria-label', 'limpiar rastro');
-    clear.addEventListener('click', () => {
-      if (!globalThis.confirm('¿Limpiar todo el rastro de este dispositivo?')) return;
+    clear.addEventListener('click', async () => {
+      if (!await veraConfirm('¿Limpiar todo el rastro de este dispositivo?', true)) return;
       workspace.trace = [];
       clearTrace();
       drawTrail();

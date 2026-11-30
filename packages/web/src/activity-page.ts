@@ -1,6 +1,7 @@
 // El registro canónico, vuelto legible sin copiarlo a otra base.
 
 import { api, type Change, type DeletedPageActivity } from './api.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 import { activityDayLabel, groupActivityDays } from './activity-days.ts';
 
 export function isActivityPage(properties: readonly { key: string; value: string }[]): boolean {
@@ -44,7 +45,7 @@ function deletedRow(one: DeletedPageActivity, restore: Restore, refresh: () => v
     button.className = 'activity-restore';
     button.textContent = 'restaurar';
     button.onclick = async () => {
-      if (!window.confirm(`Se restaurará «${one.title}» con ${one.blocks} bloques. La restauración quedará registrada como una nueva actividad.`)) return;
+      if (!await veraConfirm(`Se restaurará «${one.title}» con ${one.blocks} bloques. La restauración quedará registrada como una nueva actividad.`)) return;
       button.disabled = true;
       button.textContent = 'restaurando…';
       if (await restore(one.changes)) refresh();

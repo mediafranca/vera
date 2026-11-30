@@ -17,6 +17,7 @@ import {
   type PublicationSiteView,
   type VoiceRuntimePaths,
 } from './api.ts';
+import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import { icon, type IconName } from './icons.ts';
 import { administrationIconButton } from './administration-controls.ts';
 import { openMediaDetails } from './media-dialog.ts';
@@ -669,13 +670,13 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
     if (person.activeSessions > 0) {
       const close = administrationIconButton('circle-x', `Cerrar sesiones de ${person.name}`);
       close.onclick = () => void sharingRequest(`/collective-participants/${encodeURIComponent(person.participant)}/sessions`, 'DELETE')
-        .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
+        .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => void veraAlert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       actions.append(close);
     }
     for (const role of person.roles.filter((one) => one !== 'root_custodian')) {
       const revoke = administrationIconButton('x', `Revocar rol ${role} de ${person.name}`, { danger: true });
       revoke.onclick = () => void sharingRequest(`/collective-participants/${encodeURIComponent(person.participant)}/roles/${encodeURIComponent(role)}`, 'DELETE')
-        .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
+        .then(() => drawCollectiveAdministration(host)).catch((error: unknown) => void veraAlert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       actions.append(revoke);
     }
     row.append(actions); list.append(row);
@@ -698,7 +699,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
       await sharingRequest('/participants', 'POST', { name: personName.value.trim(), kind: 'human' });
       await drawCollectiveAdministration(host);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'No se pudo declarar la identidad.');
+      void veraAlert(error instanceof Error ? error.message : 'No se pudo declarar la identidad.');
       declare.disabled = false;
     }
   })();
@@ -738,7 +739,7 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
       warning.textContent = `Sólo se muestra ahora. Vence ${new Date(made.expiresAt).toLocaleString()}.`;
       result.replaceChildren(output, copy, warning); contact.value = '';
       await drawCollectiveInvitationList(host);
-    } catch (error) { alert(error instanceof Error ? error.message : 'No se pudo crear.'); }
+    } catch (error) { void veraAlert(error instanceof Error ? error.message : 'No se pudo crear.'); }
     finally { create.disabled = false; }
   })();
   await drawCollectiveInvitationList(host, view);
@@ -768,7 +769,7 @@ async function drawCollectiveInvitationList(host: HTMLElement, initial?: Collect
       const revoke = administrationIconButton('x', 'Revocar invitación', { danger: true });
       revoke.onclick = () => void sharingRequest(`/collective-invitations/${encodeURIComponent(invitation.id)}`, 'DELETE')
         .then(() => { forgetInvitationUrl(invitation.id); void drawCollectiveAdministration(host); })
-        .catch((error: unknown) => alert(error instanceof Error ? error.message : 'No se pudo revocar.'));
+        .catch((error: unknown) => void veraAlert(error instanceof Error ? error.message : 'No se pudo revocar.'));
       row.append(revoke);
     }
     list.append(row);
@@ -1191,12 +1192,12 @@ function spaceAdministration(host: HTMLElement, space: SharedAdministration, pag
   dangerNote.textContent = 'Elimina esta superficie, sus invitaciones, accesos y propuestas. No elimina ninguna página de VERA.';
   const removeSpace = document.createElement('button'); removeSpace.type = 'button'; removeSpace.className = 'danger';
   removeSpace.textContent = 'Eliminar superficie compartida';
-  removeSpace.onclick = () => {
-    if (!confirm(`¿Eliminar definitivamente la superficie compartida «${space.name}»? Se retirarán sus invitaciones, accesos y propuestas; las páginas de VERA se conservarán. Esta acción no se puede deshacer.`)) return;
+  removeSpace.onclick = async () => {
+    if (!await veraConfirm(`¿Eliminar definitivamente la superficie compartida «${space.name}»? Se retirarán sus invitaciones, accesos y propuestas; las páginas de VERA se conservarán. Esta acción no se puede deshacer.`, true)) return;
     removeSpace.disabled = true;
     void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}`, 'DELETE')
       .then(() => drawSharing(host))
-      .catch((error: unknown) => { removeSpace.disabled = false; alert(error instanceof Error ? error.message : 'No se pudo eliminar.'); });
+      .catch(async (error: unknown) => { removeSpace.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo eliminar.'); });
   };
   danger.append(dangerHeading, dangerNote, removeSpace); body.append(danger);
   card.append(title, body);
@@ -1290,7 +1291,7 @@ function participantDirectory(host: HTMLElement, participants: ParticipantIdenti
       await sharingRequest('/participants', 'POST', { name: name.value.trim(), kind: 'human' });
       await drawSharing(host);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'No se pudo declarar la identidad.');
+      void veraAlert(error instanceof Error ? error.message : 'No se pudo declarar la identidad.');
       create.disabled = false;
     }
   })();
@@ -1475,18 +1476,15 @@ function invitations(host: HTMLElement, space: SharedAdministration): HTMLElemen
         .then(() => { forgetInvitationUrl(invitation.id); void drawSharing(host); }); row.append(revoke);
     }
     const remove = administrationIconButton('trash-2', 'Eliminar invitación', { danger: true });
-    remove.onclick = () => {
-      if (!confirm('¿Eliminar definitivamente esta invitación? Si fue canjeada, también se revocará el acceso de esa persona. Esta acción no se puede deshacer.')) return;
+    remove.onclick = async () => {
+      if (!await veraConfirm('¿Eliminar definitivamente esta invitación? Si fue canjeada, también se revocará el acceso de esa persona. Esta acción no se puede deshacer.', true)) return;
       remove.disabled = true;
       void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/invitations/${encodeURIComponent(invitation.id)}/permanent`, 'DELETE')
         .then(() => {
           forgetInvitationUrl(invitation.id);
-          // La respuesta ya confirma el borrado. Quitar sólo esta fila conserva
-          // el details abierto y el lugar de lectura; redibujar toda la página
-          // cerraba el espacio y saltaba hacia arriba.
           row.remove();
         })
-        .catch((error: unknown) => { remove.disabled = false; alert(error instanceof Error ? error.message : 'No se pudo eliminar.'); });
+        .catch(async (error: unknown) => { remove.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo eliminar.'); });
     };
     row.append(remove);
     list.append(row);
@@ -1698,7 +1696,7 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
     const scope = file.usages.length === 0
       ? 'No está incrustado en ninguna página.'
       : `También desaparecerá de ${file.usages.length} ${file.usages.length === 1 ? 'bloque' : 'bloques'}.`;
-    if (!window.confirm(`¿Eliminar definitivamente «${named}»?\n\n${scope}`)) return;
+    if (!await veraConfirm(`¿Eliminar definitivamente «${named}»?\n\n${scope}`, true)) return;
     remove.disabled = true;
     const result = await api.deleteMedia(file.hash);
     if ('error' in result) {
@@ -2006,9 +2004,9 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         input.addEventListener('change', () => {
           localRevision += 1;
           input.disabled = true;
-          void change(input.checked).catch((error: unknown) => {
+          void change(input.checked).catch(async (error: unknown) => {
             input.checked = !input.checked;
-            window.alert(error instanceof Error ? error.message : 'No se pudo cambiar la voz.');
+            await veraAlert(error instanceof Error ? error.message : 'No se pudo cambiar la voz.');
           }).finally(() => { input.disabled = false; });
         });
         row.append(input, text);
@@ -2142,7 +2140,7 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         diagnostic.textContent = 'Comprobando las rutas y el modelo en segundo plano…';
         const paths = Object.fromEntries([...inputs].map(([key, input]) => [key, input.value.trim()])) as unknown as VoiceRuntimePaths;
         void save({ paths }).catch((error: unknown) => {
-          window.alert(error instanceof Error ? error.message : 'No se pudo guardar la configuración de voz.');
+          void veraAlert(error instanceof Error ? error.message : 'No se pudo guardar la configuración de voz.');
           if (savePaths !== null) {
             savePaths.disabled = false;
             savePaths.textContent = 'Comprobar y guardar';

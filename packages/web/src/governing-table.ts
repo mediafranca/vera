@@ -23,6 +23,7 @@
 
 import { DEFAULT_PROPERTY_NAMES } from '@vera/core';
 import { api, type Change, type OntologyView } from './api.ts';
+import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import type { Choice } from './fields.ts';
 import {
   cellIn,
@@ -255,18 +256,18 @@ export async function renderGoverning(
     try {
       impact = await api.propertyRenameImpact(block, next.trim(), 'es');
     } catch {
-      window.alert('No se pudo calcular el impacto del renombrado. No se cambió nada.');
+      void veraAlert('No se pudo calcular el impacto del renombrado. No se cambió nada.');
       return false;
     }
     if (impact.conflicts.length > 0) {
-      window.alert(
+      void veraAlert(
         `No se puede renombrar «${impact.from}» como «${impact.to}»: ` +
         `${impact.conflicts.length} ${impact.conflicts.length === 1 ? 'página o bloque ya usa' : 'páginas o bloques ya usan'} ambas claves.`,
       );
       return false;
     }
     const assignments = impact.assignments.pages + impact.assignments.blocks;
-    const accepted = window.confirm(
+    const accepted = await veraConfirm(
       `Renombrar «${impact.from}» como «${impact.to}» cambiará ` +
       `${assignments} ${assignments === 1 ? 'asignación' : 'asignaciones'} y ` +
       `${impact.templates} ${impact.templates === 1 ? 'plantilla' : 'plantillas'}. ` +
@@ -279,7 +280,7 @@ export async function renderGoverning(
       impact.ifRevisions,
     );
     if (applied.status === 'rejected') {
-      window.alert(`No se aplicó el renombrado: ${applied.reason}`);
+      void veraAlert(`No se aplicó el renombrado: ${applied.reason}`);
       return false;
     }
     return true;
@@ -301,12 +302,12 @@ export async function renderGoverning(
     for (const part of next.split(/[·;]/u).map((one) => one.trim()).filter(Boolean)) {
       const match = /^([a-z]{2,3}(?:-[A-Za-z0-9]+)*)\s*:\s*(.+)$/u.exec(part);
       if (match === null) {
-        window.alert('Escribe cada rótulo como «es: nombre · en: name». No se cambió nada.');
+        void veraAlert('Escribe cada rótulo como «es: nombre · en: name». No se cambió nada.');
         return false;
       }
       const language = match[1]!.toLowerCase();
       if (parsed[language] !== undefined) {
-        window.alert(`El idioma «${language}» aparece más de una vez. No se cambió nada.`);
+        void veraAlert(`El idioma «${language}» aparece más de una vez. No se cambió nada.`);
         return false;
       }
       parsed[language] = match[2]!.trim();
@@ -335,7 +336,7 @@ export async function renderGoverning(
     if (changes.length === 0) return true;
     const applied = await api.submitCanonicalBatch(changes.map((change) => ({ change })));
     if (applied.status === 'rejected') {
-      window.alert(`No se cambiaron los rótulos: ${applied.reason}`);
+      void veraAlert(`No se cambiaron los rótulos: ${applied.reason}`);
       return false;
     }
     return true;
@@ -585,14 +586,14 @@ export async function renderGoverning(
           ]).then((applied) => {
             if (applied.status === 'rejected') {
               declare.disabled = false;
-              window.alert(`No se declaró «${undeclared.key}»: ${applied.reason}`);
+              void veraAlert(`No se declaró «${undeclared.key}»: ${applied.reason}`);
               return;
             }
             row.classList.add('adopted');
             declare.textContent = 'Declarada';
           }).catch(() => {
             declare.disabled = false;
-            window.alert(`No se pudo declarar «${undeclared.key}».`);
+            void veraAlert(`No se pudo declarar «${undeclared.key}».`);
           });
         });
         decision.append(declare);

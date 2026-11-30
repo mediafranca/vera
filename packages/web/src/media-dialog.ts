@@ -1,4 +1,5 @@
 import { api } from './api.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 
 export interface MediaDetails {
   url: string;
@@ -115,7 +116,7 @@ export function openMediaDetails(asset: MediaDetails): void {
     const scope = usages.length === 0
       ? 'No está incrustado en ninguna página.'
       : `También desaparecerá de ${usages.length} ${usages.length === 1 ? 'bloque' : 'bloques'}.`;
-    if (!window.confirm(`¿Eliminar definitivamente «${name.value || filename.textContent}»?\n\n${scope}`)) return;
+    if (!await veraConfirm(`¿Eliminar definitivamente «${name.value || filename.textContent}»?\n\n${scope}`, true)) return;
     remove.disabled = true;
     const result = await api.deleteMedia(hash);
     if ('error' in result) {

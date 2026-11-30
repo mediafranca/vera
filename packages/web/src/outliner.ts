@@ -159,6 +159,7 @@ import {
   type KeyOutcome,
   type Neighbourhood,
 } from './keys.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 
 /*
  * Cómo llama este corpus a lo que Vera necesita nombrar.
@@ -1701,8 +1702,8 @@ async function removeBlock(
   const children = order.length - 1;
   if (
     children > 0 &&
-    !window.confirm(
-      `Vas a borrar este bloque con ${children} ${children === 1 ? 'hijo' : 'hijos'}. No se puede deshacer.`,
+    !await veraConfirm(
+      `Vas a borrar este bloque con ${children} ${children === 1 ? 'hijo' : 'hijos'}. No se puede deshacer.`, true,
     )
   ) {
     return;
@@ -2565,7 +2566,7 @@ async function deletePage(
         `Sus ${paradas} ${paradas === 1 ? 'parada' : 'paradas'} no se tocan: son páginas del corpus y siguen donde están.\n\n` +
         'No se puede deshacer.'
       : `Se va a eliminar «${page.title}»${dentro}. No se puede deshacer.`;
-  if (!window.confirm(aviso)) return;
+  if (!await veraConfirm(aviso, true)) return;
 
   const plan = pageRemovalPlan(page);
   if (plan.status === 'stale') {
@@ -5780,12 +5781,12 @@ export function renderOutliner(
       drop.innerHTML = icon('x');
       drop.setAttribute('aria-label', `quitar ${property.key}`);
       drop.title = `quitar ${property.key}`;
-      drop.addEventListener('click', (event) => {
+      drop.addEventListener('click', async (event) => {
         event.stopPropagation();
-        if (!window.confirm(
+        if (!await veraConfirm(
           `Se va a quitar la propiedad «${property.key}» de «${page.title}».\n\n` +
           'Su valor y la operación quedarán en el Registro de Actividad, desde donde puede restaurarse.\n\n' +
-          '¿Quitarla?',
+          '¿Quitarla?', true,
         )) return;
         void submitAndReload(
           { kind: 'remove_property', page: page.id, propertyKey: property.key },
@@ -7998,7 +7999,7 @@ export function renderOutliner(
         all.size === picked.size
           ? `${all.size} bloques`
           : `${picked.size} bloques y lo que cuelga de ellos, ${all.size} en total`;
-      if (!window.confirm(`Se van a eliminar ${cuenta}. No se puede deshacer.`)) return;
+      if (!await veraConfirm(`Se van a eliminar ${cuenta}. No se puede deshacer.`, true)) return;
     }
 
     // Las hojas primero: profundidad descendente sobre el arbol de la pagina.
