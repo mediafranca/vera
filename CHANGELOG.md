@@ -1,5 +1,21 @@
 # Changelog · Registro de cambios
 
+## [0.10.4] — 2026-11-29
+
+### English
+
+- Makes the root code of conduct, governance, support, security, authorship,
+  notice, and license explanation English-first.
+- Preserves reciprocal Spanish counterparts and extends the automated i18n gate
+  to ten repository entry-document pairs.
+
+### Español
+
+- Deja primero en inglés el código de conducta, gobernanza, soporte, seguridad,
+  autoría, aviso y explicación de licencia de la raíz.
+- Conserva contrapartes españolas recíprocas y amplía la puerta i18n a diez
+  pares documentales de entrada.
+
 ## [0.10.3] — 2026-11-29
 
 ### English

@@ -1,22 +1,23 @@
-# Soporte
+[Español](SUPPORT.es.md)
 
-Vera es una alfa de investigación mantenida por una comunidad que recién se está
-formando. No existe soporte comercial ni un tiempo de respuesta garantizado.
+# Support
 
-## Dónde preguntar
+Vera is a research alpha maintained by an emerging community. There is no
+commercial support or guaranteed response time.
 
-- **Uso, instalación, ideas y diseño:**
+## Where to ask
+
+- **Use, installation, ideas, and design:**
   [GitHub Discussions](https://github.com/mediafranca/vera/discussions).
-- **Defectos reproducibles y tareas acordadas:**
+- **Reproducible defects and agreed tasks:**
   [GitHub Issues](https://github.com/mediafranca/vera/issues/new/choose).
-- **Seguridad o exposición de datos:** el canal privado de
-  [SECURITY.md](SECURITY.md), nunca un issue público.
+- **Security or possible data exposure:** follow the private channel in
+  [SECURITY.md](SECURITY.md), never a public issue.
 
-Antes de preguntar, busca si ya existe una conversación y añade versión,
-sistema operativo, pasos realizados y mensajes de error sin credenciales ni
-fragmentos privados del corpus. Un caso mínimo reproducible ayuda más que una
-captura aislada.
+Search existing conversations first. Include Vera version, operating system,
+steps taken, and error messages, while removing credentials and private corpus
+fragments. A minimal reproducible case is more useful than an isolated
+screenshot.
 
-Las preguntas generales sobre una instalación propia pertenecen a Discussions;
-los datos y secretos de esa instalación permanecen siempre fuera del
-repositorio.
+The living Spanish user documentation is at
+[vera.mediafranca.net](https://vera.mediafranca.net/vera/).

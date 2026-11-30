@@ -1,3 +1,5 @@
+[English](LICENSE_EXPLAINED.md)
+
 # La licencia de Vera, explicada
 
 El texto que obliga es [`LICENSE`](LICENSE). Vera se distribuye bajo la

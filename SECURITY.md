@@ -1,53 +1,50 @@
-# Seguridad
+[Español](SECURITY.es.md)
 
-La explicación pública del modelo de seguridad vive en
-[VERA — Seguridad](https://vera.mediafranca.net/vera-seguridad/). Este documento
-conserva las advertencias operativas y el canal de reporte del repositorio.
+# Security
 
-Vera custodia memoria personal. Un defecto de aislamiento, credenciales,
-alcances, publicación o procedencia puede exponer el corpus o atribuir una
-operación a la mano equivocada.
+The public security model lives at
+[VERA — Seguridad](https://vera.mediafranca.net/vera-seguridad/). This document
+keeps repository warnings and the reporting channel.
 
-## Estado de esta versión
+Vera holds personal memory. Defects in isolation, credentials, scopes,
+publication, or provenance may expose a corpus or attribute an operation to the
+wrong hand.
 
-La versión publicada más reciente y la rama `main` son una alfa de investigación.
-La aplicación privada escucha en
-`127.0.0.1` por defecto y debe permanecer allí, detrás de una frontera de red
-con autenticación. **No expongas el puerto privado directamente a Internet ni
-cambies `VERA_HOST` a una interfaz pública:** las personas todavía no se
-autentican ante Vera y una petición sin credencial que alcance esa puerta opera
-como la persona propietaria.
+## Current status
 
-El sitio público usa una puerta distinta, de sólo lectura, y proyecta únicamente
-las páginas publicadas de manera explícita. Esa separación es una garantía del
-servidor; ocultar botones en la interfaz no cuenta como control de acceso.
+The latest release and `main` are a research alpha. The private application
+listens on `127.0.0.1` by default. **Do not expose that port directly to the
+Internet or bind `VERA_HOST` to a public interface.** Use a reviewed TLS and
+authentication boundary. Passkeys and human sessions do not turn the private
+loopback server into a hardened public service.
 
-## Reportar una vulnerabilidad
+Vera Conecta is the supported community route for remote MCP access. It uses an
+outbound Desktop connection and per-client revocable grants. The relay is in
+the transport path and terminates TLS; it minimizes and does not persist corpus
+payloads, but this is not end-to-end cryptographic invisibility.
 
-No abras un issue público. Escribe a **hspencer@ead.cl** con:
+## Reporting a vulnerability
 
-- la versión o commit afectado;
-- el comportamiento observado y el esperado;
-- pasos mínimos para reproducirlo;
-- alcance estimado y cualquier mitigación conocida.
+Report privately to `contacto@mediafranca.net` with:
 
-Se acusará recibo, se verificará el hallazgo y se acordará con quien reporta el
-momento de divulgarlo. No incluyas datos personales, credenciales ni fragmentos
-de un corpus real si no son imprescindibles.
+- affected version or commit;
+- operating system and deployment shape;
+- reproducible steps and impact;
+- the smallest safe evidence needed to understand the issue.
 
-## Zonas especialmente sensibles
+Do not send credentials, recovery packages, full databases, personal corpora,
+or raw production logs unless a secure exchange has been explicitly arranged.
+Do not open a public Issue before the exposure has been contained.
 
-- la separación entre servidor privado y sitio público;
-- la identidad derivada de credenciales y la revocación;
-- los alcances de lectura, escritura y descarte;
-- la puerta MCP y su registro de exposición;
-- el confinamiento de incrustaciones, Mermaid y contenido activo;
-- importación, exportación, copias y restauración;
-- cualquier camino que escriba fuera de `POST /operations`.
+## Response and disclosure
 
-## Versiones soportadas
+MediaFranca will acknowledge receipt when possible, assess scope, preserve
+evidence, and coordinate a fix and disclosure. No response-time SLA is
+promised. A report may be declined when it only concerns unsupported public
+exposure, social engineering without a product defect, or denial of service
+that requires prior access to the host.
 
-Mientras Vera siga en alfa, sólo `main`, `dev` y la versión alfa publicada más
-reciente reciben correcciones de seguridad. `dev` recibe primero el arreglo y
-`main` lo recibe mediante una promoción extraordinaria si la gravedad no admite
-esperar a la siguiente versión. No se prometen parches para ramas históricas.
+## Supported versions
+
+Security work targets the current `main` and latest published release. Older
+research builds may receive migration guidance rather than patches.

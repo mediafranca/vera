@@ -1,29 +1,22 @@
 Vera
-Memoria personal soberana: corpus versionado, editable, replicable y auditable.
+Sovereign personal memory: versioned, editable, replicable, and auditable.
 
 Copyright 2026 MediaFranca <https://mediafranca.net/>
-Autor: Herbert Spencer González <hspencer@ead.cl>
-Proyecto: https://github.com/mediafranca/vera
-Licencia del programa: GNU Affero General Public License v3.0 only
+Author: Herbert Spencer González <hspencer@ead.cl>
+Project: https://github.com/mediafranca/vera
+Software license: GNU Affero General Public License v3.0 only
 
-MediaFranca administra los derechos patrimoniales de la obra fundacional que le
-han sido confiados y su publicación bajo AGPL. No es autora; la autoría de
-Herbert Spencer González permanece inalienable. Las contribuciones de terceros
-permanecen bajo la titularidad de quienes las aportan, según CONTRIBUTING.md.
+MediaFranca administers the economic rights entrusted to it for the founding
+work and publishes Vera under AGPL. It is not the author; Herbert Spencer
+González's authorship remains inalienable. Third-party contributors retain
+their rights under CONTRIBUTING.md.
 
-El corpus de cada instalación —notas, medios y datos personales— no forma parte
-del repositorio ni queda cubierto por la licencia del programa.
+Each installation's corpus—notes, media, and personal data—is not part of this
+repository and is not covered by the software license.
 
-Obras de terceros incluidas en este repositorio
-------------------------------------------------
+Third-party works included in this repository retain their own notices and
+licenses. The raised-fist image used in documentation is by Eugenio Hansen,
+OFS, CC BY-SA 4.0, via Wikimedia Commons. Dependency licenses are available in
+their distributed packages and lockfile metadata.
 
-Puño alzado — packages/web/public/assets/raised-fist.svg
-  Eugenio Hansen, OFS. CC BY-SA 4.0.
-  https://commons.wikimedia.org/w/index.php?curid=65787095
-
-Logo PWA — packages/web/public/assets/pwa-logo.svg
-  Diego González-Zúñiga. CC0 1.0 (dominio público).
-  https://commons.wikimedia.org/wiki/File:Progressive_Web_Apps_Logo.svg
-
-Las tipografías incluidas conservan las licencias que viajan junto a sus
-archivos. Las dependencias conservan sus propias licencias.
+Spanish notice: NOTICE.es
