@@ -284,14 +284,20 @@ export async function ask(
   }
   if (selected?.descriptor.provider === 'openai') {
     const base = options.endpoint ?? process.env['OPENAI_BASE_URL'] ?? 'https://api.openai.com/v1';
-    const endpoint = `${base.replace(/\/$/, '')}/responses`;
+    const apiBase = base.replace(/\/$/, '').replace(/\/responses$/, '');
+    const headers = {
+      authorization: `Bearer ${options.apiKey ?? process.env['OPENAI_API_KEY'] ?? ''}`,
+      'content-type': 'application/json',
+    };
+    const parse = async (response: Response): Promise<Record<string, unknown> | null> => {
+      const raw = await response.text();
+      try { return JSON.parse(raw) as Record<string, unknown>; }
+      catch { return null; }
+    };
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch(`${apiBase}/responses`, {
         method: 'POST',
-        headers: {
-          authorization: `Bearer ${options.apiKey ?? process.env['OPENAI_API_KEY'] ?? ''}`,
-          'content-type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           model: selected.descriptor.name,
           input: prompt,
@@ -300,21 +306,44 @@ export async function ask(
         }),
         signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
       });
-      const body = await response.json() as {
-        error?: { message?: string };
-        output_text?: string;
+      const body = await parse(response) as null | {
+        error?: { message?: string }; output_text?: string;
         output?: { content?: { type?: string; text?: string }[] }[];
       };
-      if (!response.ok) return { error: body.error?.message ?? `OpenAI respondió ${response.status}` };
-      const text = body.output_text ?? body.output
-        ?.flatMap((item) => item.content ?? [])
-        .filter((item) => item.type === 'output_text')
-        .map((item) => item.text ?? '')
-        .join('') ?? '';
-      return text.trim() === '' ? { error: 'OpenAI no respondió nada' } : { text: text.trim() };
+      if (response.ok && body !== null) {
+        const text = body.output_text ?? body.output
+          ?.flatMap((item) => item.content ?? [])
+          .filter((item) => item.type === 'output_text')
+          .map((item) => item.text ?? '')
+          .join('') ?? '';
+        return text.trim() === '' ? { error: 'OpenAI no respondió nada' } : { text: text.trim() };
+      }
+      if (response.status !== 404 && body !== null) {
+        return { error: body.error?.message ?? `OpenAI respondió ${response.status}` };
+      }
+      const fallback = await fetch(`${apiBase}/chat/completions`, {
+        method: 'POST', headers,
+        body: JSON.stringify({
+          model: selected.descriptor.name,
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: options.maxTokens ?? 200,
+          temperature: options.temperature ?? 0,
+        }),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
+      });
+      const fallbackBody = await parse(fallback) as null | {
+        error?: { message?: string };
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      if (!fallback.ok) {
+        return { error: fallbackBody?.error?.message ?? `el endpoint compatible respondió ${fallback.status}` };
+      }
+      if (fallbackBody === null) return { error: 'el endpoint compatible no devolvió JSON' };
+      const text = fallbackBody.choices?.[0]?.message?.content ?? '';
+      return text.trim() === '' ? { error: 'el modelo compatible no respondió nada' } : { text: text.trim() };
     } catch (error) {
       const why = error instanceof Error ? error.message : 'error desconocido';
-      return { error: `OpenAI no pudo leer la página: ${why}` };
+      return { error: `el endpoint compatible con OpenAI no pudo leer la página: ${why}` };
     }
   }
 

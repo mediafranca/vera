@@ -951,7 +951,12 @@ export async function openLibrarianConversation(
   archiveSession.type = 'button';
   archiveSession.textContent = 'Archivar';
   archiveSession.title = 'Archivar esta conversación sin borrar su procedencia';
-  sessionControls.append(sessionLabel, sessionSelect, newSession, archiveSession);
+  const pauseRefresh = document.createElement('button');
+  pauseRefresh.type = 'button';
+  pauseRefresh.textContent = 'Pausar';
+  pauseRefresh.title = 'Pausar la actualización automática de esta conversación';
+  pauseRefresh.setAttribute('aria-pressed', 'false');
+  sessionControls.append(sessionLabel, sessionSelect, newSession, archiveSession, pauseRefresh);
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'librarian-conversation-close';
@@ -1041,10 +1046,18 @@ export async function openLibrarianConversation(
     return article;
   };
 
+  // Abrir el recibo es una decisión de lectura local y sobrevive al redibujo
+  // periódico de una solicitud que todavía está esperando o trabajando.
+  const openContextReceipts = new Set<string>();
   const contextReceipt = (request: LibrarianRequestView): HTMLElement => {
     const receipt = request.contextReceipt;
     const details = document.createElement('details');
     details.className = 'librarian-context-receipt';
+    details.open = openContextReceipts.has(request.id);
+    details.addEventListener('toggle', () => {
+      if (details.open) openContextReceipts.add(request.id);
+      else openContextReceipts.delete(request.id);
+    });
     const summary = document.createElement('summary');
     summary.textContent = librarianReceiptSummary(receipt);
     const policy = document.createElement('p');
@@ -1230,6 +1243,17 @@ export async function openLibrarianConversation(
     }
   };
 
+  let refreshPaused = false;
+  pauseRefresh.addEventListener('click', () => {
+    refreshPaused = !refreshPaused;
+    pauseRefresh.textContent = refreshPaused ? 'Reanudar' : 'Pausar';
+    pauseRefresh.title = refreshPaused
+      ? 'Reanudar la actualización automática de esta conversación'
+      : 'Pausar la actualización automática de esta conversación';
+    pauseRefresh.setAttribute('aria-pressed', String(refreshPaused));
+    if (!refreshPaused) void refresh();
+  });
+
   close.addEventListener('click', () => dialog.close());
   sessionSelect.addEventListener('change', () => {
     const id = sessionSelect.value;
@@ -1380,7 +1404,7 @@ export async function openLibrarianConversation(
   document.body.append(dialog);
   renderTurns(view, true);
   const clock = window.setInterval(() => {
-    if (dialog.open) void refresh();
+    if (dialog.open && !refreshPaused) void refresh();
   }, 3_000);
   dialog.addEventListener('close', () => {
     stopAudioMeter();

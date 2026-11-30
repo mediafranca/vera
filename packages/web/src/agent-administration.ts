@@ -183,6 +183,8 @@ interface DesktopLibrarianSecretBridge {
   status(): Promise<{ available: boolean; secureStorage: boolean }>;
   save(input: { apiKey: string; endpoint: string; model: string }): Promise<{ available: boolean }>;
   clear(): Promise<{ available: boolean }>;
+  ollama(): Promise<{ endpoint: string; version: string; models: string[] }>;
+  ollamaTest(model: string): Promise<{ ready: boolean; route: string }>;
 }
 
 function field(label: string, input: HTMLInputElement | HTMLSelectElement): HTMLLabelElement {
@@ -388,11 +390,11 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
     permissionList, activeLabel, dialecticLabel, dialecticNote, routineLabel, field('Hora local de la ronda', hour),
   );
   describeEffectiveRuntime();
-  form.append(control('Guardar configuración', async () => {
+  const persist = async (): Promise<LibrarianRuntimeView> => {
     if (desktop !== undefined && key.value.trim() !== '') {
       await desktop.save({ apiKey: key.value, endpoint: endpoint.value, model: model.value });
     }
-    await api.configureLibrarianRuntime({
+    const next = await api.configureLibrarianRuntime({
       enabled: enabled.checked,
       adapter: adapter.value === 'external_agent' ? 'external_agent' : 'embedded_model',
       externalAgent: adapter.value === 'external_agent' ? externalAgent.value.trim() || null : null,
@@ -407,8 +409,74 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
         searchLimit: Number(contextSearch.value),
       },
     });
-    await refresh();
-  }, 'primary'));
+    status.className = `agent-runtime-badge is-${next.status}`;
+    status.textContent = ({
+      unconstituted: 'Sin constituir', stopped: 'Detenido', ready: 'Listo',
+      degraded: 'Configuración incompleta', working: 'Trabajando',
+    } as Record<LibrarianRuntimeView['status'], string>)[next.status];
+    if (desktop !== undefined && key.value.trim() !== '') {
+      key.value = ''; key.placeholder = 'clave guardada; deja vacío para conservarla';
+    }
+    return next;
+  };
+  const saveActions = document.createElement('div'); saveActions.className = 'agent-runtime-save-actions';
+  const saveButton = document.createElement('button'); saveButton.type = 'button'; saveButton.className = 'settings-action';
+  saveButton.textContent = 'Guardar configuración';
+  const saveState = document.createElement('span'); saveState.className = 'settings-note'; saveState.setAttribute('aria-live', 'polite');
+  saveButton.onclick = () => void (async () => {
+    saveButton.disabled = true; saveState.textContent = 'Guardando…';
+    try {
+      await persist(); saveButton.textContent = 'Configuración guardada'; saveState.textContent = 'Lista para probar.';
+      window.setTimeout(() => { if (saveButton.isConnected) saveButton.textContent = 'Guardar configuración'; }, 2_000);
+    } catch (error) {
+      saveState.textContent = error instanceof Error ? error.message : 'No se pudo guardar la configuración.';
+    } finally { saveButton.disabled = false; }
+  })();
+  saveActions.append(saveButton, saveState); form.append(saveActions);
+
+  if (desktop !== undefined) {
+    const ollama = document.createElement('section'); ollama.className = 'ollama-local-preset';
+    const ollamaHeading = document.createElement('h3'); ollamaHeading.textContent = 'Ollama local';
+    const ollamaNote = document.createElement('p'); ollamaNote.className = 'settings-note';
+    ollamaNote.textContent = 'Vera detecta Ollama, muestra sus modelos y completa endpoint, protocolo y secreto técnico.';
+    const ollamaControls = document.createElement('div'); ollamaControls.className = 'ollama-local-controls';
+    const detect = document.createElement('button'); detect.type = 'button'; detect.className = 'settings-action'; detect.textContent = 'Detectar Ollama';
+    const localModels = document.createElement('select'); localModels.className = 'configuration-control'; localModels.hidden = true;
+    const connect = document.createElement('button'); connect.type = 'button'; connect.className = 'settings-action';
+    connect.textContent = 'Usar este modelo'; connect.hidden = true;
+    detect.onclick = () => void (async () => {
+      detect.disabled = true; ollamaNote.textContent = 'Buscando Ollama y sus modelos…';
+      try {
+        const found = await desktop.ollama(); localModels.replaceChildren();
+        for (const name of found.models) {
+          const option = document.createElement('option'); option.value = name; option.textContent = name; localModels.append(option);
+        }
+        if (found.models.length === 0) {
+          ollamaNote.textContent = `Ollama ${found.version} responde, pero todavía no tiene modelos instalados.`; return;
+        }
+        localModels.hidden = false; connect.hidden = false;
+        ollamaNote.textContent = `Ollama ${found.version} · ${found.models.length} modelo(s) disponible(s).`;
+      } catch (error) {
+        ollamaNote.textContent = error instanceof Error ? error.message : 'No se pudo detectar Ollama.';
+      } finally { detect.disabled = false; }
+    })();
+    connect.onclick = () => void (async () => {
+      connect.disabled = true; ollamaNote.textContent = 'Comprobando y guardando el modelo local…';
+      try {
+        adapter.value = 'embedded_model'; model.value = `openai:${localModels.value}`;
+        endpoint.value = 'http://127.0.0.1:11434/v1'; reference.value = 'VERA_LIBRARIAN_API_KEY'; key.value = 'ollama';
+        enabled.checked = true; dialectic.checked = false; routine.checked = false;
+        for (const [permission, box] of permissionControls) box.checked = permission !== 'daily_round';
+        await desktop.ollamaTest(localModels.value);
+        describeEffectiveRuntime(); await persist();
+        ollamaNote.textContent = `${localModels.value} quedó conectado. Haz una solicitud ordinaria antes de activar la ronda diaria.`;
+      } catch (error) {
+        ollamaNote.textContent = error instanceof Error ? error.message : 'No se pudo conectar Ollama.';
+      } finally { connect.disabled = false; }
+    })();
+    ollamaControls.append(detect, localModels, connect); ollama.append(ollamaHeading, ollamaNote, ollamaControls);
+    section.append(ollama);
+  }
   if (config.enabled && config.permissions.includes('daily_round')) {
     form.append(control('Ejecutar ronda ahora', async () => { await api.runLibrarianRoutine(); await refresh(); }));
   }

@@ -56,4 +56,12 @@ contextBridge.exposeInMainWorld('veraLibrarianSecret', {
   save: (input: { apiKey: string; endpoint: string; model: string }) =>
     ipcRenderer.invoke('vera-librarian-secret:save', input),
   clear: () => ipcRenderer.invoke('vera-librarian-secret:clear'),
+  ollama: () => ipcRenderer.invoke('vera-librarian-secret:ollama'),
+  ollamaTest: (model: string) => ipcRenderer.invoke('vera-librarian-secret:ollama-test', model),
+});
+
+contextBridge.exposeInMainWorld('veraLibraryLocation', {
+  status: () => ipcRenderer.invoke('vera-library-location:status'),
+  select: (root: string) => ipcRenderer.invoke('vera-library-location:select', root),
+  migrateToSystem: () => ipcRenderer.invoke('vera-library-location:migrate-to-system'),
 });

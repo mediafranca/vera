@@ -41,6 +41,9 @@ describe('avisos y trabajo sin interrumpir la lectura', () => {
     assert.match(outliner, /export async function openLibrarianConversation/);
     assert.match(outliner, /api\.librarianConversation\(undefined, initialScope\)/);
     assert.match(outliner, /className = 'librarian-conversation-stream'/);
+    assert.match(outliner, /const openContextReceipts = new Set<string>\(\)/);
+    assert.match(outliner, /pauseRefresh\.textContent = 'Pausar'/);
+    assert.match(outliner, /dialog\.open && !refreshPaused/);
     assert.match(outliner, /stream\.scrollTop = stream\.scrollHeight/);
     assert.match(outliner, /copyText\(text, toast\)/);
     assert.match(outliner, /event\.key === 'Enter' && !event\.shiftKey/);

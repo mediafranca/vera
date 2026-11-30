@@ -67,6 +67,22 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(administration, /No existe fallback implícito/);
   });
 
+  it('configura Ollama local sin exponer protocolo ni secreto técnico', () => {
+    assert.match(administration, /Detectar Ollama/);
+    assert.match(administration, /desktop\.ollamaTest\(localModels\.value\)/);
+    assert.match(administration, /model\.value = `openai:\$\{localModels\.value\}`/);
+    assert.match(administration, /key\.value = 'ollama'/);
+    assert.match(administration, /Usar este modelo/);
+    assert.match(styles, /\.ollama-local-controls/);
+  });
+
+  it('confirma el guardado sin reconstruir ni desplazar la superficie', () => {
+    assert.match(administration, /Configuración guardada/);
+    assert.match(administration, /saveState\.textContent = 'Lista para probar\.'/);
+    assert.doesNotMatch(administration, /await persist\(\); await refresh\(\)/);
+    assert.match(styles, /\.agent-runtime-save-actions/);
+  });
+
   it('permite cambiar el nombre efectivo sin convertir una página en configuración', () => {
     assert.match(administration, /participantName\.value = view\.librarian\.name/);
     assert.match(administration, /api\.renameParticipant\(view\.librarian!\.agent/);

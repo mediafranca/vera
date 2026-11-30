@@ -61,7 +61,20 @@ test('una portable nueva no convierte Descargas en ubicación durable', () => {
   assert.match(desktopMain, /const systemDataRoot = join\(localRoot \?\? app\.getPath\('userData'\)/);
   assert.match(desktopMain, /legacyPortableLibrary/);
   assert.match(desktopMain, /VERA_DATA_ROOT/);
-  assert.match(desktopMain, /legacyPortableLibrary && legacyPortableDataRoot !== null \? legacyPortableDataRoot : systemDataRoot/);
+  assert.match(desktopMain, /rememberedDataRoot \?\? \(legacyPortableLibrary && legacyPortableDataRoot !== null \? legacyPortableDataRoot : systemDataRoot\)/);
+});
+
+test('Windows hace explícita la biblioteca y conserva un traslado recuperable', () => {
+  assert.match(desktopMain, /Vera encontró dos bibliotecas/);
+  assert.match(desktopMain, /vera-library-location:migrate-to-system/);
+  assert.match(desktopMain, /writeLibrarySelection/);
+  assert.match(preload, /contextBridge\.exposeInMainWorld\('veraLibraryLocation'/);
+});
+
+test('Desktop detecta y prueba Ollama antes de guardar el preset', () => {
+  assert.match(desktopMain, /127\.0\.0\.1:11434\/api\/tags/);
+  assert.match(desktopMain, /127\.0\.0\.1:11434\/v1\/chat\/completions/);
+  assert.match(preload, /vera-librarian-secret:ollama-test/);
 });
 
 test('la lectura de PDF no condiciona el arranque de una biblioteca', () => {

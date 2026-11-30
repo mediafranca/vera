@@ -74,6 +74,33 @@ describe('adaptador Gemini residente', () => {
   });
 });
 
+describe('adaptador compatible con OpenAI', () => {
+  it('usa chat completions cuando Ollama todavía no ofrece Responses', async () => {
+    const paths: string[] = [];
+    const server = createServer(async (request, response) => {
+      paths.push(request.url ?? '');
+      let raw = ''; for await (const chunk of request) raw += chunk.toString();
+      if (request.url === '/v1/responses') {
+        response.writeHead(404, { 'content-type': 'text/plain' }); response.end('404 page not found'); return;
+      }
+      const body = JSON.parse(raw) as { messages?: Array<{ content?: string }> };
+      assert.equal(body.messages?.[0]?.content, 'Resume esta página');
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ choices: [{ message: { content: 'Respuesta local.' } }] }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address(); assert.ok(address !== null && typeof address === 'object');
+    try {
+      assert.deepEqual(await ask('Resume esta página', {
+        model: 'openai:qwen3.5:9b', apiKey: 'ollama', endpoint: `http://127.0.0.1:${address.port}/v1`,
+      }), { text: 'Respuesta local.' });
+      assert.deepEqual(paths, ['/v1/responses', '/v1/chat/completions']);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error === undefined ? resolve() : reject(error)));
+    }
+  });
+});
+
 const flat = [
   { stableId: 'block:1', page: 'page:1', parent: null, position: 0, content: 'Problema' },
   { stableId: 'block:2', page: 'page:1', parent: null, position: 1, content: 'Primer detalle' },

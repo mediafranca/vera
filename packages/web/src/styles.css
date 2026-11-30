@@ -7332,6 +7332,16 @@ body.settings-open #text {
 .agent-runtime-form fieldset legend { width: 100%; margin-bottom: .35rem; font-weight: 650; }
 .agent-runtime-form fieldset label,
 .agent-runtime-form > label:has(input[type='checkbox']) { display: flex; align-items: center; gap: .4rem; color: var(--text); }
+.agent-runtime-save-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: .65rem; }
+.agent-runtime-save-actions .settings-action { width: auto; min-height: var(--form-control-height); }
+.ollama-local-preset { margin-top: 1rem; padding: .9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-raised); }
+.ollama-local-preset h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.ollama-local-controls { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.ollama-local-controls select { min-height: var(--form-control-height); min-width: min(22rem, 100%); }
+.library-location-chooser { margin-top: .8rem; padding: .9rem; border: 1px solid var(--rule); border-radius: 6px; }
+.library-location-chooser h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.library-location-chooser select { display: block; width: 100%; min-height: var(--form-control-height); margin: .55rem 0; }
+.library-location-chooser .settings-action + .settings-action { margin-left: .45rem; }
 .agent-runtime-runs { margin: 1rem 0 0; padding-left: 1.25rem; }
 .agent-runtime-runs p { margin: .25rem 0 .8rem; white-space: pre-wrap; color: var(--text-dim); }
 .librarian-tool-catalogue { margin-top: 0; }

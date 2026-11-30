@@ -2075,12 +2075,23 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
     const option = document.createElement('option');
     option.textContent = view.profile === 'collective' ? 'Colectiva' : 'Personal';
     option.selected = true; kind.append(option);
+    const libraryBridge = (window as unknown as { veraLibraryLocation?: {
+      status(): Promise<{
+        current: string; system: string; portable: boolean;
+        candidates: Array<{ root: string; label: string; modifiedAt: number; bytes: number; current: boolean }>;
+      }>;
+      select(root: string): Promise<{ relaunching: boolean }>;
+      migrateToSystem(): Promise<{ backup: string | null; relaunching: boolean }>;
+    } }).veraLibraryLocation;
+    const desktopLocation = libraryBridge === undefined ? null : await libraryBridge.status().catch(() => null);
     const location = document.createElement('input');
-    location.value = 'Gestionada por esta instalación'; location.disabled = true;
+    location.value = desktopLocation?.current ?? 'Gestionada por esta instalación'; location.disabled = true;
     form.append(
       configurationField('Nombre', name, 'effective', 'Nombre visible de esta biblioteca.'),
       configurationField('Perfil', kind, 'derived', 'Cambiar entre personal y colectiva exige migrar a otra instancia.'),
-      configurationField('Ubicación de datos', location, 'derived', 'Vera administra la raíz durable sin exponer su ruta.'),
+      configurationField('Ubicación de datos', location, 'derived',
+        desktopLocation === null ? 'Vera administra la raíz durable de esta instalación.' :
+          'Esta ruta contiene SQLite, objetos, secretos locales y configuración de voz.'),
     );
     const actions = document.createElement('div'); actions.className = 'instance-configuration-actions';
     const save = document.createElement('button'); save.type = 'submit'; save.className = 'settings-action';
@@ -2088,6 +2099,40 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
     const result = document.createElement('p'); result.className = 'settings-note';
     result.setAttribute('aria-live', 'polite');
     actions.append(save, result); form.append(actions); panel.append(form);
+    if (desktopLocation !== null && !desktopLocation.portable && desktopLocation.candidates.length > 1) {
+      const bridge = libraryBridge!;
+      const chooser = document.createElement('section'); chooser.className = 'library-location-chooser';
+      const chooserTitle = document.createElement('h3'); chooserTitle.textContent = 'Biblioteca que abre Vera';
+      const explanation = document.createElement('p'); explanation.className = 'settings-note';
+      explanation.textContent = 'Vera encontró más de una biblioteca. Elegir reinicia la aplicación; nunca fusiona ni reemplaza memoria en silencio.';
+      const select = document.createElement('select'); select.className = 'configuration-control';
+      for (const candidate of desktopLocation.candidates) {
+        const option = document.createElement('option'); option.value = candidate.root;
+        option.selected = candidate.current;
+        option.textContent = `${candidate.label} · ${new Date(candidate.modifiedAt).toLocaleString('es-CL')} · ${candidate.root}`;
+        select.append(option);
+      }
+      const choose = document.createElement('button'); choose.type = 'button'; choose.className = 'settings-action';
+      choose.textContent = 'Abrir esta biblioteca';
+      choose.onclick = () => void (async () => {
+        choose.disabled = true; result.textContent = 'Guardando elección y reiniciando…';
+        try { await bridge.select(select.value); }
+        catch (error) { result.textContent = error instanceof Error ? error.message : 'No se pudo elegir la biblioteca.'; choose.disabled = false; }
+      })();
+      chooser.append(chooserTitle, explanation, select, choose);
+      if (desktopLocation.current !== desktopLocation.system) {
+        const migrate = document.createElement('button'); migrate.type = 'button'; migrate.className = 'settings-action';
+        migrate.textContent = 'Trasladar a la ubicación durable';
+        migrate.onclick = () => void (async () => {
+          if (!confirm('Vera copiará la biblioteca completa, respaldará la anterior y reiniciará. La copia de origen permanecerá intacta.')) return;
+          migrate.disabled = true; result.textContent = 'Copiando y verificando la biblioteca completa…';
+          try { await bridge.migrateToSystem(); }
+          catch (error) { result.textContent = error instanceof Error ? error.message : 'No se pudo trasladar la biblioteca.'; migrate.disabled = false; }
+        })();
+        chooser.append(migrate);
+      }
+      panel.append(chooser);
+    }
     form.addEventListener('submit', async (event) => {
       event.preventDefault(); save.disabled = true; result.textContent = 'Guardando…';
       try {

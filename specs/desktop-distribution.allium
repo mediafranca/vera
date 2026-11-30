@@ -41,6 +41,16 @@ contract DesktopUpdateSafety {
         -- Si la prueba posterior al reinicio falla, la última versión operativa
         -- sigue disponible para recuperar el servicio sin tocar la memoria ni
         -- las credenciales de la persona.
+
+    @invariant MultipleLibrariesRequireAnExplicitChoice
+        -- Si una instalación de Windows encuentra una biblioteca durable y otra
+        -- junto a una edición portable, muestra ambas rutas y revisiones antes
+        -- de abrir. Nunca elige, fusiona ni reemplaza memoria en silencio.
+
+    @invariant LibraryMigrationCopiesVerifiesAndKeepsRollback
+        -- Trasladar una biblioteca copia SQLite, objetos y configuración como
+        -- una unidad cerrada, verifica cantidad y volumen, respalda el destino
+        -- anterior y conserva el origen hasta que la persona compruebe el corte.
 }
 
 ------------------------------------------------------------
