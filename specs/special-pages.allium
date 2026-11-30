@@ -59,6 +59,13 @@ contract SelfDescription {
         -- distribuye Vera: las decisiones situadas se añaden después y cada
         -- declaración inicial conserva la procedencia de la distribución.
 
+    @invariant ExistingLibrariesReceiveOnlyVersionedAdditions
+        -- Al actualizar una biblioteca ya constituida, Vera incorpora sólo las
+        -- páginas especiales y reglas declaradas como adiciones versionadas.
+        -- No vuelve a sembrar la portada ni los manuales de una instalación
+        -- nueva: un corpus histórico puede conservar esos títulos con IDs y
+        -- procedencias propios, que la distribución no reemplaza ni duplica.
+
     @invariant LibraryGovernmentAndSoftwareAdministrationAreDifferent
         -- Sólo Objetos, Propiedades y Relaciones definen la ontología de la
         -- biblioteca. Conexiones, publicación, actividad, presentación,
