@@ -351,6 +351,8 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   if (desktop === undefined) key.hidden = true;
   const privacy = document.createElement('p'); privacy.className = 'settings-note';
   privacy.textContent = 'Gemini admite claves gratuitas de Google AI Studio. En el nivel gratuito, Google puede usar entradas y salidas para mejorar sus productos. Vera solicita inferencia sin estado (store:false).';
+  const portability = document.createElement('p'); portability.className = 'settings-note agent-runtime-portability';
+  portability.textContent = 'El modelo, el endpoint, los permisos, el horario y el contexto viajan con la biblioteca. La clave privada se guarda sólo en este dispositivo y se solicita una vez en cada equipo. El presupuesto se mide en caracteres que Vera entrega; no cambia la ventana de tokens con que LM Studio u Ollama cargaron el modelo.';
 
   const permissionList = document.createElement('fieldset');
   const legend = document.createElement('legend'); legend.textContent = 'Permisos del runtime'; permissionList.append(legend);
@@ -392,7 +394,7 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
     models, field('Runtime de ejecución', adapter), field('Agente de OpenClaw', externalAgent),
     field('Proveedor y modelo', model), field('Endpoint de inferencia (sólo modo embebido)', endpoint),
     field('Referencia del secreto', reference), field('Clave (sólo Desktop)', key),
-    privacy, effective, contract, field('Presupuesto de contexto (caracteres)', contextBudget),
+    privacy, portability, effective, contract, field('Presupuesto de contexto (caracteres)', contextBudget),
     field('Profundidad de vecindad', contextDepth), field('Resultados de búsqueda', contextSearch),
     permissionList, activeLabel, dialecticLabel, dialecticNote, routineLabel, field('Hora local de la ronda', hour),
   );
@@ -428,18 +430,41 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   };
   const saveActions = document.createElement('div'); saveActions.className = 'agent-runtime-save-actions';
   const saveButton = document.createElement('button'); saveButton.type = 'button'; saveButton.className = 'settings-action';
-  saveButton.textContent = 'Guardar configuración';
   const saveState = document.createElement('span'); saveState.className = 'settings-note'; saveState.setAttribute('aria-live', 'polite');
+  const signature = (): string => JSON.stringify({
+    adapter: adapter.value,
+    externalAgent: externalAgent.value.trim(),
+    model: model.value.trim(),
+    endpoint: endpoint.value.trim(),
+    reference: reference.value.trim(),
+    hasNewKey: key.value.trim() !== '',
+    enabled: enabled.checked,
+    dialectic: dialectic.checked,
+    routine: routine.checked,
+    hour: hour.value,
+    contextBudget: contextBudget.value,
+    contextDepth: contextDepth.value,
+    contextSearch: contextSearch.value,
+    permissions: [...permissionControls].filter(([, box]) => box.checked).map(([permission]) => permission).sort(),
+  });
+  let savedSignature = signature();
+  const syncSaveState = (): void => {
+    const dirty = signature() !== savedSignature;
+    saveButton.disabled = !dirty;
+    saveButton.textContent = dirty ? 'Guardar configuración' : 'Configuración guardada';
+    if (dirty) saveState.textContent = '';
+  };
+  form.addEventListener('input', syncSaveState);
+  form.addEventListener('change', syncSaveState);
   saveButton.onclick = () => void (async () => {
     saveButton.disabled = true; saveState.textContent = 'Guardando…';
     try {
-      await persist(); saveButton.textContent = 'Configuración guardada'; saveState.textContent = 'Lista para probar.';
-      window.setTimeout(() => { if (saveButton.isConnected) saveButton.textContent = 'Guardar configuración'; }, 2_000);
+      await persist(); savedSignature = signature(); saveState.textContent = 'Lista para probar.';
     } catch (error) {
       saveState.textContent = error instanceof Error ? error.message : 'No se pudo guardar la configuración.';
-    } finally { saveButton.disabled = false; }
+    } finally { syncSaveState(); }
   })();
-  saveActions.append(saveButton, saveState); form.append(saveActions);
+  saveActions.append(saveButton, saveState); form.append(saveActions); syncSaveState();
 
   if (desktop !== undefined) {
     const ollama = document.createElement('section'); ollama.className = 'ollama-local-preset';
@@ -475,7 +500,7 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
         enabled.checked = true; dialectic.checked = false; routine.checked = false;
         for (const [permission, box] of permissionControls) box.checked = permission !== 'daily_round';
         await desktop.ollamaTest(localModels.value);
-        describeEffectiveRuntime(); await persist();
+        describeEffectiveRuntime(); await persist(); savedSignature = signature(); syncSaveState();
         ollamaNote.textContent = `${localModels.value} quedó conectado. Haz una solicitud ordinaria antes de activar la ronda diaria.`;
       } catch (error) {
         ollamaNote.textContent = error instanceof Error ? error.message : 'No se pudo conectar Ollama.';

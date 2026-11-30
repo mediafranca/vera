@@ -177,6 +177,13 @@ export function isLocalOllamaEndpoint(endpoint: string): boolean {
   }
 }
 
+export function compatibleModelError(message: string): string {
+  if (/prompt is longer than the context length|exceeds the (?:available )?context size|context length.*exceed/i.test(message)) {
+    return 'el modelo local rechazó el contexto porque su ventana es demasiado pequeña. Aumenta la ventana de contexto en LM Studio u Ollama, o reduce el presupuesto de contexto de Vera; ese presupuesto limita lo que Vera envía, pero no cambia la ventana del modelo';
+  }
+  return message;
+}
+
 export function readLocalModelOutput(stdout: string, prompt: string): { text: string } | ModelFailure {
   let text = stdout;
   const echoed = text.lastIndexOf(prompt);
@@ -334,7 +341,7 @@ export async function ask(
           // razonamiento u otra forma. Chat Completions sigue siendo una salida
           // válida; un HTTP 200 vacío no debe cerrar el turno sin respuesta.
         } else if (response.status !== 404 && body !== null) {
-          return { error: body.error?.message ?? `OpenAI respondió ${response.status}` };
+          return { error: compatibleModelError(body.error?.message ?? `OpenAI respondió ${response.status}`) };
         }
       }
       const fallback = await fetch(`${apiBase}/chat/completions`, {
@@ -353,7 +360,7 @@ export async function ask(
         choices?: Array<{ message?: { content?: string } }>;
       };
       if (!fallback.ok) {
-        return { error: fallbackBody?.error?.message ?? `el endpoint compatible respondió ${fallback.status}` };
+        return { error: compatibleModelError(fallbackBody?.error?.message ?? `el endpoint compatible respondió ${fallback.status}`) };
       }
       if (fallbackBody === null) return { error: 'el endpoint compatible no devolvió JSON' };
       const text = fallbackBody.choices?.[0]?.message?.content ?? '';

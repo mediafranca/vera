@@ -56,6 +56,7 @@ export const STARTER_PROPERTY_DEFINITIONS: readonly StarterPropertyDefinition[] 
   { id: 'url', name: 'url', field: 'url', says: 'dónde vive eso fuera de Vera' },
   { id: 'geographic-position', name: 'Posición', field: 'posición geográfica', says: 'en qué punto del mundo está' },
   { id: 'participant-identity', name: 'identidad participante', field: 'participante', says: 'qué identidad operativa estable corresponde explícitamente a esta Persona' },
+  { id: 'same-as-page', name: 'es lo mismo que', field: 'enlace', says: 'qué página existente nombra canónicamente la misma cosa sin borrar la historia de ésta' },
   { id: 'alias', name: 'alias', field: 'texto', many: true, says: 'otros nombres de la misma cosa' },
   { id: 'search-alias', name: 'frase alternativa', subject: 'bloque', field: 'texto', many: true, role: 'search_alias', says: 'otra frase o lengua que recupera este pasaje sin cambiar lo que afirma' },
   { id: 'organization', name: 'org', field: 'enlace', many: true, range: ['Organización'], says: 'a qué organización pertenece' },

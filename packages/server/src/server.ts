@@ -131,6 +131,7 @@ import {
   activeLibrarianRequestsFor,
   activeLibrarianConversation,
   answerLibrarianRequest,
+  cancelLibrarianRequest,
   claimLibrarianRequest,
   closeLibrarianConversation,
   createLibrarianConversation,
@@ -1202,6 +1203,30 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return 'degraded';
     }
     return 'ready';
+  };
+
+  const librarianRuntimeFailure = (): string | null => {
+    const config = librarianRuntimeConfiguration(store);
+    if (config === null) {
+      // El hook explícito es un runtime completo de instalaciones anteriores y
+      // de integraciones administradas: no depende de la configuración embebida.
+      if (options.librarianHook !== undefined) return null;
+      return activeOwnerLibrarian(store) === null
+        ? 'El agente de biblioteca todavía no está constituido. Abre su configuración para constituirlo.'
+        : null;
+    }
+    if (!config.enabled) return 'El runtime del agente de biblioteca está detenido. Actívalo en su configuración.';
+    if (config.model === null) return 'Falta elegir el proveedor y modelo en la configuración del agente de biblioteca.';
+    if (activeManifest(store, config.agent) === null) return 'El agente de biblioteca no tiene un manifiesto activo.';
+    if (config.adapter === 'external_agent' && options.librarianHook === undefined) {
+      return 'Esta instalación conserva la configuración, pero no tiene conectado el agente externo de biblioteca.';
+    }
+    if (config.adapter === 'embedded_model' &&
+      (config.model.startsWith('openai:') || config.model.startsWith('gemini:')) &&
+      (resolvedRuntimeSecret(config.secretReference, config.model) ?? '').trim() === '') {
+      return 'La biblioteca conserva el modelo y su configuración, pero este dispositivo no tiene la credencial local. Abre la configuración del agente de biblioteca para guardarla en este equipo.';
+    }
+    return null;
   };
 
   const writeLibrarianInscription = (
@@ -3920,6 +3945,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const declaredScope = body.scopeKind === 'library' || body.scopeKind === 'page' || body.scopeKind === 'block'
         ? body.scopeKind : null;
       const dialecticBypass = body.dialecticBypass === true;
+      const requireRuntime = body.requireRuntime === true;
       const page = graph.page(pageId);
       const block = blockId === null ? undefined : graph.block(blockId);
       if (text === '') { send(response, 400, { error: 'el pedido no puede estar vacío' }); return; }
@@ -4000,6 +4026,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         scope,
         contextSnapshot: snapshot,
       });
+      const runtimeFailure = requireRuntime ? librarianRuntimeFailure() : null;
+      if (runtimeFailure !== null) {
+        const failed = failLibrarianRequest(store, created.id, runtimeFailure);
+        send(response, 201, failed === undefined ? failed : librarianRequestView(failed));
+        return;
+      }
       try {
         reserveDialecticGate(store, {
           conversation: created.conversationId,
@@ -4014,6 +4046,26 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       await dispatchNextLibrarianRequest();
       const stored = librarianRequest(store, created.id);
       send(response, 201, stored === undefined ? stored : librarianRequestView(stored));
+      return;
+    }
+
+    const cancelLibrarianMatch = /^\/librarian\/requests\/([^/]+)\/cancel$/.exec(path);
+    if (request.method === 'POST' && cancelLibrarianMatch !== null) {
+      if (conversationalHuman === null || graph.participant(conversationalHuman)?.kind !== 'human') {
+        send(response, 403, { error: 'sólo quien inició la conversación puede detenerla' });
+        return;
+      }
+      const id = decodeURIComponent(cancelLibrarianMatch[1] ?? '');
+      const before = librarianRequest(store, id);
+      if (before === undefined || before.askedBy !== conversationalHuman) {
+        send(response, 404, { error: 'la solicitud no existe' }); return;
+      }
+      if (before.status !== 'queued' && before.status !== 'working') {
+        send(response, 409, { error: 'la solicitud ya terminó' }); return;
+      }
+      const cancelled = cancelLibrarianRequest(store, id, conversationalHuman);
+      send(response, cancelled === undefined ? 404 : 200,
+        cancelled === undefined ? { error: 'la solicitud no existe' } : librarianRequestView(cancelled));
       return;
     }
 

@@ -58,7 +58,8 @@ test('Windows empaqueta el isotipo de Vera en la aplicación y el instalador', (
 });
 
 test('una portable nueva no convierte Descargas en ubicación durable', () => {
-  assert.match(desktopMain, /const systemDataRoot = join\(localRoot \?\? app\.getPath\('userData'\)/);
+  assert.match(desktopMain, /const originalUserDataRoot = app\.getPath\('userData'\)/);
+  assert.match(desktopMain, /const systemDataRoot = join\(localRoot \?\? originalUserDataRoot/);
   assert.match(desktopMain, /legacyPortableLibrary/);
   assert.match(desktopMain, /VERA_DATA_ROOT/);
   assert.match(desktopMain, /rememberedDataRoot \?\? \(legacyPortableLibrary && legacyPortableDataRoot !== null \? legacyPortableDataRoot : systemDataRoot\)/);

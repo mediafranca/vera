@@ -213,6 +213,16 @@ describe('aceptación atómica de una página Markdown', () => {
     });
   });
 
+  it('acepta un Enter y la normalización de tabs que hace un editor Markdown', () => {
+    const external = base
+      .replace('\t- Hijo', '    - Hijo')
+      .replace('\t  con segunda línea', '      con segunda línea\n');
+    assert.deepEqual(planExternalPageEdits(base, external, blocks), {
+      kind: 'ready',
+      edits: [{ kind: 'edit_block', block: 'block:hijo', content: 'Hijo\ncon segunda línea\n' }],
+    });
+  });
+
   it('lleva a conciliación una alteración estructural', () => {
     const plan = planExternalPageEdits(base, base.replace('\t- Hijo', '- Hijo'), blocks);
     assert.equal(plan.kind, 'divergent');

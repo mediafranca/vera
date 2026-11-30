@@ -7,6 +7,7 @@ const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'u
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const shell = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 
 describe('arquitectura de configuración', () => {
   it('ordena el Centro de Vera por propósitos humanos', () => {
@@ -38,7 +39,7 @@ describe('arquitectura de configuración', () => {
     assert.match(shell, /id="theme"/);
     assert.match(shell, /id="librarian"/);
     assert.match(shell, /id="settings" aria-label="Centro de Vera"/);
-    assert.match(main, /openLibrarianConversation\(openView, callbacksFor\(openView\), \{ kind: 'library' \}\)/);
+    assert.match(main, /openLibrarianConversation\(\$\('#text'\), page, callbacksFor\(page\), \{ kind: 'library' \}\)/);
     assert.match(main, /workspace\.scheme === 'dark' \? 'light' : 'dark'/);
     assert.match(settings, /fetch\('\/human-auth\/me'\)[\s\S]*fetch\('\/human-identity'\)/);
     assert.match(settings, /identityLink\.href = '\/mi-perfil'/);
@@ -98,7 +99,8 @@ describe('arquitectura de configuración', () => {
     assert.match(main, /replace\(\/\^VERA\\s\*:\\s\*\/i, ''\)/);
     assert.match(main, /kind\.mode !== 'documentación'/);
     assert.match(main, /item\.classList\.add\('is-pending'\)/);
-    assert.doesNotMatch(main, /openPage\(page\.id[\s\S]*gesture: 'opened_directly'/);
+    assert.doesNotMatch(main, /api\.specialPages\(\)[\s\S]*kind === 'activity'/);
+    assert.match(main, /renderActivityPage\(restore, notice\)/);
   });
 
   it('da ancho para una fila de secciones y conserva una sola columna en teléfono', () => {
@@ -155,8 +157,21 @@ describe('arquitectura de configuración', () => {
   it('abre la captura web existente y omite canales sin panel operativo', () => {
     const connections = settings.match(/async function drawConnections[\s\S]*?async function drawVoiceConfiguration/)?.[0] ?? '';
     assert.match(connections, /destination\('Captura web'/);
+    assert.match(connections, /group\('Hacia adentro'/);
+    assert.match(connections, /group\('Hacia afuera'/);
+    assert.match(connections, /group\('Editor externo'/);
+    assert.match(connections, /createSpecialPage\('VERA: Zotero', 'service'/);
+    assert.match(connections, /page\.kind === 'embeddings'/);
     assert.doesNotMatch(connections, /pendingDestination/);
     assert.doesNotMatch(connections, /'Canales'/);
+  });
+
+  it('hace operativa la página rectora de incrustaciones', () => {
+    assert.match(outliner, /function renderEmbeddingsGovernance/);
+    assert.match(outliner, /propertyKey: 'servidor'/);
+    assert.match(outliner, /Autorizar servidor/);
+    assert.match(outliner, /kind: 'remove_block'/);
+    assert.match(outliner, /protocol !== 'https:'/);
   });
 
   it('pliega y permite buscar la pertenencia efectiva de un espacio', () => {

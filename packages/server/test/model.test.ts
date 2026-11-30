@@ -18,6 +18,7 @@ import {
   isLocalOllamaEndpoint,
   READING_PROMPT_CHARS,
   ask,
+  compatibleModelError,
 } from '../src/model.ts';
 
 describe('salida del runtime local', () => {
@@ -76,6 +77,13 @@ describe('adaptador Gemini residente', () => {
 });
 
 describe('adaptador compatible con OpenAI', () => {
+  it('explica el error de ventana de contexto de LM Studio sin confundirlo con el presupuesto de Vera', () => {
+    assert.match(
+      compatibleModelError('The prompt is longer than the context length currently available to the model.'),
+      /Aumenta la ventana de contexto en LM Studio u Ollama.*reduce el presupuesto de contexto de Vera.*no cambia la ventana del modelo/,
+    );
+  });
+
   it('reconoce únicamente el servidor local canónico de Ollama', () => {
     assert.equal(isLocalOllamaEndpoint('http://127.0.0.1:11434/v1'), true);
     assert.equal(isLocalOllamaEndpoint('http://localhost:11434/v1'), true);

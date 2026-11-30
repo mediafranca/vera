@@ -63,6 +63,13 @@ contract EmbeddedContentIsSandboxed {
         -- escribe el nombre entero. Sin lista no entra nadie: el corpus que no
         -- dijo nada no dijo que sí.
 
+    @invariant TheRegistryIsAnOperableSurface
+        -- «VERA: Incrustaciones» presenta la lista efectiva de servidores y
+        -- permite autorizar o retirar uno desde controles estructurados. Cada
+        -- gesto escribe o quita el bloque gobernante que el servidor ya lee;
+        -- una página marcada como pendiente o una explicación sin control no
+        -- cuenta como gobierno implementado.
+
     @invariant NothingReachesBack
         -- Lo incrustado no alcanza nada de VERA: ni el grafo, ni el
         -- almacenamiento local, ni la sesión, ni la página que lo contiene. Corre

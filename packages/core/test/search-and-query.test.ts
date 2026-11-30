@@ -285,6 +285,38 @@ describe('query terms', () => {
     assert.deepEqual(result.matchingPages, [draft]);
   });
 
+  it('compares semantic property names and values without case or diacritics', () => {
+    const graph = inhabitedGraph();
+    const upper = makePage(graph, 'Persona escrita con mayúscula');
+    const lower = makePage(graph, 'Persona escrita con minúscula');
+    const other = makePage(graph, 'Otra clase');
+    submit(graph, { kind: 'set_property', page: upper, propertyKey: 'Tipo', propertyValue: 'Persona' });
+    submit(graph, { kind: 'set_property', page: lower, propertyKey: 'tipo', propertyValue: 'persona' });
+    submit(graph, { kind: 'set_property', page: other, propertyKey: 'tipo', propertyValue: 'participación' });
+
+    const result = graph.query({
+      expression: propertyTerm('TIPO', 'Pérsona'),
+      participant: OWNER,
+    });
+
+    assert.deepEqual(result.matchingPages, [upper, lower]);
+  });
+
+  it('keeps stable technical identities exact inside property values', () => {
+    const graph = inhabitedGraph();
+    const page = makePage(graph, 'Ficha');
+    submit(graph, {
+      kind: 'set_property', page, propertyKey: 'identidad participante', propertyValue: 'participant:PoloDiPolo',
+    });
+
+    assert.deepEqual(graph.query({
+      expression: propertyTerm('identidad participante', 'participant:polodipolo'), participant: OWNER,
+    }).matchingPages, []);
+    assert.deepEqual(graph.query({
+      expression: propertyTerm('identidad participante', 'participant:PoloDiPolo'), participant: OWNER,
+    }).matchingPages, [page]);
+  });
+
   it('selects by the mere presence of a property when no value is given', () => {
     const graph = inhabitedGraph();
     const tagged = makePage(graph, 'Con lang');

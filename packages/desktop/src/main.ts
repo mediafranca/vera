@@ -3,7 +3,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -26,7 +26,9 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
 const PORT = 4173;
-const LOCAL_VERA_URL = `http://127.0.0.1:${PORT}`;
+// WebAuthn reconoce `localhost` como relying party local segura; una dirección
+// IP literal como 127.0.0.1 es loopback, pero Windows no la acepta como RP ID.
+const LOCAL_VERA_URL = `http://localhost:${PORT}`;
 const VERA_CONECTA_HEALTH_URL = 'https://conecta.mediafranca.net/health';
 const VERA_LATEST_RELEASE_API = 'https://api.github.com/repos/mediafranca/vera/releases/latest';
 const VERA_RELEASES_URL = 'https://github.com/mediafranca/vera/releases';
@@ -35,7 +37,9 @@ const portableRoot = process.env['PORTABLE_EXECUTABLE_DIR'];
 const localRoot = process.platform === 'win32'
   ? process.env['LOCALAPPDATA']
   : undefined;
-const systemDataRoot = join(localRoot ?? app.getPath('userData'), localRoot === undefined ? 'data' : 'Vera');
+const originalUserDataRoot = app.getPath('userData');
+const deviceRoot = localRoot === undefined ? join(originalUserDataRoot, 'device') : join(localRoot, 'Vera Desktop');
+const systemDataRoot = join(localRoot ?? originalUserDataRoot, localRoot === undefined ? 'data' : 'Vera');
 const librarySelectionPath = localRoot === undefined ? null : join(localRoot, 'Vera Desktop', 'library-selection.json');
 const rememberedDataRoot = portableRoot === undefined && librarySelectionPath !== null
   ? readLibrarySelection(librarySelectionPath) : null;
@@ -60,7 +64,9 @@ const webRoot = app.isPackaged ? join(process.resourcesPath, 'web') : join(ROOT,
 const setupPage = join(HERE, 'setup.html');
 const preload = join(HERE, 'preload.cjs');
 const conectaSecretPath = join(dataRoot, 'secrets', 'vera-conecta.bin');
-const librarianSecretPath = join(dataRoot, 'secrets', 'vera-librarian.bin');
+const librarianSecretPath = join(deviceRoot, 'secrets', 'vera-librarian.bin');
+const legacyLibrarianSecretPath = join(dataRoot, 'secrets', 'vera-librarian.bin');
+const diagnosticLogPath = join(deviceRoot, 'logs', 'vera-desktop.log');
 const voiceConfigurationPath = join(dataRoot, 'data', 'voice.json');
 const voiceRuntimeRoot = join(dataRoot, 'voice');
 const voiceSetupRoot = app.isPackaged ? join(process.resourcesPath, 'voice-setup') : join(ROOT, 'scripts');
@@ -69,6 +75,18 @@ const externalEditorsPath = join(dataRoot, 'external-editors.json');
 const mermaidRuntimePath = app.isPackaged
   ? join(process.resourcesPath, 'mermaid.min.js')
   : join(ROOT, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js');
+
+const recordDiagnostic = (kind: string, detail: string): void => {
+  try {
+    mkdirSync(dirname(diagnosticLogPath), { recursive: true });
+    if (existsSync(diagnosticLogPath) && statSync(diagnosticLogPath).size > 2_000_000) {
+      writeFileSync(diagnosticLogPath, '', { mode: 0o600 });
+    }
+    appendFileSync(diagnosticLogPath, `${new Date().toISOString()}\t${kind}\t${detail.replace(/[\r\n]+/g, ' ')}\n`, { mode: 0o600 });
+  } catch {
+    // El diagnóstico nunca impide abrir la biblioteca.
+  }
+};
 
 const EXTERNAL_EDITOR_KEYS = new Set([
   'markdown', 'mermaid', 'svg', 'html', 'javascript', 'process', 'mediawiki', 'code',
@@ -233,6 +251,13 @@ function installApplicationMenu(): void {
       { role: 'togglefullscreen' },
     ],
   };
+  const diagnostics: MenuItemConstructorOptions = {
+    label: 'Mostrar diagnóstico…',
+    click: () => {
+      recordDiagnostic('diagnostics', 'La persona abrió el registro desde el menú Ayuda.');
+      shell.showItemInFolder(diagnosticLogPath);
+    },
+  };
   const template: MenuItemConstructorOptions[] = process.platform === 'darwin'
     ? [
         { label: app.name, submenu: [
@@ -243,13 +268,14 @@ function installApplicationMenu(): void {
         edit,
         view,
         { label: 'Ventana', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }] },
+        { label: 'Ayuda', submenu: [update, diagnostics] },
       ]
     : [
         { label: 'Archivo', submenu: [{ role: 'quit' }] },
         edit,
         view,
         { label: 'Ventana', submenu: [{ role: 'minimize' }, { role: 'close' }] },
-        { label: 'Ayuda', submenu: [update] },
+        { label: 'Ayuda', submenu: [update, diagnostics] },
       ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -430,18 +456,33 @@ const prepareLocalVoice = (): Promise<void> => new Promise((resolve, reject) => 
 });
 
 const readLibrarianSecret = (): LibrarianSecretState | null => {
-  if (!existsSync(librarianSecretPath) || !safeStorage.isEncryptionAvailable()) return null;
-  try {
-    const parsed = JSON.parse(safeStorage.decryptString(readFileSync(librarianSecretPath))) as Partial<LibrarianSecretState>;
-    if (typeof parsed.apiKey !== 'string' || parsed.apiKey.trim() === '') return null;
-    return {
-      apiKey: parsed.apiKey,
-      endpoint: typeof parsed.endpoint === 'string' ? parsed.endpoint : '',
-      model: typeof parsed.model === 'string' ? parsed.model : '',
-    };
-  } catch {
+  if (!safeStorage.isEncryptionAvailable()) {
+    recordDiagnostic('librarian-secret', 'El almacén cifrado del sistema no está disponible.');
     return null;
   }
+  for (const path of [librarianSecretPath, legacyLibrarianSecretPath]) {
+    if (!existsSync(path)) continue;
+    try {
+      const parsed = JSON.parse(safeStorage.decryptString(readFileSync(path))) as Partial<LibrarianSecretState>;
+      if (typeof parsed.apiKey !== 'string' || parsed.apiKey.trim() === '') continue;
+      const state = {
+        apiKey: parsed.apiKey,
+        endpoint: typeof parsed.endpoint === 'string' ? parsed.endpoint : '',
+        model: typeof parsed.model === 'string' ? parsed.model : '',
+      };
+      if (path === legacyLibrarianSecretPath && path !== librarianSecretPath) {
+        writeLibrarianSecret(state);
+        recordDiagnostic('librarian-secret', 'La credencial local se migró desde la ubicación antigua del dispositivo.');
+      }
+      return state;
+    } catch {
+      recordDiagnostic('librarian-secret', path === legacyLibrarianSecretPath
+        ? 'La biblioteca contiene una credencial cifrada por otro dispositivo; debe guardarse nuevamente en este equipo.'
+        : 'La credencial local no pudo descifrarse en este dispositivo.');
+    }
+  }
+  recordDiagnostic('librarian-secret', 'No hay una credencial local configurada para el agente de biblioteca.');
+  return null;
 };
 
 const applyLibrarianSecret = (state: LibrarianSecretState | null): void => {
@@ -528,6 +569,7 @@ const desktopVoiceConfiguration = (): VoiceConfiguration => {
 
 async function startVera(initialPath = '/'): Promise<void> {
   if (running === null) {
+    recordDiagnostic('startup', `Vera ${app.getVersion()} · biblioteca ${dataRoot} · base ${databasePath}`);
     applyLibrarianSecret(readLibrarianSecret());
     // El starter es un registro versionado e idempotente. Al abrir una memoria
     // existente aplica únicamente las adiciones de la distribución nueva; no
@@ -537,19 +579,25 @@ async function startVera(initialPath = '/'): Promise<void> {
     const { listen } = await import('../../server/src/server.ts');
     mkdirSync(dirname(databasePath), { recursive: true });
     mkdirSync(objectsRoot, { recursive: true });
-    running = listen({
-      port: PORT,
-      host: '127.0.0.1',
-      databasePath,
-      objectsRoot,
-      webRoot,
-      voiceConfiguration: desktopVoiceConfiguration(),
-      pdfRenderer: renderPdfWithElectron,
-      diagramRenderer: renderDiagramsWithElectron,
-      localMcpHandler: createMCPHandler(LOCAL_VERA_URL),
-      mcpStatusOrigin: LOCAL_VERA_URL,
-      conectaHealthUrl: VERA_CONECTA_HEALTH_URL,
-    });
+    try {
+      running = listen({
+        port: PORT,
+        host: '127.0.0.1',
+        databasePath,
+        objectsRoot,
+        webRoot,
+        voiceConfiguration: desktopVoiceConfiguration(),
+        pdfRenderer: renderPdfWithElectron,
+        diagramRenderer: renderDiagramsWithElectron,
+        localMcpHandler: createMCPHandler(LOCAL_VERA_URL),
+        mcpStatusOrigin: LOCAL_VERA_URL,
+        conectaHealthUrl: VERA_CONECTA_HEALTH_URL,
+      });
+      recordDiagnostic('server', 'El servidor local de Vera quedó escuchando.');
+    } catch (error) {
+      recordDiagnostic('server-error', error instanceof Error ? error.stack ?? error.message : String(error));
+      throw error;
+    }
   }
   if (conecta === null) {
     conecta = new DesktopConecta(secureConectaStore(), LOCAL_VERA_URL, (status) => {
@@ -674,6 +722,12 @@ function createWindow(): void {
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http://') || url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
+  });
+  window.webContents.on('did-fail-load', (_event, code, description, url) => {
+    recordDiagnostic('renderer-load-error', `${code} · ${description} · ${url}`);
+  });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    recordDiagnostic('renderer-gone', `${details.reason} · ${details.exitCode}`);
   });
 
   installApplicationMenu();

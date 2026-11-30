@@ -389,6 +389,12 @@ surface SpecialPageAdministration {
         -- its blocks changes running behaviour. A surface or derived page says
         -- where its effective state comes from instead of presenting its prose
         -- as a second source of truth.
+
+    @guarantee ActivityReadsTheCanonicalLogWithoutAnIndexPage
+        -- Registro de actividad es una proyección del log canónico. Su ruta y
+        -- los enlaces de contribuciones siguen funcionando aunque una biblioteca
+        -- heredada no contenga la página índice `VERA: Registro de Actividad`;
+        -- una ausencia documental nunca se presenta como ausencia de operaciones.
 }
 
 surface LibraryGovernmentIndex {

@@ -115,6 +115,7 @@ const CENTRE_DESTINATIONS: CentreDestination[] = [
   { section: 'bibliotecario', label: 'Voz', note: 'Escuchar con STT y hablar con TTS local', terms: 'audio whisper kokoro micrófono transcripción' },
   { section: 'personas', label: 'Espacios compartidos', note: 'Superficies, invitaciones y permisos', open: (h) => h.onOpenSharing() },
   { section: 'conexiones', label: 'Zotero', note: 'Biblioteca, credencial y acceso de lectura o escritura', terms: 'bibliografía citas servicio' },
+  { section: 'conexiones', label: 'Incrustaciones', note: 'Servidores HTTPS autorizados dentro de las páginas', terms: 'iframe contenido externo servidores' },
   { section: 'conexiones', label: 'Editores externos', note: 'Aplicaciones predeterminadas para cada archivo', terms: 'markdown pdf imagen audio' },
   { section: 'gobierno', label: 'Gobierno', note: 'Objetos, propiedades y relaciones de la biblioteca', terms: 'ontología plantillas composiciones' },
   { section: 'apariencia', label: 'Apariencia', note: 'Tema de color, lectura, tipografías y medidas' },
@@ -143,9 +144,10 @@ function serviceStatusBar(): HTMLElement {
   bar.setAttribute('aria-label', 'Estado de los servicios de Vera');
   const slots = new Map<ObservedServiceStatus['id'], {
     indicator: HTMLElement;
+    checked: HTMLElement;
     viewer: ServiceStatusViewer;
   }>();
-  let refresh = async (): Promise<void> => undefined;
+  let refresh = async (_only?: ObservedServiceStatus['id']): Promise<void> => undefined;
 
   for (const id of ['mcp', 'conecta'] as const) {
     const waiting = waitingService(id);
@@ -159,8 +161,20 @@ function serviceStatusBar(): HTMLElement {
     const indicator = document.createElement('span');
     indicator.className = 'settings-service-indicator';
     indicator.append(createServiceStatusIndicator(waiting));
-    summary.append(name, indicator);
-    const viewer = createServiceStatusViewer(waiting, { onCheck: () => refresh() });
+    const checked = document.createElement('span');
+    checked.className = 'settings-service-checked';
+    checked.textContent = 'Sin comprobar';
+    const recheck = document.createElement('button');
+    recheck.type = 'button';
+    recheck.className = 'settings-service-recheck';
+    recheck.textContent = 'Recomprobar';
+    recheck.addEventListener('click', (event) => {
+      event.preventDefault(); event.stopPropagation();
+      recheck.disabled = true;
+      void refresh(id).finally(() => { if (recheck.isConnected) recheck.disabled = false; });
+    });
+    summary.append(name, indicator, checked, recheck);
+    const viewer = createServiceStatusViewer(waiting, { onCheck: () => refresh(id) });
     service.append(summary, viewer.element);
     service.addEventListener('toggle', () => {
       if (!service.open) return;
@@ -169,7 +183,7 @@ function serviceStatusBar(): HTMLElement {
       }
     });
     bar.append(service);
-    slots.set(id, { indicator, viewer });
+    slots.set(id, { indicator, checked, viewer });
   }
 
   const show = (status: ObservedServiceStatus): void => {
@@ -177,20 +191,19 @@ function serviceStatusBar(): HTMLElement {
     if (slot === undefined) return;
     const visible = visibleService(status);
     slot.indicator.replaceChildren(createServiceStatusIndicator(visible));
+    slot.checked.textContent = `Comprobado ${new Intl.DateTimeFormat('es-CL', {
+      hour: '2-digit', minute: '2-digit',
+    }).format(new Date(status.checkedAt))}`;
     slot.viewer.update(visible);
   };
 
-  refresh = async (): Promise<void> => {
-    for (const id of ['mcp', 'conecta'] as const) {
-      const slot = slots.get(id)!;
-      const waiting = waitingService(id);
-      slot.indicator.replaceChildren(createServiceStatusIndicator(waiting));
-      slot.viewer.update(waiting);
-    }
+  refresh = async (only?: ObservedServiceStatus['id']): Promise<void> => {
     try {
-      for (const status of await api.serviceStatus()) show(status);
+      for (const status of await api.serviceStatus()) {
+        if (only === undefined || status.id === only) show(status);
+      }
     } catch {
-      for (const id of ['mcp', 'conecta'] as const) {
+      for (const id of (only === undefined ? ['mcp', 'conecta'] as const : [only])) {
         show({
           id,
           service: id === 'mcp' ? 'MCP' : 'Conecta',
@@ -1865,24 +1878,74 @@ async function drawLibrarian(host: HTMLElement, handlers: SettingsHandlers): Pro
 
 async function drawConnections(host: HTMLElement, handlers: SettingsHandlers): Promise<void> {
   heading(host, 'Conexiones', 'Puertas de Vera hacia afuera, entradas autorizadas y canales.');
-  const actions = document.createElement('div');
-  actions.className = 'settings-destinations';
-  actions.append(
+  const group = (title: string, note: string): { details: HTMLDetailsElement; body: HTMLDivElement } => {
+    const details = document.createElement('details');
+    details.className = 'settings-connection-group';
+    const summary = document.createElement('summary');
+    const label = document.createElement('strong'); label.textContent = title;
+    const explanation = document.createElement('span'); explanation.textContent = note;
+    summary.append(label, explanation);
+    const body = document.createElement('div'); body.className = 'settings-connection-group-body';
+    details.append(summary, body);
+    return { details, body };
+  };
+
+  const incoming = group('Hacia adentro', 'Capturas, clientes y aplicaciones que depositan o consultan contenido.');
+  const incomingActions = document.createElement('div');
+  incomingActions.className = 'settings-destinations';
+  incomingActions.append(
     destination('Captura web', 'Autorizar Vera Clip y capturar contenido desde el navegador', () => handlers.onOpenPage('VERA: Conexiones')),
   );
+  incoming.body.append(incomingActions);
+
+  const outgoing = group('Hacia afuera', 'Bibliotecas y servidores externos que Vera consulta o presenta.');
+  const outgoingActions = document.createElement('div');
+  outgoingActions.className = 'settings-destinations';
   const services = await api.services().catch(() => null);
   for (const service of services ?? []) {
     const policy = service.access === 'read-write' ? 'lectura y escritura' : 'sólo lectura';
     const label = service.title.replace(/^VERA\s*:\s*/i, '');
-    actions.prepend(destination(
+    outgoingActions.append(destination(
       label,
       `${service.service === 'zotero' ? 'Bibliografía' : service.service} · ${policy} · credencial ${service.secrets.length === 0 ? 'pendiente' : 'guardada'}`,
       () => handlers.onOpenPage(service.title),
     ));
   }
-  host.append(actions);
-  heading(host, 'Vera hacia afuera', 'Aplicaciones que abren o procesan los materiales.');
-  await drawExternalEditors(host);
+  if (!(services ?? []).some((service) => service.service === 'zotero')) {
+    outgoingActions.append(destination(
+      'Zotero',
+      'Constituir la conexión bibliográfica de esta biblioteca',
+      () => void createSpecialPage('VERA: Zotero', 'service', [['servicio', 'zotero']]).then(() => handlers.onOpenPage('VERA: Zotero')),
+    ));
+  }
+  const special = await api.specialPages().catch(() => []);
+  const embeddings = special.find((page) => page.kind === 'embeddings');
+  outgoingActions.append(destination(
+    'Incrustaciones',
+    'Declarar qué servidores HTTPS pueden ejecutar contenido dentro de una página',
+    () => embeddings === undefined
+      ? void createSpecialPage('VERA: Incrustaciones', 'embeddings').then(() => handlers.onOpenPage('VERA: Incrustaciones'))
+      : handlers.onOpenPage(embeddings.title),
+  ));
+  outgoing.body.append(outgoingActions);
+
+  const editors = group('Editor externo', 'Aplicaciones locales usadas para editar Markdown y otros formatos.');
+  await drawExternalEditors(editors.body);
+  host.append(incoming.details, outgoing.details, editors.details);
+}
+
+async function createSpecialPage(
+  title: string,
+  kind: string,
+  properties: readonly (readonly [string, string])[] = [],
+): Promise<void> {
+  const page = `page:${crypto.randomUUID()}`;
+  const created = await api.submit({ kind: 'create_page', stableId: page, title, visibility: 'private' });
+  if (created.status === 'rejected') return;
+  await api.submit({ kind: 'set_property', page, propertyKey: 'special-kind', propertyValue: kind });
+  for (const [propertyKey, propertyValue] of properties) {
+    await api.submit({ kind: 'set_property', page, propertyKey, propertyValue });
+  }
 }
 
 async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {

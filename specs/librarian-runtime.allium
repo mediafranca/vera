@@ -610,19 +610,36 @@ surface LibrarianRuntimeAdministration {
         -- incompatibilidad de protocolo y nunca como fallo de autenticación.
 
     @guarantee SavingRuntimeConfigurationKeepsThePersonsPlace
-        -- Guardar confirma en el mismo botón y actualiza el estado local sin
-        -- reconstruir la superficie ni desplazar a la persona al inicio.
+        -- Sin cambios el mismo botón dice Configuración guardada y no actúa.
+        -- Cambiar cualquier control lo habilita como Guardar configuración;
+        -- guardar confirma allí y actualiza el estado local sin reconstruir la
+        -- superficie ni desplazar a la persona al inicio.
+
+    @guarantee RuntimeMeaningTravelsButDeviceSecretsDoNot
+        -- Modelo, endpoint declarado, permisos, horario, presupuesto y
+        -- manifiesto pertenecen a la biblioteca. La clave privada pertenece al
+        -- dispositivo y se vuelve a custodiar una vez en cada equipo; su
+        -- ausencia se explica sin borrar ni sustituir la configuración portable.
+
+    @guarantee UnavailableRuntimeFailsTheVisibleTurn
+        -- Vera conserva la solicitud en su conversación, pero si el runtime no
+        -- puede ejecutarla la marca fallida con la causa y una vía para reparar
+        -- la configuración. Nunca deja un turno pendiente sin motor utilizable.
 
     @guarantee ConversationRefreshPreservesReaderState
         -- Abrir un recibo de contexto es una decisión de lectura local que
-        -- sobrevive al sondeo de una solicitud. La persona puede pausar y
-        -- reanudar ese sondeo sin detener ni alterar la solicitud durable.
+        -- sobrevive al sondeo de una solicitud. Detener actúa sobre el trabajo
+        -- durable vigente; no se disfraza como una pausa del dibujo local.
 
     @guarantee ConversationOccupiesTheReadingSurface
-        -- Conversar es una superficie primaria de Vera: ocupa la ventana
-        -- disponible en escritorio y móvil, mantiene el compositor visible y
-        -- cambia entre conversaciones guardadas mediante pestañas accesibles.
-        -- Cerrar vuelve a la página sin crear otra interfaz para Desktop.
+        -- Conversar es una superficie primaria bajo la barra cotidiana de Vera,
+        -- con el ancho legible de Configuración. La identidad ocupa un cuarto de
+        -- la cabecera y enlaza a su administración; las conversaciones ocupan
+        -- los tres cuartos restantes como pastillas acumulables con una X.
+        -- Una conversación nace al enviar texto: no existe un botón Nueva que
+        -- fabrique turnos vacíos. La X cierra la pestaña y el historial durable
+        -- sigue accesible. El compositor amplio, el contexto, Trabajando y
+        -- Detener permanecen abajo. Desktop no crea otra interfaz.
 
     @guarantee VoiceSettingsOpenBeforeSlowLocalDiscoveryFinishes
         -- Voz presenta primero la configuración guardada y diagnostica Whisper,

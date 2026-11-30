@@ -125,15 +125,21 @@ describe('front matter habitable', () => {
     assert.match(source, /renderTemplateInspector\([\s\S]*properties,/);
   });
 
-  it('hace de la conversación una superficie completa con pestañas y pausa accesible', () => {
+  it('hace de la conversación una página bajo la barra con pestañas cerrables y detención real', () => {
     const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(source, /role', 'tablist'/);
     assert.match(source, /aria-selected/);
-    assert.match(source, /pauseRefresh\.setAttribute\('aria-pressed'/);
+    assert.match(source, /librarian-conversation-tab-close/);
+    assert.match(source, /cancelLibrarianRequest/);
+    assert.match(source, /activity\.textContent = isWorking \? 'Trabajando'/);
+    assert.doesNotMatch(source, /newSession|archiveSession|pauseRefresh/);
+    assert.match(source, /onOpenLibrarianSettings/);
     assert.match(source, /article\.setAttribute\('role', 'status'\)/);
-    assert.match(styles, /\.librarian-conversation-dialog \{[\s\S]*?width: 100vw;[\s\S]*?height: 100dvh;/);
-    assert.match(styles, /\.librarian-conversation-tabs button\[aria-selected='true'\]/);
+    assert.match(styles, /\.librarian-conversation-surface \{[\s\S]*?var\(--administration-width, 80rem\)/);
+    assert.match(styles, /grid-template-columns: minmax\(11rem, 1fr\) minmax\(0, 3fr\) auto/);
+    assert.match(styles, /\.librarian-conversation-tab:has/);
+    assert.match(source, /composer\.rows = 6/);
   });
 
   it('renombra una propiedad como un solo lote canónico', () => {

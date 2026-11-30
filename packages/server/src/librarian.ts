@@ -253,6 +253,12 @@ export function closeLibrarianConversation(store: Store, input: {
 }): LibrarianConversation | undefined {
   const selected = librarianConversation(store, input.id);
   if (selected === undefined || selected.human !== input.human || selected.agent !== input.agent) return undefined;
+  const hasTurns = store.db.prepare('SELECT 1 FROM agent_requests WHERE graph_id=? AND conversation_id=? LIMIT 1')
+    .get(store.graphId, input.id);
+  if (hasTurns === undefined) {
+    store.db.prepare('DELETE FROM agent_conversations WHERE graph_id=? AND id=?').run(store.graphId, input.id);
+    return selected;
+  }
   store.db.prepare("UPDATE agent_conversations SET status='closed' WHERE graph_id=? AND id=?").run(store.graphId, input.id);
   return librarianConversation(store, input.id);
 }
@@ -635,9 +641,17 @@ export function answerLibrarianRequest(store: Store, input: {
 
 export function failLibrarianRequest(store: Store, id: string, reason: string): LibrarianRequest | undefined {
   store.db.prepare(`UPDATE agent_requests SET status='failed',finished_at=?,failure_reason=?
-    WHERE graph_id=? AND id=? AND status='working'`).run(
+    WHERE graph_id=? AND id=? AND status IN ('queued','working')`).run(
       Date.now(), reason.slice(0, 2_000), store.graphId, id,
     );
+  return librarianRequest(store, id);
+}
+
+export function cancelLibrarianRequest(store: Store, id: string, askedBy: ParticipantId): LibrarianRequest | undefined {
+  store.db.prepare(`UPDATE agent_requests SET status='cancelled',finished_at=?,failure_reason=?
+    WHERE graph_id=? AND id=? AND asked_by=? AND status IN ('queued','working')`).run(
+    Date.now(), 'Detenido por la persona que inició la conversación.', store.graphId, id, askedBy,
+  );
   return librarianRequest(store, id);
 }
 

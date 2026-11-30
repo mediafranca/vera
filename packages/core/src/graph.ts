@@ -1909,8 +1909,8 @@ export class VeraGraph {
         return this.#pagesWhere(
           (page) => this.propertiesOf(page.id).some(
             (p) =>
-              p.key === expression.key &&
-              (expression.value === null || p.value === expression.value),
+              titleKey(p.key) === titleKey(expression.key) &&
+              (expression.value === null || propertyValueMatches(p.value, expression.value)),
           ),
           scope,
         );
@@ -2521,4 +2521,11 @@ export class VeraGraph {
     const n = Number(id.slice(id.indexOf(':') + 1));
     if (Number.isFinite(n) && n > this.#counter) this.#counter = n;
   }
+}
+
+function propertyValueMatches(actual: string, wanted: string): boolean {
+  const technical = (value: string): boolean => /^[a-z][a-z0-9_-]*:/i.test(value.trim());
+  return technical(actual) || technical(wanted)
+    ? actual === wanted
+    : titleKey(actual) === titleKey(wanted);
 }

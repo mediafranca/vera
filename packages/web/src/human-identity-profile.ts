@@ -89,8 +89,9 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   );
   root.append(header, facts);
 
+  let protection: HTMLElement | null = null;
   if (view.access.mode === 'local-owner') {
-    const protection = section(
+    protection = section(
       'Protege esta identidad',
       'Esta instalación te reconoce como dueño porque estás en el mismo computador. El loopback no demuestra por sí solo quién está frente a la pantalla. Registra una passkey para crear una sesión humana y proteger el acceso con el PIN, la huella o el rostro del dispositivo.',
     );
@@ -115,7 +116,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
         status.textContent = error instanceof Error ? error.message : 'No se pudo proteger la identidad.';
       }
     })();
-    protection.append(deviceName, protect, status); root.append(protection);
+    protection.append(deviceName, protect, status);
   }
 
   const semantic = section('Persona en la biblioteca', 'Una ficha semántica puede describir a alguien sin darle cuenta. El vínculo con tu participante es explícito y no publica tus medios privados de acceso o recuperación.');
@@ -172,6 +173,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     semantic.append(linkForm, linkNote);
   }
   root.append(semantic);
+  if (protection !== null) root.append(protection);
 
   const devices = section('Mis dispositivos', 'Vera permanece abierta en cada dispositivo registrado. El teléfono o el sistema operativo protege el acceso cotidiano con su bloqueo; Vera no recibe el PIN, la huella ni el rostro.');
   const deviceList = document.createElement('ul'); deviceList.className = 'registered-device-list';

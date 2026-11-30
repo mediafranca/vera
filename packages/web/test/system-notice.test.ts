@@ -42,13 +42,14 @@ describe('avisos y trabajo sin interrumpir la lectura', () => {
     assert.match(outliner, /api\.librarianConversation\(undefined, initialScope\)/);
     assert.match(outliner, /className = 'librarian-conversation-stream'/);
     assert.match(outliner, /const openContextReceipts = new Set<string>\(\)/);
-    assert.match(outliner, /pauseRefresh\.textContent = 'Pausar'/);
-    assert.match(outliner, /dialog\.open && !refreshPaused/);
+    assert.match(outliner, /activity\.textContent = isWorking \? 'Trabajando' : ''/);
+    assert.match(outliner, /stop\.textContent|Detener/);
+    assert.match(outliner, /if \(surface\.isConnected\) void refresh\(\)/);
     assert.match(outliner, /stream\.scrollTop = stream\.scrollHeight/);
     assert.match(outliner, /copyText\(text, toast\)/);
     assert.match(outliner, /event\.key === 'Enter' && !event\.shiftKey/);
     assert.match(outliner, /api\.librarianConversations\(\)/);
-    assert.match(outliner, /api\.createLibrarianConversation\(current\)/);
+    assert.match(outliner, /api\.askLibrarian/);
     assert.match(outliner, /startRecording\(\)/);
     assert.match(outliner, /voice\.transcript\(captured\.id\)/);
     assert.match(outliner, /request\.events/);

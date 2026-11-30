@@ -21,6 +21,11 @@ use "./core.allium" as core
 use "./change-application.allium" as application
 use "./offline-reconciliation.allium" as reconciliation
 
+-- La proyección conserva tabs para que el árbol sea legible por Logseq, pero un
+-- editor Markdown puede normalizarlos a dos o cuatro espacios y puede retirar la
+-- indentación de una línea vacía. Esas dos transformaciones no cambian el árbol:
+-- la conciliación las acepta y sigue comparando identidades, orden y profundidad.
+
 ------------------------------------------------------------
 -- Contracts
 ------------------------------------------------------------

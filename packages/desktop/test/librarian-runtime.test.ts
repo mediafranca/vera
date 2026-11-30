@@ -10,6 +10,17 @@ describe('custodia Desktop del secreto de la bibliotecaria', () => {
     assert.match(main, /VERA_LIBRARIAN_API_KEY/);
     assert.match(preload, /veraLibrarianSecret/);
     assert.doesNotMatch(preload, /readLibrarianSecret|apiKey:\s*\(\)/);
+    assert.match(main, /const librarianSecretPath = join\(deviceRoot/);
+    assert.match(main, /legacyLibrarianSecretPath/);
+  });
+
+  it('usa un relying party local válido y deja diagnóstico legible en Windows', () => {
+    const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+    assert.match(main, /LOCAL_VERA_URL = `http:\/\/localhost:/);
+    assert.match(main, /diagnosticLogPath/);
+    assert.match(main, /Mostrar diagnóstico…/);
+    assert.match(main, /renderer-load-error/);
+    assert.match(main, /renderer-gone/);
   });
 
   it('puede recibir la clave durante la constitución sin entregarla al corpus', () => {

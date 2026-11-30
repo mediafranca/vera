@@ -600,6 +600,19 @@ describe('runtime embebido de la bibliotecaria', () => {
       assert.deepEqual(conversationReceipt, visibleReceipt,
         'la conversación debe conservar el mismo recibo que recibió el worker');
 
+      delete process.env['VERA_TEST_LIBRARIAN_KEY'];
+      const withoutLocalCredential = await call('/librarian/requests', {
+        method: 'POST', body: {
+          pageId: page,
+          text: '¿Puedes responder sin la clave local?',
+          requireRuntime: true,
+        },
+      });
+      assert.equal(withoutLocalCredential.status, 201, JSON.stringify(withoutLocalCredential.json));
+      assert.equal(withoutLocalCredential.json['status'], 'failed');
+      assert.match(String(withoutLocalCredential.json['failureReason']), /este dispositivo no tiene la credencial local/);
+      process.env['VERA_TEST_LIBRARIAN_KEY'] = 'test-secret';
+
       const routine = await call('/librarian/runtime/routine', { method: 'POST' });
       assert.equal(routine.status, 202, JSON.stringify(routine.json));
       let finalView: Record<string, unknown> | null = null;

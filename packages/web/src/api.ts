@@ -1266,8 +1266,16 @@ export const api = {
   askLibrarian: (said: { pageId: string; blockId?: string; scopeKind?: 'library' | 'page' | 'block'; text: string; conversationId?: string; recordingId?: string; dialecticBypass?: boolean }) =>
     json<LibrarianRequestView>('/librarian/requests', {
       method: 'POST',
-      body: JSON.stringify(said),
+      // La conversación interactiva necesita una respuesta local y por eso
+      // pide que el servidor compruebe el runtime antes de dejar un turno
+      // silenciosamente en cola. Los clientes de la API que usan un worker
+      // externo conservan la semántica durable de la cola.
+      body: JSON.stringify({ ...said, requireRuntime: true }),
     }),
+
+  cancelLibrarianRequest: (id: string) => json<LibrarianRequestView>(
+    `/librarian/requests/${encodeURIComponent(id)}/cancel`, { method: 'POST' },
+  ),
 
   librarianRequests: (pageId: string, blockId?: string | null) => {
     const query = new URLSearchParams({ page: pageId });

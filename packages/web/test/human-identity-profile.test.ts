@@ -44,11 +44,15 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Permisos ·/);
     assert.match(profile, /administrationIconButton\('edit-2', 'Cambiar nombre'\)/);
     assert.match(profile, /administrationIconButton\('trash-2'/);
+    assert.ok(profile.indexOf('root.append(semantic)') < profile.indexOf('root.append(protection)'),
+      'la persona vinculada debe explicarse antes de proteger su acceso');
   });
 
   it('tiene ruta propia y nunca necesita una página del corpus', () => {
     assert.match(main, /window\.location\.pathname === '\/mi-perfil'/);
     assert.match(main, /renderHumanIdentityProfile/);
     assert.match(main, /onOpenIdentity: \(\) => void openHumanIdentityProfile\(true\)/);
+    assert.match(main, /window\.location\.pathname === '\/actividad'/);
+    assert.match(main, /renderActivityPage\(restore, notice\)/);
   });
 });

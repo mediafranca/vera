@@ -14,7 +14,7 @@ import {
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
 
-export const STARTER_MEMORY_VERSION = 4;
+export const STARTER_MEMORY_VERSION = 5;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -274,6 +274,20 @@ export const STARTER_CHANGES: readonly StarterChange[] = [
   block('principles', 'principles-publication', 4, '**Publicación deliberada.** Lo privado no se vuelve público por accidente ni por comodidad técnica.'),
   block('principles', 'principles-portable', 5, '**Portabilidad.** Programa y memoria son cosas distintas: actualizar Vera no reemplaza ni secuestra el corpus.'),
   block('principles', 'principles-accountable', 6, '**Auditabilidad.** Las transformaciones importantes son visibles, atribuibles y recuperables.'),
+
+  { ...page('page-formatting', 'Formateo de página'), version: 5 },
+  { ...property('page-formatting', 'tipo', 'práctica de agente'), version: 5 },
+  { ...block('page-formatting', 'page-formatting-title', 0, '# Formateo de página'), version: 5 },
+  { ...block('page-formatting', 'page-formatting-purpose', 1,
+    'Esta página rectora define cómo el agente de biblioteca repara la estructura de una página sin sustituir su significado ni ocultar su procedencia.'), version: 5 },
+  { ...block('page-formatting', 'page-formatting-kind', 2,
+    '**Parte del tipo declarado.** Completa sólo propiedades que correspondan a ese tipo y que puedan deducirse del contenido o de fuentes ya presentes. Si falta evidencia, deja el hueco visible en vez de inventar.'), version: 5 },
+  { ...block('page-formatting', 'page-formatting-tree', 3,
+    '**Forma el árbol nativo.** Separa párrafos y elementos de lista en bloques semánticos, agrega títulos cuando el contenido ya expresa una sección y representa la jerarquía mediante padre y posición, nunca mediante tabulaciones incrustadas.'), version: 5 },
+  { ...block('page-formatting', 'page-formatting-markdown', 4,
+    '**Repara la sintaxis.** Corrige Markdown mal cerrado, listas inconsistentes, sangrías accidentales y cercos incompletos conservando texto, enlaces, citas y atribución.'), version: 5 },
+  { ...block('page-formatting', 'page-formatting-account', 5,
+    '**Rinde cuenta.** Antes de escribir inspecciona la página completa; después resume qué cambió. Toda modificación usa operaciones ordinarias y queda en el registro canónico.'), version: 5 },
 
   ...GOVERNANCE_STARTER_CHANGES,
 ];

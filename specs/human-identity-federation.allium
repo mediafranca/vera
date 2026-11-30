@@ -282,6 +282,14 @@ surface PersonalIdentityProfile {
         -- autoría y agentes existentes. La migración no exige correo, no revoca
         -- controladores activos y no cambia el identificador del dueño.
 
+    @guarantee ThePersonPrecedesProtectionAndProtectionUsesAValidOrigin
+        -- El perfil presenta primero el participante y su ficha Persona
+        -- explícitamente vinculada; después ofrece proteger esa misma identidad.
+        -- En Desktop la ceremonia local usa un relying party reconocido por la
+        -- plataforma, nunca una IP literal que Windows rechace como dominio.
+        -- Completarla crea una sesión humana para el participante existente y
+        -- recién entonces habilita añadir otro dispositivo; no crea otra persona.
+
     @guarantee PersonalDataRemainsPrivate
         -- Contactos, pruebas de recuperación, sujetos federados y concesiones no
         -- aparecen en perfiles ajenos, páginas del corpus ni proyección pública.

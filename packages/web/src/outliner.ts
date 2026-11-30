@@ -317,6 +317,10 @@ export interface OutlinerCallbacks {
   canAskLibrarian?: boolean;
   /** Quien ocupa ahora el oficio; el rol genérico no sustituye su identidad. */
   librarianName?: string;
+  /** Abre la configuración del oficio sin inventar otra superficie paralela. */
+  onOpenLibrarianSettings?(): void;
+  /** Devuelve la conversación de página completa a la página desde la que nació. */
+  onCloseLibrarianConversation?(): void;
   /** Conserva que una escritura futura del agente fue solicitada desde aquí. */
   onLibrarianRequested?(requestId: string): void | Promise<void>;
   /** Apariencia compartida con el presentador, para que no invente una segunda
@@ -888,6 +892,29 @@ export async function askLibrarian(
   }
 }
 
+async function formatPageWithLibrarian(
+  page: PageView,
+  kind: string,
+  callbacks: OutlinerCallbacks,
+): Promise<void> {
+  const actor = librarianActor(callbacks.librarianName);
+  try {
+    const request = await api.askLibrarian({
+      pageId: page.id,
+      scopeKind: 'page',
+      text: `Formatea esta página, declarada como «${kind}», siguiendo la página rectora [[Formateo de página]]. Inspecciona primero el contenido completo; conserva significado, enlaces, autoría y procedencia; completa sólo lo deducible y deja un resumen de los cambios.`,
+    });
+    await callbacks.onLibrarianRequested?.(request.id);
+    showLibrarianActivity([request], callbacks.librarianName);
+    toast(request.status === 'failed'
+      ? `${actor.subject} no pudo comenzar: ${request.failureReason ?? 'revisa su configuración'}`
+      : `formateo encargado a ${actor.object}`);
+    callbacks.onReload(null);
+  } catch {
+    toast('no se pudo guardar el encargo de formateo');
+  }
+}
+
 /**
  * La conversación durable con el agente, no una tarjeta de solicitud.
  *
@@ -898,17 +925,11 @@ export async function askLibrarian(
  * sin rebautizar a nadie desde el cliente.
  */
 export async function openLibrarianConversation(
+  host: HTMLElement,
   page: PageView,
   callbacks: OutlinerCallbacks,
   initialScope: { kind: 'library' | 'page' | 'block'; pageId?: string; blockId?: string } = { kind: 'library' },
 ): Promise<void> {
-  const already = document.querySelector<HTMLDialogElement>('.librarian-conversation-dialog');
-  if (already !== null) {
-    if (!already.open) already.showModal();
-    already.querySelector<HTMLTextAreaElement>('.librarian-conversation-composer')?.focus();
-    return;
-  }
-
   let view: LibrarianConversationView;
   let conversations: LibrarianConversationSummary[];
   try {
@@ -921,8 +942,9 @@ export async function openLibrarianConversation(
     return;
   }
 
-  const dialog = document.createElement('dialog');
-  dialog.className = 'librarian-dialog librarian-conversation-dialog';
+  const surface = document.createElement('article');
+  surface.className = 'librarian-conversation-surface';
+  let leave = (_restore = true): void => undefined;
 
   const header = document.createElement('header');
   header.className = 'librarian-conversation-header';
@@ -932,11 +954,17 @@ export async function openLibrarianConversation(
   mark.className = 'librarian-dialog-mark';
   mark.innerHTML = icon('vera');
   const words = document.createElement('div');
-  const name = document.createElement('strong');
+  const name = document.createElement('a');
+  name.className = 'librarian-conversation-name';
+  name.href = '/agentes';
   name.textContent = view.agent.name;
-  const scope = document.createElement('span');
-  scope.textContent = 'conversación en Vera';
-  words.append(name, scope);
+  name.title = `Configurar a ${view.agent.name}`;
+  name.addEventListener('click', (event) => {
+    event.preventDefault();
+    leave(false);
+    callbacks.onOpenLibrarianSettings?.();
+  });
+  words.append(name);
   identity.append(mark, words);
   const sessionControls = document.createElement('div');
   sessionControls.className = 'librarian-conversation-sessions';
@@ -944,24 +972,14 @@ export async function openLibrarianConversation(
   sessionTabs.className = 'librarian-conversation-tabs';
   sessionTabs.setAttribute('role', 'tablist');
   sessionTabs.setAttribute('aria-label', 'Conversaciones guardadas');
-  const sessionSelect = document.createElement('select');
-  sessionSelect.setAttribute('aria-label', 'Conversación guardada');
-  const sessionLabel = document.createElement('span');
-  sessionLabel.className = 'librarian-conversation-session-label';
-  const newSession = document.createElement('button');
-  newSession.type = 'button';
-  newSession.textContent = 'Nueva';
-  newSession.title = 'Iniciar otra conversación';
-  const archiveSession = document.createElement('button');
-  archiveSession.type = 'button';
-  archiveSession.textContent = 'Archivar';
-  archiveSession.title = 'Archivar esta conversación sin borrar su procedencia';
-  const pauseRefresh = document.createElement('button');
-  pauseRefresh.type = 'button';
-  pauseRefresh.textContent = 'Pausar';
-  pauseRefresh.title = 'Pausar la actualización automática de esta conversación';
-  pauseRefresh.setAttribute('aria-pressed', 'false');
-  sessionControls.append(sessionTabs, sessionLabel, sessionSelect, newSession, archiveSession, pauseRefresh);
+  const history = document.createElement('details');
+  history.className = 'librarian-conversation-history';
+  const historySummary = document.createElement('summary');
+  historySummary.textContent = 'Historial';
+  const historyList = document.createElement('div');
+  historyList.className = 'librarian-conversation-history-list';
+  history.append(historySummary, historyList);
+  sessionControls.append(sessionTabs, history);
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'librarian-conversation-close';
@@ -1004,7 +1022,7 @@ export async function openLibrarianConversation(
       if (link === null) return;
       if (link.classList.contains('wiki')) {
         event.preventDefault();
-        dialog.close();
+        leave(false);
         callbacks.onOpen(link.dataset['page'] ?? '', 'followed_reference');
         return;
       }
@@ -1016,7 +1034,7 @@ export async function openLibrarianConversation(
         toast('esa referencia no nombra ningún bloque de este grafo');
         return;
       }
-      dialog.close();
+      leave(false);
       if (callbacks.onOpenBlock === undefined) callbacks.onOpen(ref.page, 'followed_reference');
       else callbacks.onOpenBlock(ref.page, ref.id);
     });
@@ -1156,7 +1174,19 @@ export async function openLibrarianConversation(
         const reason = request.status === 'failed' && request.failureReason !== null
           ? `${librarianRequestState(request, next.agent.name)} · ${request.failureReason}`
           : librarianRequestState(request, next.agent.name);
-        stream.append(turn('status', next.agent.name, reason, saySeconds(Math.max(0, Date.now() - request.createdAt))));
+        const state = turn('status', next.agent.name, reason, saySeconds(Math.max(0, Date.now() - request.createdAt)));
+        if (request.status === 'failed' && callbacks.onOpenLibrarianSettings !== undefined) {
+          const actions = document.createElement('footer');
+          actions.className = 'librarian-conversation-turn-actions';
+          const configure = document.createElement('button');
+          configure.type = 'button'; configure.className = 'librarian-conversation-configure';
+          configure.textContent = `Configurar ${next.agent.name}`;
+          configure.addEventListener('click', () => {
+            leave(false); callbacks.onOpenLibrarianSettings?.();
+          });
+          actions.append(configure); state.append(actions);
+        }
+        stream.append(state);
       }
     }
     for (const pending of optimistic) {
@@ -1165,6 +1195,11 @@ export async function openLibrarianConversation(
       working.classList.add('pending');
       stream.append(working);
     }
+    const running = next.turns.findLast((request) => request.status === 'queued' || request.status === 'working');
+    const isWorking = running !== undefined || optimistic.length > 0;
+    activity.textContent = isWorking ? 'Trabajando' : '';
+    stop.hidden = running === undefined;
+    stop.dataset['request'] = running?.id ?? '';
     if (follow || nearEnd) stream.scrollTop = stream.scrollHeight;
   };
 
@@ -1172,7 +1207,7 @@ export async function openLibrarianConversation(
   form.className = 'librarian-conversation-form';
   const composer = document.createElement('textarea');
   composer.className = 'librarian-conversation-composer';
-  composer.rows = 3;
+  composer.rows = 6;
   composer.placeholder = `Escribe a ${view.agent.name}…`;
   composer.autocomplete = 'off';
   composer.setAttribute('aria-label', `Mensaje para ${view.agent.name}`);
@@ -1182,6 +1217,17 @@ export async function openLibrarianConversation(
   formBar.className = 'librarian-conversation-form-bar';
   const context = document.createElement('span');
   context.textContent = 'Contexto: Biblioteca';
+  const activity = document.createElement('span');
+  activity.className = 'librarian-conversation-activity';
+  activity.setAttribute('role', 'status');
+  activity.setAttribute('aria-live', 'polite');
+  const stop = document.createElement('button');
+  stop.type = 'button';
+  stop.className = 'librarian-conversation-stop';
+  stop.innerHTML = icon('player-pause');
+  stop.append(document.createTextNode(' Detener'));
+  stop.title = 'Detener el trabajo actual';
+  stop.hidden = true;
   const send = document.createElement('button');
   send.type = 'submit';
   send.className = 'librarian-dialog-primary';
@@ -1203,42 +1249,48 @@ export async function openLibrarianConversation(
   audioMeterFill.className = 'librarian-conversation-audio-meter-fill';
   audioMeter.append(audioMeterFill);
   composerShell.append(composer, audioMeter, microphone);
-  formBar.append(context, send);
+  formBar.append(context, activity, stop, send);
   form.append(composerShell, formBar);
 
   const renderSessions = (): void => {
-    sessionSelect.replaceChildren(...conversations.map((conversation) => {
-      const option = document.createElement('option');
-      option.value = conversation.id;
-      option.textContent = conversation.status === 'closed'
-        ? `Archivado · ${conversation.title} · ${when(conversation.createdAt)}`
-        : conversation.title;
-      option.selected = conversation.id === view.conversation?.id;
-      return option;
-    }));
-    if (view.conversation === null) sessionSelect.selectedIndex = -1;
-    sessionTabs.replaceChildren(...conversations.map((conversation) => {
+    const active = conversations.filter((conversation) => conversation.status === 'active');
+    const closed = conversations.filter((conversation) => conversation.status === 'closed');
+    sessionTabs.replaceChildren(...active.map((conversation) => {
+      const pill = document.createElement('span');
+      pill.className = 'librarian-conversation-tab';
       const tab = document.createElement('button');
       tab.type = 'button';
+      tab.className = 'librarian-conversation-tab-label';
       tab.setAttribute('role', 'tab');
       tab.dataset['conversation'] = conversation.id;
       const selected = conversation.id === view.conversation?.id;
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
-      tab.textContent = conversation.status === 'closed'
-        ? `${conversation.title} · archivada`
-        : conversation.title;
+      tab.textContent = conversation.title;
       tab.title = `${conversation.title} · ${when(conversation.createdAt)}`;
       tab.addEventListener('click', () => activateConversation(conversation.id, tab));
-      return tab;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'librarian-conversation-tab-close';
+      remove.innerHTML = icon('x');
+      remove.title = `Cerrar «${conversation.title}»`;
+      remove.setAttribute('aria-label', remove.title);
+      remove.addEventListener('click', () => closeConversation(conversation.id, remove));
+      pill.append(tab, remove);
+      return pill;
     }));
-    const only = conversations.length <= 1;
-    sessionSelect.hidden = only;
-    sessionLabel.hidden = !only;
-    sessionLabel.textContent = view.conversation?.title ?? 'Conversación nueva';
-    archiveSession.disabled = view.conversation === null;
+    historyList.replaceChildren(...closed.map((conversation) => {
+      const reopen = document.createElement('button');
+      reopen.type = 'button';
+      reopen.textContent = `${conversation.title} · ${when(conversation.createdAt)}`;
+      reopen.addEventListener('click', () => {
+        history.open = false;
+        activateConversation(conversation.id, reopen);
+      });
+      return reopen;
+    }));
+    history.hidden = closed.length === 0;
     const currentTitle = view.conversation?.title ?? (initialScope.kind === 'library' ? 'Biblioteca' : page.title);
-    scope.textContent = `conversación en Vera · ${currentTitle}`;
     context.textContent = `Contexto: ${currentTitle}`;
     composer.placeholder = `Escribe a ${view.agent.name} en «${currentTitle}»…`;
   };
@@ -1267,22 +1319,10 @@ export async function openLibrarianConversation(
     }
   };
 
-  let refreshPaused = false;
-  pauseRefresh.addEventListener('click', () => {
-    refreshPaused = !refreshPaused;
-    pauseRefresh.textContent = refreshPaused ? 'Reanudar' : 'Pausar';
-    pauseRefresh.title = refreshPaused
-      ? 'Reanudar la actualización automática de esta conversación'
-      : 'Pausar la actualización automática de esta conversación';
-    pauseRefresh.setAttribute('aria-pressed', String(refreshPaused));
-    if (!refreshPaused) void refresh();
-  });
-
-  close.addEventListener('click', () => dialog.close());
-  const activateConversation = (id: string, control: HTMLButtonElement | HTMLSelectElement): void => {
+  close.addEventListener('click', () => leave());
+  const activateConversation = (id: string, control: HTMLButtonElement): void => {
     if (id === '' || id === view.conversation?.id) return;
     control.disabled = true;
-    sessionSelect.disabled = true;
     sessionTabs.setAttribute('aria-busy', 'true');
     void api.activateLibrarianConversation(id).then(async () => {
       view = await api.librarianConversation(id);
@@ -1290,40 +1330,37 @@ export async function openLibrarianConversation(
       renderTurns(view, true);
       renderSessions();
     }).catch(() => toast('no se pudo abrir la conversación')).finally(() => {
-      sessionSelect.disabled = false;
       sessionTabs.removeAttribute('aria-busy');
       if (control.isConnected) control.disabled = false;
     });
   };
-  sessionSelect.addEventListener('change', () => {
-    activateConversation(sessionSelect.value, sessionSelect);
-  });
-  newSession.addEventListener('click', () => {
-    newSession.disabled = true;
-    const current = selectedScope();
-    void api.createLibrarianConversation(current).then(async (created) => {
-      view = await api.librarianConversation(created.id);
-      conversations = await api.librarianConversations();
-      renderTurns(view, true);
-      renderSessions();
-      composer.focus();
-    }).catch(() => toast('no se pudo iniciar la conversación')).finally(() => {
-      newSession.disabled = false;
-    });
-  });
-  archiveSession.addEventListener('click', () => {
-    const selected = view.conversation;
-    if (selected === null) return;
-    archiveSession.disabled = true;
-    const current = selectedScope();
-    void api.closeLibrarianConversation(selected.id).then(async () => {
+  const closeConversation = (id: string, control: HTMLButtonElement): void => {
+    control.disabled = true;
+    const selected = conversations.find((conversation) => conversation.id === id);
+    const current = selected !== undefined
+      ? {
+          kind: selected.scopeKind,
+          ...(selected.scopePageId === null ? {} : { pageId: selected.scopePageId }),
+          ...(selected.scopeBlockId === null ? {} : { blockId: selected.scopeBlockId }),
+        }
+      : selectedScope();
+    void api.closeLibrarianConversation(id).then(async () => {
       view = await api.librarianConversation(undefined, current);
       conversations = await api.librarianConversations();
       renderTurns(view, true);
       renderSessions();
-    }).catch(() => toast('no se pudo archivar la conversación')).finally(() => {
-      if (archiveSession.isConnected) archiveSession.disabled = view.conversation === null;
+      composer.focus();
+    }).catch(() => toast('no se pudo cerrar la conversación')).finally(() => {
+      if (control.isConnected) control.disabled = false;
     });
+  };
+  stop.addEventListener('click', () => {
+    const id = stop.dataset['request'] ?? '';
+    if (id === '') return;
+    stop.disabled = true;
+    void api.cancelLibrarianRequest(id).then(() => refresh(true))
+      .catch(() => toast('no se pudo detener el trabajo'))
+      .finally(() => { if (stop.isConnected) stop.disabled = false; });
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1430,19 +1467,19 @@ export async function openLibrarianConversation(
     });
   });
 
-  dialog.append(header, stream, form);
-  document.body.append(dialog);
+  surface.append(header, stream, form);
+  host.replaceChildren(surface);
   renderTurns(view, true);
   const clock = window.setInterval(() => {
-    if (dialog.open && !refreshPaused) void refresh();
+    if (surface.isConnected) void refresh();
   }, 3_000);
-  dialog.addEventListener('close', () => {
+  leave = (restore = true) => {
     stopAudioMeter();
     activeRecording?.cancel();
     window.clearInterval(clock);
-    dialog.remove();
-  }, { once: true });
-  dialog.showModal();
+    surface.remove();
+    if (restore) callbacks.onCloseLibrarianConversation?.();
+  };
   renderSessions();
   window.requestAnimationFrame(() => { stream.scrollTop = stream.scrollHeight; });
   composer.focus();
@@ -2351,6 +2388,82 @@ async function submitAndReload(
   const applied = await submitQuietly(change);
   if (applied) callbacks.onReload(null, reloadOptionsFor(change));
   return applied;
+}
+
+function isEmbeddingsPage(properties: readonly { key: string; value: string }[]): boolean {
+  return properties.some((property) =>
+    property.key.trim().toLowerCase() === SPECIAL_KIND &&
+    property.value.trim().toLowerCase() === 'embeddings');
+}
+
+function normalisedEmbedHost(value: string): string | null {
+  try {
+    const url = new URL(/^https?:\/\//i.test(value.trim()) ? value.trim() : `https://${value.trim()}`);
+    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '') return null;
+    return url.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** La página rectora deja de ser una promesa: edita los bloques que el servidor ya aplica. */
+function renderEmbeddingsGovernance(page: PageView, callbacks: OutlinerCallbacks): {
+  element: HTMLElement;
+  declaring: Set<string>;
+} {
+  const element = document.createElement('section');
+  element.className = 'embeddings-governance';
+  const title = document.createElement('h2'); title.textContent = 'Servidores autorizados';
+  const note = document.createElement('p'); note.className = 'governing-note';
+  note.textContent = 'Sólo estos servidores HTTPS pueden ejecutar contenido remoto dentro de una página. La autorización viaja con la biblioteca; ninguna credencial se guarda aquí.';
+  const list = document.createElement('ul'); list.className = 'embeddings-hosts';
+  const declaring = new Set<string>();
+  for (const block of page.blocks) {
+    const host = page.blockProperties?.[block.stableId]
+      ?.find((property) => property.key.trim().toLowerCase() === 'servidor')?.value.trim();
+    if (host === undefined || host === '') continue;
+    declaring.add(block.stableId);
+    const item = document.createElement('li');
+    const address = document.createElement('code'); address.textContent = host;
+    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Retirar';
+    remove.addEventListener('click', () => {
+      remove.disabled = true;
+      void submitQuietly({ kind: 'remove_block', block: block.stableId }).then((applied) => {
+        if (applied) callbacks.onReload(null, { fromCorpus: true });
+        else remove.disabled = false;
+      });
+    });
+    item.append(address, remove); list.append(item);
+  }
+  if (declaring.size === 0) {
+    const empty = document.createElement('li'); empty.className = 'settings-note';
+    empty.textContent = 'Ningún servidor autorizado.'; list.append(empty);
+  }
+  const form = document.createElement('form'); form.className = 'embeddings-host-form';
+  const input = document.createElement('input'); input.type = 'text'; input.placeholder = 'ejemplo.org';
+  input.setAttribute('aria-label', 'Servidor HTTPS');
+  const add = document.createElement('button'); add.type = 'submit'; add.textContent = 'Autorizar servidor';
+  const problem = document.createElement('span'); problem.className = 'settings-note';
+  form.append(input, add, problem);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const host = normalisedEmbedHost(input.value);
+    if (host === null) {
+      problem.textContent = 'Escribe un servidor HTTPS sin ruta, puerto ni credenciales.';
+      return;
+    }
+    add.disabled = true; problem.textContent = '';
+    const block = `block:${crypto.randomUUID()}`;
+    const position = Math.max(-1, ...page.blocks.filter((one) => one.parent === null).map((one) => one.position)) + 1;
+    void submitQuietly({ kind: 'create_block', stableId: block, page: page.id, parent: null, position, content: host })
+      .then((created) => created && submitQuietly({ kind: 'set_property', block, propertyKey: 'servidor', propertyValue: host }))
+      .then((applied) => {
+        if (applied) callbacks.onReload(null, { fromCorpus: true });
+        else add.disabled = false;
+      });
+  });
+  element.append(title, note, list, form);
+  return { element, declaring };
 }
 
 /**
@@ -5637,9 +5750,13 @@ export function renderOutliner(
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'property-edit property-edit-visible';
-    edit.innerHTML = icon(field === 'posición geográfica' ? 'map' : 'edit-2');
-    edit.setAttribute('aria-label', `editar ${property.key}`);
-    edit.title = field === 'posición geográfica' ? `elegir ${property.key} en el mapa` : `editar ${property.key}`;
+    edit.innerHTML = icon(field === 'posición geográfica' ? 'map' : field === 'fecha' ? 'calendar' : 'edit-2');
+    edit.setAttribute('aria-label', field === 'fecha' ? `elegir fecha para ${property.key}` : `editar ${property.key}`);
+    edit.title = field === 'posición geográfica'
+      ? `elegir ${property.key} en el mapa`
+      : field === 'fecha'
+        ? `elegir fecha para ${property.key}`
+        : `editar ${property.key}`;
     edit.addEventListener('click', (event) => {
       event.stopPropagation();
       editValue();
@@ -5910,6 +6027,8 @@ export function renderOutliner(
       ]]);
       return;
     }
+    const declaredKind = page.properties.find((property) =>
+      titleKey(property.key) === titleKey(corpusNames().kind))?.value.trim() ?? '';
     // Un solo grupo, todavía: el de la página no se ha ordenado ni se le han
     // puesto iconos, y media reforma se ve peor que ninguna.
     openBlockMenu(more, [
@@ -5973,6 +6092,11 @@ export function renderOutliner(
         icon: 'affiliate',
         run: () => void renderPageSharing(page.id, page.title),
       },
+      ...(declaredKind === '' ? [] : [{
+        label: 'Formatear esta página',
+        icon: 'align-left',
+        run: () => void formatPageWithLibrarian(page, declaredKind, callbacks),
+      } satisfies MenuAction]),
       {
         label: librarianActor(callbacks.librarianName).requestLabel,
         icon: 'message-square',
@@ -6069,6 +6193,16 @@ export function renderOutliner(
   const list = document.createElement('div');
   list.className = 'blocks';
   container.append(list);
+
+  if (isEmbeddingsPage(page.properties)) {
+    const made = renderEmbeddingsGovernance(page, callbacks);
+    list.before(made.element);
+    queueMicrotask(() => {
+      for (const block of made.declaring) {
+        list.querySelector<HTMLElement>(`[data-id="${CSS.escape(block)}"]`)?.remove();
+      }
+    });
+  }
 
   if (isActivityPage(page.properties)) {
     list.hidden = true;
