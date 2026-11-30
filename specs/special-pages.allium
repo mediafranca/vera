@@ -163,7 +163,7 @@ contract SelfDescription {
 -- would be four copies of the same three fields.
 enum SpecialKind {
     ontology | properties | objects | relations | embeddings | presentation |
-    instructions | publication | service | connections | activity | governance
+    instructions | publication | service | connections | activity | diagnostics | governance
 }
 
 enum SpecialMode { rector | surface | derived | documentation }
@@ -291,10 +291,20 @@ invariant EachSpecialKindHasAnHonestMode {
         (special.kind = connections implies special.mode = rector) and
         (special.kind = publication implies special.mode = surface) and
         (special.kind = activity implies special.mode = derived) and
+        (special.kind = diagnostics implies special.mode = derived) and
         (special.kind = governance implies special.mode = derived) and
         (special.kind = ontology implies special.mode = documentation) and
         (special.kind = presentation implies special.mode = documentation) and
         (special.kind = instructions implies special.mode = documentation)
+}
+
+-- Los errores operativos ayudan a reparar una instalación, pero no son una
+-- segunda historia del corpus. Permanecen privados, acotados y purgables; al
+-- limpiar este registro jamás se retiran operaciones ni procedencia canónica.
+invariant DiagnosticsArePrivateAndDisposable {
+    for special in SpecialPages where special.kind = diagnostics:
+        special.page.title = "VERA: Diagnóstico" and
+        special.mode = derived
 }
 
 -- El índice no se mantiene dos veces. La página es una dirección estable dentro

@@ -8,10 +8,11 @@
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { hostname, userInfo } from 'node:os';
 
 import { observeServiceStatuses } from './service-status.ts';
+import { appendDiagnostic, clearDiagnostics, readDiagnostics } from './diagnostics.ts';
 import {
   composeLibrarianContext,
   composeLibrarianContextReceipt,
@@ -439,6 +440,8 @@ const REVALIDATE = 'no-cache';
 
 export interface ServerOptions {
   databasePath: string;
+  /** Registro operativo local y purgable; nunca forma parte del corpus. */
+  diagnosticLogPath?: string;
   /** Raíz de archivos estáticos del cliente. */
   webRoot?: string;
   /** Almacén de objetos direccionado por hash, donde viven los binarios. */
@@ -1070,6 +1073,11 @@ function readOperation(body: SubmitBody): { error: string } | {
 
 export function createVeraServer(options: ServerOptions): VeraServer {
   const store = openStore({ path: options.databasePath, graphName: 'mind' });
+  const diagnosticLogPath = options.diagnosticLogPath;
+  const diagnose = (level: 'info' | 'warning' | 'error', component: string, message: string): void => {
+    if (diagnosticLogPath !== undefined) appendDiagnostic(diagnosticLogPath, { level, component, message });
+  };
+  diagnose('info', 'Servidor', 'Vera abrió el registro de diagnóstico.');
   let librarianDispatchInProgress = false;
   let wakeEmbeddedLibrarian: ((id: string) => boolean) | null = null;
 
@@ -3217,6 +3225,43 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     const canGovernAgent = (agent: string): boolean => profile === 'personal'
       ? who.credential === null && who.participant === owner.id
       : isCollectivePerson() && humanPrincipal(store, agent) === who.participant;
+
+    if (path === '/diagnostics') {
+      if (publicAccess) { send(response, 404, { error: 'not found' }); return; }
+      if (who.participant !== owner.id) {
+        send(response, 403, { error: 'sólo la persona dueña puede leer o limpiar el diagnóstico' });
+        return;
+      }
+      if (request.method === 'GET') {
+        send(response, 200, { entries: diagnosticLogPath === undefined ? [] : readDiagnostics(diagnosticLogPath) });
+        return;
+      }
+      if (request.method === 'DELETE') {
+        if (diagnosticLogPath !== undefined) clearDiagnostics(diagnosticLogPath);
+        send(response, 200, { cleared: true });
+        return;
+      }
+    }
+
+    if (request.method === 'POST' && path === '/diagnostics/client') {
+      if (publicAccess) { send(response, 404, { error: 'not found' }); return; }
+      if (who.participant !== owner.id) {
+        send(response, 403, { error: 'sólo la persona dueña puede registrar diagnóstico del cliente' });
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+      const message = typeof body.message === 'string' ? body.message : '';
+      if (message.trim() === '') { send(response, 400, { error: 'falta el mensaje' }); return; }
+      diagnose(
+        body.level === 'warning' || body.level === 'error' ? body.level : 'info',
+        typeof body.component === 'string' ? body.component : 'Navegador',
+        message,
+      );
+      send(response, 201, { recorded: true });
+      return;
+    }
     let readablePageIdsCache: ReadonlySet<string> | null = null;
     const readablePageIds = (): ReadonlySet<string> => {
       readablePageIdsCache ??= publicAccess
@@ -11591,6 +11636,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
       send(response, 404, { error: 'not found' });
     } catch (error) {
+      diagnose('error', 'Servidor', error instanceof Error ? error.message : 'fallo desconocido');
       send(response, 400, { error: error instanceof Error ? error.message : 'bad request' });
     }
   };

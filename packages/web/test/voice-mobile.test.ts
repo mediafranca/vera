@@ -37,7 +37,8 @@ describe('grabación móvil', () => {
   it('oculta el micrófono hasta que la voz esté activada y reacciona a su configuración', () => {
     assert.match(html, /id="insert-voice"[\s\S]*hidden/);
     assert.match(main, /voiceControl\.enabled/);
-    assert.match(main, /api\.voiceConfiguration\(false\)/);
+    assert.match(main, /api\.voiceConfiguration\(\)/);
+    assert.match(main, /speechToText: state\.speechToText\.effective/);
     assert.match(main, /vera:voice-configuration/);
     assert.match(main, /Grabar audio para transcribir/);
     assert.match(main, /Grabar audio/);

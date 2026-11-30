@@ -3,7 +3,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron';
 import { spawn } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -19,6 +19,7 @@ import { createMCPHandler } from '../../mcp/src/http.ts';
 import { VoiceConfiguration, type VoiceRuntimePaths } from '../../server/src/voice-configuration.ts';
 import { transcribeAudio, transcriberDiagnosis } from '../../server/src/transcribe.ts';
 import { createLocalSpeech, speechDiagnosis, type SpeechSynthesizer } from '../../server/src/speech.ts';
+import { appendDiagnostic } from '../../server/src/diagnostics.ts';
 import {
   inspectLibrary, migrateLibrary, readLibrarySelection, uniqueLibraries, writeLibrarySelection,
 } from './library-location.ts';
@@ -81,15 +82,11 @@ const mermaidRuntimePath = app.isPackaged
   : join(ROOT, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js');
 
 const recordDiagnostic = (kind: string, detail: string): void => {
-  try {
-    mkdirSync(dirname(diagnosticLogPath), { recursive: true });
-    if (existsSync(diagnosticLogPath) && statSync(diagnosticLogPath).size > 2_000_000) {
-      writeFileSync(diagnosticLogPath, '', { mode: 0o600 });
-    }
-    appendFileSync(diagnosticLogPath, `${new Date().toISOString()}\t${kind}\t${detail.replace(/[\r\n]+/g, ' ')}\n`, { mode: 0o600 });
-  } catch {
-    // El diagnóstico nunca impide abrir la biblioteca.
-  }
+  appendDiagnostic(diagnosticLogPath, {
+    level: /error|fall|fail/i.test(kind) ? 'error' : 'info',
+    component: `Desktop · ${kind}`,
+    message: detail,
+  });
 };
 
 // Las rutas a ejecutables y modelos pertenecen al equipo, no a la biblioteca.
@@ -272,7 +269,7 @@ function installApplicationMenu(): void {
     label: 'Mostrar diagnóstico…',
     click: () => {
       recordDiagnostic('diagnostics', 'La persona abrió el registro desde el menú Ayuda.');
-      shell.showItemInFolder(diagnosticLogPath);
+      void startVera('/diagnostico');
     },
   };
   const template: MenuItemConstructorOptions[] = process.platform === 'darwin'
@@ -601,6 +598,7 @@ async function startVera(initialPath = '/'): Promise<void> {
         port: PORT,
         host: '127.0.0.1',
         databasePath,
+        diagnosticLogPath,
         objectsRoot,
         webRoot,
         voiceConfiguration: desktopVoiceConfiguration(),
