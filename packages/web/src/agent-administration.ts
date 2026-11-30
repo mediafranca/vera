@@ -107,7 +107,7 @@ function manifestHistory(agent: AgentAdministrationView, refresh: () => Promise<
   const section = document.createElement('section'); section.className = 'agent-manifest-history';
   const heading = document.createElement('h2'); heading.textContent = 'Manifiestos';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'Las páginas constitutivas son las fuentes vivas y editables —incluido el estilo de escritura. Un manifiesto es su compilación versionada e inmutable: el runtime cambia sólo cuando su principal aplica una revisión concreta y siempre puede volver a una anterior.';
+  explanation.textContent = 'Las páginas constitutivas son las fuentes vivas y editables —incluido el estilo de escritura. Un manifiesto es su compilación versionada e inmutable: aquí también puedes comprobar con qué nombre fue compilada cada revisión.';
   const actions = document.createElement('div'); actions.className = 'agent-manifest-actions';
   actions.append(control('Aplicar páginas actuales', async () => {
     const built = await api.buildAgentManifest(agent.agent.id);
@@ -127,6 +127,13 @@ function manifestHistory(agent: AgentAdministrationView, refresh: () => Promise<
     summary.append(label, when); details.append(summary);
     const digest = document.createElement('code'); digest.textContent = manifest.digest;
     const digestLabel = document.createElement('p'); digestLabel.append('Huella: ', digest); details.append(digestLabel);
+    const compiledIdentity = document.createElement('p');
+    compiledIdentity.textContent = `Identidad compilada: ${manifest.compiledIdentity ?? 'no declarada'}`;
+    if (manifest.compiledIdentity !== undefined && manifest.compiledIdentity !== agent.agent.name) {
+      compiledIdentity.className = 'agent-manifest-identity-drift';
+      compiledIdentity.append(' · nombre histórico; no es la identidad operativa vigente');
+    }
+    details.append(compiledIdentity);
     const sources = document.createElement('ul'); sources.className = 'agent-manifest-sources';
     for (const source of manifest.sources ?? []) {
       const sourceItem = document.createElement('li');

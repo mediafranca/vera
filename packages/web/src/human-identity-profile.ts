@@ -37,26 +37,51 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   const person = document.createElement('div');
   const personTerm = document.createElement('dt'); personTerm.textContent = 'Persona';
   const personValue = document.createElement('dd'); personValue.className = 'human-identity-person';
-  const profile = document.createElement('a');
-  profile.href = participantProfilePath(view.participant.id); profile.textContent = view.participant.name;
+  const currentName = view.semanticPeople[0] === undefined
+    ? document.createElement('strong')
+    : document.createElement('a');
+  currentName.textContent = view.participant.name;
+  if (currentName instanceof HTMLAnchorElement) {
+    currentName.href = `/p/${encodeURIComponent(view.semanticPeople[0]!.id)}`;
+    currentName.title = 'Abrir la página Persona vinculada';
+  }
   const rename = administrationIconButton('edit-2', 'Cambiar nombre de la persona');
-  rename.onclick = () => void (async () => {
-    const next = prompt('Nombre completo de la persona', view.participant.name);
-    if (next === null || next.trim() === view.participant.name) return;
-    if (next.trim() === '') { alert('El nombre necesita texto.'); return; }
-    rename.disabled = true;
+  const display = document.createElement('span'); display.className = 'human-identity-name-display';
+  display.append(currentName, rename);
+  const editor = document.createElement('form'); editor.className = 'human-identity-name-editor'; editor.hidden = true;
+  const name = document.createElement('input'); name.className = 'configuration-control';
+  name.value = view.participant.name; name.required = true; name.minLength = 2; name.autocomplete = 'name';
+  name.setAttribute('aria-label', 'Nombre completo de la persona');
+  const save = document.createElement('button'); save.type = 'submit'; save.className = 'settings-action'; save.textContent = 'Guardar nombre';
+  const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'settings-action'; cancel.textContent = 'Cancelar';
+  const closeEditor = (): void => { editor.hidden = true; display.hidden = false; name.value = view.participant.name; };
+  rename.onclick = () => { display.hidden = true; editor.hidden = false; name.focus(); name.select(); };
+  cancel.onclick = closeEditor;
+  editor.onsubmit = (event) => void (async () => {
+    event.preventDefault();
+    const next = name.value.trim();
+    if (next === view.participant.name) { closeEditor(); return; }
+    if (next === '') { name.setCustomValidity('El nombre necesita texto.'); name.reportValidity(); return; }
+    name.setCustomValidity(''); save.disabled = true; cancel.disabled = true;
     try {
-      await api.renameParticipant(view.participant.id, next.trim());
+      await api.renameParticipant(view.participant.id, next);
       root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
     } catch (error) {
       alert(error instanceof Error ? error.message : 'No se pudo cambiar el nombre.');
-      rename.disabled = false;
+      save.disabled = false; cancel.disabled = false;
     }
   })();
-  personValue.append(profile, rename); person.append(personTerm, personValue);
+  editor.append(name, save, cancel);
+  personValue.append(display, editor); person.append(personTerm, personValue);
   facts.append(
     person,
-    fact('Identidad estable', view.participant.id),
+    (() => {
+      const row = fact('Identidad estable', view.participant.id);
+      const value = row.querySelector('dd')!;
+      const operational = document.createElement('a'); operational.href = participantProfilePath(view.participant.id);
+      operational.textContent = 'Ver ficha operativa'; operational.className = 'human-identity-operational-link';
+      value.append(document.createElement('br'), operational); return row;
+    })(),
     fact('Acceso actual', `${view.devices.length} dispositivos · ${view.activeSessions} sesiones`),
   );
   root.append(header, facts);

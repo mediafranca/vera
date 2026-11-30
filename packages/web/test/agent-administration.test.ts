@@ -85,6 +85,8 @@ describe('administración del bibliotecario embebido', () => {
 
   it('permite cambiar el nombre efectivo sin convertir una página en configuración', () => {
     assert.match(administration, /participantName\.value = view\.librarian\.name/);
+    assert.match(administration, /Identidad compilada:/);
+    assert.match(administration, /nombre histórico; no es la identidad operativa vigente/);
     assert.match(administration, /api\.renameParticipant\(view\.librarian!\.agent/);
     assert.match(administration, /Cambiar el nombre conserva el oficio/);
     assert.match(administration, /conserva el oficio, la constitución, el harness, el territorio y la historia/);

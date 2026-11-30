@@ -255,6 +255,7 @@ import {
   establishAgentPrincipal,
   humanPrincipal,
   reportRuntimeReceipt,
+  reissueActiveManifestIdentity,
   type AgentRuntimeStatus,
   type ConstitutionRole,
 } from './agent-manifests.ts';
@@ -6074,6 +6075,17 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         if (typeof body['name'] !== 'string') throw new Error('el nuevo nombre es obligatorio');
         const participant = renameParticipant(store, who.participant, participantId, body['name']);
         graph.renameParticipant(participant.id, participant.name);
+        if (participant.kind === 'agent') {
+          reissueActiveManifestIdentity(store, who.participant, participant.id);
+          if (activeOwnerLibrarian(store)?.agent === participant.id) refreshEmbeddedRuntime();
+        } else {
+          const governed = store.db.prepare(`SELECT agent_id FROM agent_principals
+            WHERE human_id=? AND status='active'`).all(participant.id) as Array<{ agent_id: string }>;
+          for (const { agent_id: agent } of governed) reissueActiveManifestIdentity(store, participant.id, agent);
+          if (governed.some(({ agent_id: agent }) => activeOwnerLibrarian(store)?.agent === agent)) {
+            refreshEmbeddedRuntime();
+          }
+        }
         const summary = participantSummaries(store).find((one) => one.id === participant.id) ?? participant;
         send(response, 200, {
           participant: { ...summary, canManage: participant.kind === 'agent' ? canGovernAgent(participant.id) : ownerOnly() === null },

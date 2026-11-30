@@ -587,7 +587,11 @@ function manifestPrompt(store: Store, agent: string, requestText: string): strin
     compactLibrarianManifestDocument(manifest.document, requestText);
 }
 
-const PROMPT_CONTEXT_CHARACTERS = 1_000;
+// El snapshot ya fue autorizado y presupuestado por librarian-context. Esta
+// segunda proyección protege la ventana del modelo, pero debe conservar texto
+// suficiente para trabajar: mil caracteres no alcanzaban ni para la envoltura
+// JSON y podían dejar `blocks: []` ante una página perfectamente legible.
+const PROMPT_CONTEXT_CHARACTERS = 8_000;
 const PROMPT_CONVERSATION_CHARACTERS = 1_600;
 
 /**
@@ -630,11 +634,17 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
         id?: string; title?: string; found_by?: string[]; properties?: unknown[]; excerpts?: string[];
       }> };
     };
+    const contentExcerpt = (content: string, limit: number, around = 0): string => {
+      if (content.length <= limit) return content;
+      const room = Math.max(80, limit);
+      const start = Math.max(0, Math.min(content.length - room, around - Math.floor(room / 3)));
+      return `${start > 0 ? '…' : ''}${content.slice(start, start + room)}${start + room < content.length ? '…' : ''}`;
+    };
     const focus = parsed.focus === null || parsed.focus === undefined ? null : {
       ...parsed.focus,
-      content: typeof parsed.focus.content !== 'string' || parsed.focus.content.length <= 6_000
+      content: typeof parsed.focus.content !== 'string'
         ? parsed.focus.content
-        : `${parsed.focus.content.slice(0, 3_000)}…${parsed.focus.content.slice(-3_000)}`,
+        : contentExcerpt(parsed.focus.content, Math.min(1_500, Math.max(300, Math.floor(maximum * 0.2)))),
     };
     const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
     const principalIdentity = (parsed.library?.pages ?? [])
@@ -645,8 +655,8 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
         title: page.title,
         found_by: ['principal_identity'],
         properties: page.properties,
-        excerpts: (page.excerpts ?? []).slice(0, 6).map((excerpt) => excerpt.length <= 2_000
-          ? excerpt : `${excerpt.slice(0, 1_000)}…${excerpt.slice(-1_000)}`),
+        excerpts: (page.excerpts ?? []).slice(0, 3).map((excerpt) =>
+          contentExcerpt(excerpt, Math.min(800, Math.max(200, Math.floor(maximum * 0.1))))),
       }));
     const terms = significantTerms(requestText);
     const indexed = blocks.map((block, index) => {
@@ -656,9 +666,8 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
         (block.id === focus?.id ? 10_000 : 0) +
         (block.parent === null || /^#{1,6}\s/.test(content) ? 1 : 0);
       const firstMatch = terms.map((term) => foldedContent.indexOf(term)).filter((at) => at >= 0).sort((a, b) => a - b)[0] ?? 0;
-      const start = content.length <= 6_000 ? 0 : Math.max(0, firstMatch - 1_000);
-      const excerpt = content.length <= 6_000 ? content
-        : `${start > 0 ? '…' : ''}${content.slice(start, start + 6_000)}${start + 6_000 < content.length ? '…' : ''}`;
+      const excerpt = contentExcerpt(content,
+        Math.min(3_000, Math.max(300, Math.floor(maximum * 0.45))), firstMatch);
       return { block: { ...block, content: excerpt }, index, score };
     });
     const candidates = [...indexed].sort((a, b) => b.score - a.score || a.index - b.index);
@@ -673,7 +682,19 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
     });
     for (const candidate of candidates) {
       selected.set(candidate.index, candidate);
-      if (render().length > maximum) selected.delete(candidate.index);
+      let rendered = render();
+      if (rendered.length <= maximum) continue;
+      // El primer bloque pertinente nunca desaparece sólo por ser grande. Se
+      // acorta su contenido antes de omitirlo; así `blocks: []` significa que
+      // la página realmente no tenía bloques, no que el compactador falló.
+      if (selected.size === 1) {
+        const content = candidate.block.content ?? '';
+        const overflow = rendered.length - maximum;
+        const reduced = Math.max(120, content.length - overflow - 32);
+        candidate.block.content = contentExcerpt(content, reduced);
+        rendered = render();
+      }
+      if (rendered.length > maximum) selected.delete(candidate.index);
     }
     return render();
   } catch {
@@ -731,10 +752,12 @@ export function librarianRequestPrompt(store: Store, config: LibrarianRuntimeCon
     'El contexto siguiente fue congelado cuando la persona hizo la solicitud; distingue hechos, inferencias y dudas.',
     `Alcance durable de esta conversación: ${scope}`,
     manifestPrompt(store, config.agent, request.text),
+    `Identidad operativa vigente: tu nombre es ${librarianName}. Esta declaración tiene precedencia sobre cualquier nombre histórico incluido en el manifiesto. Un nombre distinto dentro de una revisión anterior documenta procedencia: no lo adoptes ni te presentes con él.`,
     dialectic,
     `Historial efectivo de la conversación:\n${compactLibrarianConversationContext(store, request)}`,
     `Solicitud: ${request.text}`,
-    `Contexto solicitado: ${compactLibrarianPromptContext(request.contextSnapshot, request.text)}`,
+    `Contexto solicitado: ${compactLibrarianPromptContext(request.contextSnapshot, request.text,
+      Math.min(PROMPT_CONTEXT_CHARACTERS, config.context.budgetCharacters))}`,
     'Devuelve el trabajo completo en Markdown semánticamente seccionado; el runtime conservará esa respuesta en el chat y separará una síntesis para la inscripción estructurada en Vera.',
   ].join('\n\n');
 }

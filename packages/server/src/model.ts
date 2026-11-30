@@ -166,6 +166,17 @@ export interface ModelFailure {
   fatal?: boolean;
 }
 
+/** El preset Desktop usa la dirección canónica del servidor local de Ollama. */
+export function isLocalOllamaEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '::1') &&
+      url.port === '11434';
+  } catch {
+    return false;
+  }
+}
+
 export function readLocalModelOutput(stdout: string, prompt: string): { text: string } | ModelFailure {
   let text = stdout;
   const echoed = text.lastIndexOf(prompt);
@@ -285,6 +296,7 @@ export async function ask(
   if (selected?.descriptor.provider === 'openai') {
     const base = options.endpoint ?? process.env['OPENAI_BASE_URL'] ?? 'https://api.openai.com/v1';
     const apiBase = base.replace(/\/$/, '').replace(/\/responses$/, '');
+    const localOllama = isLocalOllamaEndpoint(apiBase);
     const headers = {
       authorization: `Bearer ${options.apiKey ?? process.env['OPENAI_API_KEY'] ?? ''}`,
       'content-type': 'application/json',
@@ -295,31 +307,35 @@ export async function ask(
       catch { return null; }
     };
     try {
-      const response = await fetch(`${apiBase}/responses`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: selected.descriptor.name,
-          input: prompt,
-          max_output_tokens: options.maxTokens ?? 200,
-          store: false,
-        }),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
-      });
-      const body = await parse(response) as null | {
-        error?: { message?: string }; output_text?: string;
-        output?: { content?: { type?: string; text?: string }[] }[];
-      };
-      if (response.ok && body !== null) {
-        const text = body.output_text ?? body.output
-          ?.flatMap((item) => item.content ?? [])
-          .filter((item) => item.type === 'output_text')
-          .map((item) => item.text ?? '')
-          .join('') ?? '';
-        return text.trim() === '' ? { error: 'OpenAI no respondió nada' } : { text: text.trim() };
-      }
-      if (response.status !== 404 && body !== null) {
-        return { error: body.error?.message ?? `OpenAI respondió ${response.status}` };
+      if (!localOllama) {
+        const response = await fetch(`${apiBase}/responses`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: selected.descriptor.name,
+            input: prompt,
+            max_output_tokens: options.maxTokens ?? 200,
+            store: false,
+          }),
+          signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
+        });
+        const body = await parse(response) as null | {
+          error?: { message?: string }; output_text?: string;
+          output?: { content?: { type?: string; text?: string }[] }[];
+        };
+        if (response.ok && body !== null) {
+          const text = body.output_text ?? body.output
+            ?.flatMap((item) => item.content ?? [])
+            .filter((item) => item.type === 'output_text')
+            .map((item) => item.text ?? '')
+            .join('') ?? '';
+          if (text.trim() !== '') return { text: text.trim() };
+          // Un compatible puede aceptar Responses pero devolver sólo
+          // razonamiento u otra forma. Chat Completions sigue siendo una salida
+          // válida; un HTTP 200 vacío no debe cerrar el turno sin respuesta.
+        } else if (response.status !== 404 && body !== null) {
+          return { error: body.error?.message ?? `OpenAI respondió ${response.status}` };
+        }
       }
       const fallback = await fetch(`${apiBase}/chat/completions`, {
         method: 'POST', headers,
@@ -328,6 +344,7 @@ export async function ask(
           messages: [{ role: 'user', content: prompt }],
           max_tokens: options.maxTokens ?? 200,
           temperature: options.temperature ?? 0,
+          ...(localOllama ? { think: false } : {}),
         }),
         signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
       });
