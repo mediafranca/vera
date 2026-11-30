@@ -1895,7 +1895,11 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
   host.append(panel);
 
   try {
-    let state = await api.voiceConfiguration();
+    // Abrir Voz no espera a que Whisper y Python respondan a `--help`.
+    // Primero se pinta la configuración guardada y el diagnóstico llega en un
+    // segundo paso, sin presentar rutas no comprobadas como si funcionaran.
+    let state = await api.voiceConfiguration(false);
+    let localRevision = 0;
     const draw = (): void => {
       panel.innerHTML = '';
       const machine = document.createElement('p');
@@ -1925,6 +1929,7 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         detail.textContent = note;
         text.append(name, detail);
         input.addEventListener('change', () => {
+          localRevision += 1;
           input.disabled = true;
           void change(input.checked).catch((error: unknown) => {
             input.checked = !input.checked;
@@ -1942,14 +1947,18 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         switchRow('Activar voz', 'Interruptor maestro de esta Vera.', state.switches.enabled, false, (value) => save({ enabled: value })),
         switchRow(
           'Escuchar · speech-to-text',
-          `${state.speechToText.engine} · ${state.speechToText.effective ? 'lista' : state.speechToText.ready ? 'instalada, desactivada' : `falta ${state.speechToText.missing.join(', ')}`}`,
+          state.diagnosed
+            ? `${state.speechToText.engine} · ${state.speechToText.effective ? 'lista' : state.speechToText.ready ? 'instalada, desactivada' : `falta ${state.speechToText.missing.join(', ')}`}`
+            : 'Comprobando Whisper y FFmpeg en segundo plano…',
           state.switches.speechToText,
           !state.switches.enabled,
           (value) => save({ speechToText: value }),
         ),
         switchRow(
           'Hablar · text-to-speech',
-          `${state.textToSpeech.engine} · voz ${state.textToSpeech.voice} · ${state.textToSpeech.effective ? 'lista' : state.textToSpeech.ready ? 'instalada, desactivada' : `falta ${state.textToSpeech.missing.join(', ')}`}`,
+          state.diagnosed
+            ? `${state.textToSpeech.engine} · voz ${state.textToSpeech.voice} · ${state.textToSpeech.effective ? 'lista' : state.textToSpeech.ready ? 'instalada, desactivada' : `falta ${state.textToSpeech.missing.join(', ')}`}`
+            : 'Comprobando síntesis local en segundo plano…',
           state.switches.textToSpeech,
           !state.switches.enabled,
           (value) => save({ textToSpeech: value }),
@@ -1973,6 +1982,7 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         const name = document.createElement('span'); name.textContent = label;
         const entry = document.createElement('span'); entry.className = 'voice-path-entry';
         const input = document.createElement('input'); input.type = 'text'; input.value = state.paths[key];
+        input.addEventListener('input', () => { localRevision += 1; });
         input.autocomplete = 'off'; input.spellcheck = false; inputs.set(key, input); entry.append(input);
         if (picker !== null && canChoose) {
           const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = 'Buscar…';
@@ -2058,6 +2068,15 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
       panel.append(install);
     };
     draw();
+    const diagnosisRevision = localRevision;
+    void api.voiceConfiguration().then((diagnosed) => {
+      if (!panel.isConnected || localRevision !== diagnosisRevision) return;
+      state = diagnosed;
+      draw();
+    }).catch(() => {
+      // La configuración guardada permanece operable. Guardar rutas vuelve a
+      // ejecutar el diagnóstico y muestra su error concreto.
+    });
   } catch (error) {
     loading.textContent = error instanceof Error ? error.message : 'No se pudo leer la configuración de voz.';
   }

@@ -618,6 +618,11 @@ surface LibrarianRuntimeAdministration {
         -- sobrevive al sondeo de una solicitud. La persona puede pausar y
         -- reanudar ese sondeo sin detener ni alterar la solicitud durable.
 
+    @guarantee VoiceSettingsOpenBeforeSlowLocalDiscoveryFinishes
+        -- Voz presenta primero la configuración guardada y diagnostica Whisper,
+        -- FFmpeg y síntesis en segundo plano. Sólo muestra como comprobadas las
+        -- rutas observadas y nunca pisa una edición iniciada mientras esperaba.
+
     @guarantee LargePagesAndManifestsDoNotOverflowTheModelContext
         -- La solicitud y el manifiesto permanecen íntegros como recibos durables,
         -- pero el prompt recibe proyecciones acotadas que priorizan identidad,

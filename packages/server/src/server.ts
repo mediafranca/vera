@@ -3421,7 +3421,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         send(response, 404, { error: 'not found' });
         return;
       }
-      send(response, 200, await options.voiceConfiguration.view());
+      send(response, 200, await options.voiceConfiguration.view(url.searchParams.get('diagnose') !== 'false'));
       return;
     }
 

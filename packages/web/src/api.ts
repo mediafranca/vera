@@ -1340,7 +1340,8 @@ export const api = {
   /** Estado comprobado de las puertas; no basta que el puerto exista. */
   serviceStatus: () => json<ObservedServiceStatus[]>('/service-status'),
 
-  voiceConfiguration: () => json<VoiceConfigurationView>('/voice/configuration'),
+  voiceConfiguration: (diagnose = true) =>
+    json<VoiceConfigurationView>(`/voice/configuration${diagnose ? '' : '?diagnose=false'}`),
 
   configureVoice: (configuration: Partial<VoiceSwitches> & { paths?: Partial<VoiceRuntimePaths> }) => json<VoiceConfigurationView>('/voice/configuration', {
     method: 'PUT',
@@ -2432,6 +2433,7 @@ export interface VoiceEngineView {
 }
 
 export interface VoiceConfigurationView {
+  diagnosed: boolean;
   switches: VoiceSwitches;
   paths: VoiceRuntimePaths;
   speechToText: VoiceEngineView & { language: string };

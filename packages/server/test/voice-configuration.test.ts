@@ -32,7 +32,11 @@ describe('configuración de voz', () => {
       close: () => undefined,
     });
     try {
+      const saved = await voice.view(false);
+      assert.equal(saved.diagnosed, false);
+      assert.deepEqual(saved.speechToText.paths, {});
       const initial = await voice.view();
+      assert.equal(initial.diagnosed, true);
       assert.equal(initial.speechToText.effective, false);
       assert.equal(initial.textToSpeech.effective, true);
       const changed = await voice.update({
