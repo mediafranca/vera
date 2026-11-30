@@ -24,6 +24,10 @@ const packageVerifier = readFileSync(
   new URL('../../../scripts/verify-desktop-package.mjs', import.meta.url),
   'utf8',
 );
+const desktopBuilder = readFileSync(
+  new URL('../../../scripts/build-desktop.mjs', import.meta.url),
+  'utf8',
+);
 const desktopMain = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const preload = readFileSync(new URL('../src/preload.ts', import.meta.url), 'utf8');
 const desktopWorkflow = readFileSync(
@@ -56,6 +60,12 @@ test('Windows empaqueta el isotipo de Vera en la aplicación y el instalador', (
 test('la lectura de PDF no condiciona el arranque de una biblioteca', () => {
   assert.doesNotMatch(documentReader, /^import .* from 'pdf-parse';/m);
   assert.match(documentReader, /const \{ PDFParse \} = await import\('pdf-parse'\)/);
+});
+
+test('Desktop conserva junto al bundle el trabajador que PDF.js carga en ejecución', () => {
+  assert.match(desktopBuilder, /pdf-parse\/dist\/pdf-parse\/esm\/pdf\.worker\.mjs/);
+  assert.match(desktopBuilder, /`\$\{outdir\}\/pdf\.worker\.mjs`/);
+  assert.match(packageVerifier, /\/dist\/desktop\/pdf\.worker\.mjs/);
 });
 
 test('Desktop compone PDF y Mermaid con el Chromium incorporado', () => {

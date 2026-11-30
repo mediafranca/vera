@@ -276,7 +276,7 @@ Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
 [CONTRIBUTING.es.md](CONTRIBUTING.es.md) y [NOTICE.es](NOTICE.es).
 
 <p align="center">
-  <img src="https://vera.mediafranca.net/assets/raised-fist.svg" width="104" alt="Puño alzado">
+  <img src="packages/web/public/assets/raised-fist.svg" width="104" alt="Puño alzado">
 </p>
 
 <p align="center"><strong>Soberanía digital</strong></p>
@@ -287,15 +287,20 @@ Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
   <a href="https://commons.wikimedia.org/w/index.php?curid=65787095">Wikimedia Commons</a>.</small>
 </p>
 
-<p align="center">
+<div align="center">
   <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
-</p>
-
-<p align="center">Vera, Vera Conecta y Vera Clip son una iniciativa de <a href="https://mediafranca.net/">MediaFranca</a>.</p>
-
-[![CI Desktop](https://github.com/mediafranca/vera/actions/workflows/desktop.yml/badge.svg)](https://github.com/mediafranca/vera/actions/workflows/desktop.yml)
-[![GitHub release](https://img.shields.io/github/v/release/mediafranca/vera?include_prereleases)](https://github.com/mediafranca/vera/releases)
-[![Licencia](https://img.shields.io/github/license/mediafranca/vera)](LICENSE)
-[![Discusiones](https://img.shields.io/github/discussions/mediafranca/vera)](https://github.com/mediafranca/vera/discussions)
-[![Issues abiertos](https://img.shields.io/github/issues/mediafranca/vera)](https://github.com/mediafranca/vera/issues)
-[![Último commit](https://img.shields.io/github/last-commit/mediafranca/vera)](https://github.com/mediafranca/vera/commits/main)
+  <p>
+    <a href="https://github.com/mediafranca/vera">Vera</a> ·
+    <a href="https://github.com/mediafranca/vera-conecta">Vera Conecta</a> ·
+    <a href="https://github.com/mediafranca/vera-clip">Vera Clip</a>
+  </p>
+  <p>Tres repositorios, una iniciativa de <a href="https://mediafranca.net/">MediaFranca</a>.</p>
+  <p>
+    <a href="https://github.com/mediafranca/vera/actions/workflows/desktop.yml"><img src="https://github.com/mediafranca/vera/actions/workflows/desktop.yml/badge.svg" alt="CI Desktop"></a>
+    <a href="https://github.com/mediafranca/vera/releases"><img src="https://img.shields.io/github/v/release/mediafranca/vera?include_prereleases" alt="GitHub release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/mediafranca/vera" alt="Licencia"></a>
+    <a href="https://github.com/mediafranca/vera/discussions"><img src="https://img.shields.io/github/discussions/mediafranca/vera" alt="Discusiones"></a>
+    <a href="https://github.com/mediafranca/vera/issues"><img src="https://img.shields.io/github/issues/mediafranca/vera" alt="Issues abiertos"></a>
+    <a href="https://github.com/mediafranca/vera/commits/main"><img src="https://img.shields.io/github/last-commit/mediafranca/vera" alt="Último commit"></a>
+  </p>
+</div>

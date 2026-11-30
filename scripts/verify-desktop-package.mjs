@@ -17,6 +17,9 @@ if (archives.length === 0) throw new Error('el paquete Desktop no dejó ningún 
 
 for (const archive of archives) {
   const files = listPackage(archive).map((path) => path.replaceAll('\\', '/'));
+  if (!files.includes('/dist/desktop/pdf.worker.mjs')) {
+    throw new Error(`${archive} no contiene el trabajador de PDF.js`);
+  }
   const hasBridge = files.includes('/node_modules/@napi-rs/canvas/index.js');
   const native = files.filter((path) =>
     path.startsWith('/node_modules/@napi-rs/canvas-') && path.endsWith('.node')

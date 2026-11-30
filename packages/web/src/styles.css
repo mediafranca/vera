@@ -7196,6 +7196,7 @@ body.settings-open #text {
 .document-import-drop { padding: .9rem; text-align: center; color: var(--text-dim); border: 1px dashed var(--rule); border-radius: .45rem; }
 .document-import-drop[data-over='true'] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
 .document-import-summary { font-weight: 600; color: var(--text) !important; }
+.document-import-progress { width: 100%; accent-color: var(--accent); }
 .document-import-table-scroll { max-height: 42dvh; overflow: auto; border: 1px solid var(--rule); border-radius: .45rem; }
 .document-import-table { width: 100%; border-collapse: collapse; font-size: .76rem; }
 .document-import-table th,
