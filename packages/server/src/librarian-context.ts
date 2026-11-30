@@ -38,7 +38,7 @@ interface ContextPage extends Provenance {
   id: PageId;
   title: string;
   reasons: string[];
-  found_by: Array<'graph_neighbour' | 'text_match'>;
+  found_by: Array<'principal_identity' | 'graph_neighbour' | 'text_match'>;
   distance: number | null;
   path: ContextPathStep[];
   score: number;
@@ -432,6 +432,7 @@ export function composeLibrarianContextReceipt(input: {
   request: string;
   policy: LibrarianContextPolicy;
   canRead?: (page: PageId) => boolean;
+  principalPages?: PageId[];
   cursor?: string | null;
   asOfSequence?: number | null;
   currentSequence?: number;
@@ -513,10 +514,34 @@ export function composeLibrarianContextReceipt(input: {
     : null;
   const macro = new Map<PageId, {
     id: PageId; title: string; reasons: string[];
-    found_by: Array<'graph_neighbour' | 'text_match'>;
+    found_by: Array<'principal_identity' | 'graph_neighbour' | 'text_match'>;
     distance: number | null; path: ContextPathStep[];
     score: number; signals: ContextRankingSignal[]; excerpts: ContextExcerpt[];
   }>();
+  for (const principalPageId of [...new Set(input.principalPages ?? [])]) {
+    if (principalPageId === page.id || !canRead(principalPageId)) continue;
+    const principalPage = input.graph.page(principalPageId);
+    if (principalPage === undefined) continue;
+    macro.set(principalPageId, {
+      id: principalPageId,
+      title: principalPage.title,
+      reasons: ['página Persona vinculada a quien solicita'],
+      found_by: ['principal_identity'],
+      distance: null,
+      path: [],
+      score: 2_000,
+      signals: [{
+        kind: 'graph_distance', contribution: 2_000,
+        detail: 'identidad semántica prioritaria de la persona principal',
+      }],
+      excerpts: input.graph.blocksOf(principalPageId).slice(0, 6).map((block) => ({
+        content: block.content,
+        block: block.stableId,
+        field: 'identity_profile',
+        ...provenance(input.graph, { block: block.stableId }),
+      })),
+    });
+  }
   for (const node of neighbourhood?.nodes ?? []) {
     if (node.page === page.id || !canRead(node.page)) continue;
     const neighbour = input.graph.page(node.page);
@@ -562,7 +587,7 @@ export function composeLibrarianContextReceipt(input: {
         if (found === undefined) continue;
         const entry = macro.get(hit.page) ?? {
           id: hit.page, title: found.title, reasons: [],
-          found_by: [] as Array<'graph_neighbour' | 'text_match'>,
+          found_by: [] as Array<'principal_identity' | 'graph_neighbour' | 'text_match'>,
           distance: null, path: [], score: 0, signals: [], excerpts: [],
         };
         if (!entry.reasons.includes('coincidencia textual con la solicitud')) {
@@ -598,7 +623,7 @@ export function composeLibrarianContextReceipt(input: {
     a.title.localeCompare(b.title) || a.id.localeCompare(b.id)).map((entry) => ({
       ...entry, ...provenance(input.graph, { page: entry.id }),
       properties: input.graph.propertiesOf(entry.id).map((one) => ({ key: one.key, value: one.value })),
-      excerpts: entry.excerpts.slice(0, 3),
+      excerpts: entry.excerpts.slice(0, entry.found_by.includes('principal_identity') ? 6 : 3),
     }));
 
   const selectionDigest = digest({

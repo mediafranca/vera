@@ -40,6 +40,8 @@ describe('arquitectura de configuración', () => {
     assert.match(shell, /id="settings" aria-label="Centro de Vera"/);
     assert.match(main, /openLibrarianConversation\(openView, callbacksFor\(openView\), \{ kind: 'library' \}\)/);
     assert.match(main, /workspace\.scheme === 'dark' \? 'light' : 'dark'/);
+    assert.match(settings, /fetch\('\/human-auth\/me'\)[\s\S]*fetch\('\/human-identity'\)/);
+    assert.match(settings, /identityLink\.href = '\/mi-perfil'/);
   });
 
   it('busca sólo ajustes operables desde un campo transversal', () => {
@@ -118,7 +120,7 @@ describe('arquitectura de configuración', () => {
   });
 
   it('reúne identidad, materiales y continuidad en Biblioteca', () => {
-    assert.match(settings, /async function drawLibrary[\s\S]*drawInstanceConfiguration[\s\S]*drawDesktopUpdates[\s\S]*drawPortability/);
+    assert.match(settings, /async function drawLibrary[\s\S]*drawDesktopUpdates[\s\S]*drawInstanceConfiguration[\s\S]*drawPortability/);
     assert.doesNotMatch(settings, /function drawSystem/);
     assert.doesNotMatch(settings, /Pendiente/);
     assert.match(settings, /api\.instanceProfile/);

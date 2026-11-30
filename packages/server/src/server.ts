@@ -3974,9 +3974,13 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         }
       }
       const runtime = librarianRuntimeConfiguration(store);
+      const principalPages = conversationalHuman === null
+        ? []
+        : humanIdentityProfile(store, conversationalHuman).semanticPeople.map((person) => person.id);
       const snapshot = composeLibrarianContext({
         graph,
         participant: librarianAgent,
+        principalPages,
         page: page.id,
         focus: block?.stableId ?? null,
         request: text,

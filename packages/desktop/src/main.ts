@@ -1,4 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import {
+  app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell,
+  type MenuItemConstructorOptions,
+} from 'electron';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -176,6 +179,73 @@ async function checkLatestDesktopRelease(): Promise<DesktopUpdateCheck> {
     releaseUrl,
     automaticInstallation: automaticUpdateEnvironment(),
   };
+}
+
+async function showDesktopUpdateDialog(): Promise<void> {
+  try {
+    const result = await checkLatestDesktopRelease();
+    if (!result.updateAvailable) {
+      await dialog.showMessageBox(window ?? undefined, {
+        type: 'info', title: 'Vera está al día',
+        message: `Vera ${result.currentVersion} es la última versión estable.`,
+        buttons: ['Entendido'], noLink: true,
+      });
+      return;
+    }
+    const choice = await dialog.showMessageBox(window ?? undefined, {
+      type: 'info', title: 'Actualización disponible',
+      message: `Vera ${result.latestVersion} está disponible.`,
+      detail: 'La memoria está separada del programa y no será reemplazada al actualizar.',
+      buttons: ['Abrir descarga', 'Más tarde'], defaultId: 0, cancelId: 1, noLink: true,
+    });
+    if (choice.response === 0) await shell.openExternal(result.releaseUrl);
+  } catch (error) {
+    await dialog.showMessageBox(window ?? undefined, {
+      type: 'warning', title: 'No se pudo buscar la actualización',
+      message: 'Vera no pudo consultar la última release estable.',
+      detail: error instanceof Error ? error.message : 'Error desconocido',
+      buttons: ['Entendido'], noLink: true,
+    });
+  }
+}
+
+function installApplicationMenu(): void {
+  const update: MenuItemConstructorOptions = {
+    label: 'Buscar actualizaciones…',
+    click: () => { void showDesktopUpdateDialog(); },
+  };
+  const edit: MenuItemConstructorOptions = {
+    label: 'Editar', submenu: [
+      { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+      { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+    ],
+  };
+  const view: MenuItemConstructorOptions = {
+    label: 'Ver', submenu: [
+      { role: 'reload' }, { role: 'forceReload' }, { type: 'separator' },
+      { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
+      { role: 'togglefullscreen' },
+    ],
+  };
+  const template: MenuItemConstructorOptions[] = process.platform === 'darwin'
+    ? [
+        { label: app.name, submenu: [
+          { role: 'about' }, update, { type: 'separator' }, { role: 'services' },
+          { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+          { type: 'separator' }, { role: 'quit' },
+        ] },
+        edit,
+        view,
+        { label: 'Ventana', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }] },
+      ]
+    : [
+        { label: 'Archivo', submenu: [{ role: 'quit' }] },
+        edit,
+        view,
+        { label: 'Ventana', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+        { label: 'Ayuda', submenu: [update] },
+      ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 /** Compone el papel con el Chromium que Electron ya distribuye. */
@@ -599,6 +669,8 @@ function createWindow(): void {
     if (url.startsWith('http://') || url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
   });
+
+  installApplicationMenu();
 
   if (databaseExists()) void startVera();
   else void window.loadFile(setupPage);

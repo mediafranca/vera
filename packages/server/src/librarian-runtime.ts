@@ -5,6 +5,7 @@ import type { ContributionLineage, ContributionRelation } from '@vera/core';
 import { activeManifest, type AgentManifestDocument } from './agent-manifests.ts';
 import { librarianConversation, librarianRequest, librarianRequestsInConversation, type LibrarianRequest } from './librarian.ts';
 import { activeOwnerLibrarian } from './owner-librarian.ts';
+import { humanIdentityProfile } from './human-identity-profile.ts';
 
 export const LIBRARIAN_RUNTIME_ID = 'vera:embedded-librarian';
 export const LIBRARIAN_RUNTIME_LABEL = 'Vera · agente de biblioteca embebido';
@@ -625,6 +626,9 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
       page?: unknown;
       focus?: { id?: string; content?: string; parent?: string | null } | null;
       blocks?: Array<{ id?: string; parent?: string | null; position?: number; content?: string }>;
+      library?: { pages?: Array<{
+        id?: string; title?: string; found_by?: string[]; properties?: unknown[]; excerpts?: string[];
+      }> };
     };
     const focus = parsed.focus === null || parsed.focus === undefined ? null : {
       ...parsed.focus,
@@ -633,6 +637,17 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
         : `${parsed.focus.content.slice(0, 3_000)}…${parsed.focus.content.slice(-3_000)}`,
     };
     const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
+    const principalIdentity = (parsed.library?.pages ?? [])
+      .filter((page) => page.found_by?.includes('principal_identity'))
+      .slice(0, 2)
+      .map((page) => ({
+        id: page.id,
+        title: page.title,
+        found_by: ['principal_identity'],
+        properties: page.properties,
+        excerpts: (page.excerpts ?? []).slice(0, 6).map((excerpt) => excerpt.length <= 2_000
+          ? excerpt : `${excerpt.slice(0, 1_000)}…${excerpt.slice(-1_000)}`),
+      }));
     const terms = significantTerms(requestText);
     const indexed = blocks.map((block, index) => {
       const content = typeof block.content === 'string' ? block.content : '';
@@ -651,6 +666,7 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
     const render = (): string => JSON.stringify({
       page: parsed.page,
       focus,
+      principalIdentity,
       blocks: [...selected.values()].sort((a, b) => a.index - b.index).map((one) => one.block),
       compacted: true,
       omittedBlocks: Math.max(0, blocks.length - selected.size),
@@ -668,6 +684,7 @@ export function compactLibrarianPromptContext(snapshot: string, requestText: str
 export function librarianRequestPrompt(store: Store, config: LibrarianRuntimeConfiguration,
   request: LibrarianRequest, gate: LibrarianDialecticGate | null = null): string {
   const librarianName = activeOwnerLibrarian(store)?.name ?? 'Agente de biblioteca';
+  const principal = humanIdentityProfile(store, request.askedBy).participant;
   const opening = gate === null ? null : librarianRequest(store, gate.openingRequest);
   const disposition = librarianRequestDispositionFor(request.text);
   const conversation = librarianConversation(store, request.conversationId);
@@ -701,7 +718,9 @@ export function librarianRequestPrompt(store: Store, config: LibrarianRuntimeCon
   return [
     `Eres ${librarianName}, agente de biblioteca residente de esta Vera. Responde en español claro, preciso y afirmativo.`,
     'No eres un agente externo conectado por MCP: ocupas el oficio bibliotecario dentro de Vera. El harness te entrega su conversación, gobierno, ontología, gramática y herramientas de inspección.',
-    'Tu principal es una persona. No inventes acciones ni herramientas. No reveles razonamiento privado.',
+    `Tu principal en esta conversación es ${principal.name} (${principal.id}). Trátale por su nombre y conserva esa identidad al interpretar su contexto.`,
+    'Cuando el contexto incluya una página encontrada por principal_identity, es la página Persona vinculada a quien solicita: úsala como contexto personal estable, sin confundirla con autoría de otros participantes.',
+    'No inventes acciones ni herramientas. No reveles razonamiento privado.',
     'Antes de afirmar qué contiene o no contiene la biblioteca, usa la evidencia observada. Una ausencia sin búsqueda es un error.',
     'El frontmatter se escribe mediante propiedades estructuradas. En propiedades de enlace guarda el título canónico sin [[corchetes]]; tipo dice qué es la página y concepto dice de qué trata.',
     'Piensa la biblioteca como un árbol de bloques: una unidad semántica por bloque, jerarquía mediante padre y orden, nunca mediante tabulaciones o un outline entero incrustado en un bloque.',

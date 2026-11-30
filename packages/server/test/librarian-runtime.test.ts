@@ -90,6 +90,7 @@ describe('frontera formativa de la dialéctica', () => {
     write('page:source', { kind: 'create_page', stableId: 'page:source', title: 'Fuente', visibility: 'private' });
     write('page:macro', { kind: 'create_page', stableId: 'page:macro', title: 'Diseño participativo', visibility: 'private' });
     write('page:search', { kind: 'create_page', stableId: 'page:search', title: 'Talleres', visibility: 'private' });
+    write('page:person', { kind: 'create_page', stableId: 'page:person', title: 'Herbert Spencer', visibility: 'private' });
     write('block:parent', { kind: 'create_block', stableId: 'block:parent', page: 'page:source', parent: null, position: 0,
       content: 'Marco del proyecto [[Diseño participativo]]' });
     write('block:focus', { kind: 'create_block', stableId: 'block:focus', page: 'page:source', parent: 'block:parent', position: 0,
@@ -100,10 +101,13 @@ describe('frontera formativa de la dialéctica', () => {
       content: 'Los talleres conectan investigación y práctica.' });
     write('block:search', { kind: 'create_block', stableId: 'block:search', page: 'page:search', parent: null, position: 0,
       content: 'Un inventario independiente de talleres.' });
+    write('block:person', { kind: 'create_block', stableId: 'block:person', page: 'page:person', parent: null, position: 0,
+      content: 'Diseñador de interacción y profesor.' });
     const snapshot = composeLibrarianContext({
       graph, participant: 'participant:lucienne', page: 'page:source', focus: 'block:focus',
+      principalPages: ['page:person'],
       request: 'Relaciona este pasaje con los talleres de diseño participativo.',
-      policy: { budgetCharacters: 8_000, neighbourDepth: 1, searchLimit: 8 },
+      policy: { budgetCharacters: 12_000, neighbourDepth: 1, searchLimit: 8 },
     });
     const parsed = JSON.parse(snapshot) as LibrarianContextReceipt;
     assert.equal(parsed.version, 6);
@@ -112,6 +116,8 @@ describe('frontera formativa de la dialéctica', () => {
     assert.ok(parsed.blocks.some((block) => block.id === 'block:sibling'));
     assert.ok(parsed.library.pages.some((page) => page.id === 'page:macro' && page.reasons.some((reason) => reason.includes('vecindad'))));
     assert.ok(parsed.library.pages.some((page) => page.id === 'page:search' && page.reasons.includes('coincidencia textual con la solicitud')));
+    assert.ok(parsed.library.pages.some((page) => page.id === 'page:person' &&
+      page.found_by.includes('principal_identity') && page.excerpts.includes('Diseñador de interacción y profesor.')));
     assert.ok(parsed.library.pages.every((page) => page.score > 0 && page.signals.length > 0));
     assert.ok(parsed.library.pages.every((page) => page.score ===
       page.signals.reduce((sum, signal) => sum + signal.contribution, 0)));
@@ -123,7 +129,7 @@ describe('frontera formativa de la dialéctica', () => {
     const textRank = parsed.library.pages.find((page) => page.id === 'page:search')?.score ?? 0;
     assert.ok(graphRank > textRank,
       'la relación solicitada debe sobrevivir al presupuesto antes que texto incidental');
-    assert.equal(parsed.selection.budgetCharacters, 8_000);
+    assert.equal(parsed.selection.budgetCharacters, 12_000);
     assert.equal(parsed.used.characters, snapshot.length);
     assert.equal(parsed.selection.usedCharacters, snapshot.length);
     assert.ok(parsed.items.every((item) => parsed.within.includes(item.kind === 'block' ? item.page : item.id)));
@@ -138,8 +144,9 @@ describe('frontera formativa de la dialéctica', () => {
     assert.equal(exposure.delivered.length, parsed.used.identities);
     assert.equal(composeLibrarianContext({
       graph, participant: 'participant:lucienne', page: 'page:source', focus: 'block:focus',
+      principalPages: ['page:person'],
       request: 'Relaciona este pasaje con los talleres de diseño participativo.',
-      policy: { budgetCharacters: 8_000, neighbourDepth: 1, searchLimit: 8 },
+      policy: { budgetCharacters: 12_000, neighbourDepth: 1, searchLimit: 8 },
     }), snapshot, 'la misma consulta sobre la misma revisión debe producir el mismo recibo');
     const selection = librarianSelectionReceipt(snapshot);
     assert.deepEqual(selection.authorizedUniverse, parsed.within);
@@ -480,6 +487,28 @@ describe('runtime embebido de la bibliotecaria', () => {
         'propose_edit', 'propose_page_properties', 'apply_approved_edit',
       ]);
 
+      const personMade = await call('/operations', { method: 'POST', body: {
+        originId: 'runtime-test:person', participant: owner.id,
+        change: { kind: 'create_page', title: owner.name, visibility: 'private' },
+      } });
+      assert.equal(personMade.status, 201, JSON.stringify(personMade.json));
+      const personPage = personMade.json['subjectId'] as string;
+      for (const [propertyKey, propertyValue] of [
+        ['tipo', 'Persona'], ['identidad participante', owner.id],
+      ]) {
+        const property = await call('/operations', { method: 'POST', body: {
+          originId: `runtime-test:person:${propertyKey}`, participant: owner.id,
+          change: { kind: 'set_property', page: personPage, propertyKey, propertyValue },
+        } });
+        assert.equal(property.status, 201, JSON.stringify(property.json));
+      }
+      const biography = await call('/operations', { method: 'POST', body: {
+        originId: 'runtime-test:person:biography', participant: owner.id,
+        change: { kind: 'create_block', page: personPage, parent: null, position: 0,
+          content: 'Diseñadora de interacción y profesora.' },
+      } });
+      assert.equal(biography.status, 201, JSON.stringify(biography.json));
+
       const made = await call('/operations', { method: 'POST', body: {
         originId: 'runtime-test:page', participant: owner.id,
         change: { kind: 'create_page', title: 'Consulta a Aster', visibility: 'private' },
@@ -504,6 +533,9 @@ describe('runtime embebido de la bibliotecaria', () => {
       assert.ok((answered['events'] as Array<Record<string, string>>)
         .some((event) => event.text === 'Aster leyó la solicitud'));
       assert.match(inferencePrompt, /Eres Aster, agente de biblioteca residente de esta Vera/);
+      assert.match(inferencePrompt, new RegExp(`Tu principal en esta conversación es ${owner.name}`));
+      assert.match(inferencePrompt, /principal_identity/);
+      assert.match(inferencePrompt, /Diseñadora de interacción y profesora/);
       assert.match(inferencePrompt, /"max_output_tokens":2400/);
       const pageView = await call(`/pages/${encodeURIComponent(page)}`);
       assert.match(JSON.stringify(pageView.json), /Respuesta de Aster/);
