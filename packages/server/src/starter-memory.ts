@@ -402,6 +402,16 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
 
     let applied = 0;
     let duplicates = 0;
+    const installedStarterVersion = newGraph
+      ? 0
+      : graph.pageTitled('VERA: Diagnóstico') !== undefined
+      ? 6
+      : graph.pageTitled('Formateo de página') !== undefined
+      ? 5
+      : ['VERA: Propiedades', 'VERA: Objetos', 'VERA: Relaciones']
+          .some((title) => graph.pageTitled(title) !== undefined)
+      ? 2
+      : 1;
     if (newGraph) {
       const installedAt = options.installation?.installedAt ?? Date.now();
       const day = localDay(installedAt);
@@ -436,13 +446,12 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
     }
     for (const source of STARTER_CHANGES) {
       const entry = forProfile(source, profile);
-      // Las entradas sin versión describen el contenido de una instalación
-      // nueva. Una biblioteca histórica puede tener páginas equivalentes con
-      // otros IDs estables; volver a sembrarlas convertiría una actualización
-      // en un conflicto de títulos. Las adiciones versionadas, en cambio, son
-      // migraciones deliberadamente aditivas y sí deben alcanzar corpus ya
-      // constituidos.
-      if (!newGraph && entry.version === undefined) {
+      // Una biblioteca histórica puede tener cada generación de páginas
+      // iniciales con IDs propios. El título visible permite reconocer el piso
+      // ya instalado; sólo se ejecutan generaciones posteriores completas.
+      // Así no se mezcla media versión nueva con una página rectora antigua ni
+      // se convierte una actualización en un conflicto de títulos.
+      if (!newGraph && (entry.version ?? 1) <= installedStarterVersion) {
         duplicates += 1;
         continue;
       }
