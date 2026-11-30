@@ -646,6 +646,14 @@ surface LibrarianRuntimeAdministration {
         -- FFmpeg y síntesis en segundo plano. Sólo muestra como comprobadas las
         -- rutas observadas y nunca pisa una edición iniciada mientras esperaba.
 
+    @guarantee VoiceRuntimePathsStayWithTheirDevice
+        -- Rutas a ejecutables, modelos y cachés de STT/TTS se guardan en el
+        -- almacén local del dispositivo, sobreviven al reinicio y no viajan con
+        -- la biblioteca a una máquina donde serían falsas. Elegir un archivo o
+        -- editar un campo activa Comprobar y guardar; sin cambios la acción dice
+        -- Configuración guardada. Guardar conserva primero los valores y luego
+        -- muestra qué motor, modelo o ruta no pudo comprobarse.
+
     @guarantee LargePagesAndManifestsDoNotOverflowTheModelContext
         -- La solicitud y el manifiesto permanecen íntegros como recibos durables,
         -- pero el prompt recibe proyecciones acotadas que priorizan identidad,

@@ -34,6 +34,8 @@ describe('custodia Desktop del secreto de la bibliotecaria', () => {
     const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
     assert.match(main, /voiceConfiguration: desktopVoiceConfiguration\(\)/);
     assert.match(main, /path: voiceConfigurationPath/);
+    assert.match(main, /voiceConfigurationPath = join\(deviceRoot, 'voice', 'voice\.json'\)/);
+    assert.match(main, /copyFileSync\(legacyVoiceConfigurationPath, voiceConfigurationPath\)/);
     assert.match(main, /diagnoseSpeechToText/);
     assert.match(main, /diagnoseTextToSpeech/);
     assert.match(main, /transcriberDiagnosis\(\{ model: 'small' \}\)/);

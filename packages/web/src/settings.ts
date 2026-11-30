@@ -2044,6 +2044,13 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
       const form = document.createElement('form');
       form.className = 'voice-path-form';
       const inputs = new Map<keyof VoiceRuntimePaths, HTMLInputElement>();
+      let savePaths: HTMLButtonElement | null = null;
+      const markPathsDirty = (): void => {
+        localRevision += 1;
+        if (savePaths === null) return;
+        savePaths.disabled = false;
+        savePaths.textContent = 'Comprobar y guardar';
+      };
       const pathField = (
         key: keyof VoiceRuntimePaths,
         label: string,
@@ -2054,12 +2061,15 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         const name = document.createElement('span'); name.textContent = label;
         const entry = document.createElement('span'); entry.className = 'voice-path-entry';
         const input = document.createElement('input'); input.type = 'text'; input.value = state.paths[key];
-        input.addEventListener('input', () => { localRevision += 1; });
+        input.addEventListener('input', markPathsDirty);
         input.autocomplete = 'off'; input.spellcheck = false; inputs.set(key, input); entry.append(input);
         if (picker !== null && canChoose) {
           const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = 'Buscar…';
           choose.addEventListener('click', () => void picker.choosePath(key).then((path) => {
-            if (path !== null) input.value = path;
+            if (path !== null) {
+              input.value = path;
+              markPathsDirty();
+            }
           }));
           entry.append(choose);
         }
@@ -2080,7 +2090,7 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         group('Escuchar · rutas y modelo',
           pathField('ffmpeg', 'Conversor de audio', 'Ruta a ffmpeg; déjala vacía para buscarlo en PATH.'),
           pathField('speechToTextEngine', 'Motor STT', 'Ruta al ejecutable whisper-cli; vacía usa la detección automática.'),
-          pathField('speechToTextModel', 'Modelo STT', 'Archivo ggml del modelo de Whisper.'),
+          pathField('speechToTextModel', 'Modelo STT', 'Archivo ggml para whisper.cpp o nombre de modelo —por ejemplo small— para OpenAI Whisper.'),
           pathField('speechToTextLanguage', 'Idioma', 'Código de idioma que recibe Whisper.', false),
         ),
         group('Hablar · runtime y voz',
@@ -2091,14 +2101,20 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
           pathField('textToSpeechCacheRoot', 'Caché de audio', 'Carpeta regenerable; en contenedores conviene ubicarla bajo /data.'),
         ),
       );
-      const savePaths = document.createElement('button'); savePaths.type = 'submit'; savePaths.className = 'settings-action';
-      savePaths.textContent = 'Guardar rutas y comprobar'; form.append(savePaths);
+      savePaths = document.createElement('button'); savePaths.type = 'submit'; savePaths.className = 'settings-action';
+      savePaths.textContent = 'Configuración guardada'; savePaths.disabled = true; form.append(savePaths);
       form.addEventListener('submit', (event) => {
-        event.preventDefault(); savePaths.disabled = true;
+        event.preventDefault();
+        if (savePaths === null) return;
+        savePaths.disabled = true;
+        savePaths.textContent = 'Comprobando y guardando…';
         const paths = Object.fromEntries([...inputs].map(([key, input]) => [key, input.value.trim()])) as unknown as VoiceRuntimePaths;
         void save({ paths }).catch((error: unknown) => {
           window.alert(error instanceof Error ? error.message : 'No se pudo guardar la configuración de voz.');
-          savePaths.disabled = false;
+          if (savePaths !== null) {
+            savePaths.disabled = false;
+            savePaths.textContent = 'Comprobar y guardar';
+          }
         });
       });
       panel.append(form);

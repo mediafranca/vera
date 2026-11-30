@@ -3,7 +3,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron';
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -67,8 +67,12 @@ const conectaSecretPath = join(dataRoot, 'secrets', 'vera-conecta.bin');
 const librarianSecretPath = join(deviceRoot, 'secrets', 'vera-librarian.bin');
 const legacyLibrarianSecretPath = join(dataRoot, 'secrets', 'vera-librarian.bin');
 const diagnosticLogPath = join(deviceRoot, 'logs', 'vera-desktop.log');
-const voiceConfigurationPath = join(dataRoot, 'data', 'voice.json');
-const voiceRuntimeRoot = join(dataRoot, 'voice');
+const legacyVoiceConfigurationPath = join(dataRoot, 'data', 'voice.json');
+const voiceConfigurationPath = join(deviceRoot, 'voice', 'voice.json');
+const legacyVoiceRuntimeRoot = join(dataRoot, 'voice');
+const voiceRuntimeRoot = existsSync(legacyVoiceRuntimeRoot)
+  ? legacyVoiceRuntimeRoot
+  : join(deviceRoot, 'voice', 'runtime');
 const voiceSetupRoot = app.isPackaged ? join(process.resourcesPath, 'voice-setup') : join(ROOT, 'scripts');
 const externalEditsRoot = join(dataRoot, 'external-edits');
 const externalEditorsPath = join(dataRoot, 'external-editors.json');
@@ -87,6 +91,19 @@ const recordDiagnostic = (kind: string, detail: string): void => {
     // El diagnóstico nunca impide abrir la biblioteca.
   }
 };
+
+// Las rutas a ejecutables y modelos pertenecen al equipo, no a la biblioteca.
+// La primera apertura posterior a la migración conserva la configuración
+// anterior, pero deja de copiarla junto al corpus a otra instalación.
+if (!existsSync(voiceConfigurationPath) && existsSync(legacyVoiceConfigurationPath)) {
+  try {
+    mkdirSync(dirname(voiceConfigurationPath), { recursive: true });
+    copyFileSync(legacyVoiceConfigurationPath, voiceConfigurationPath);
+    recordDiagnostic('voice.configuration.migrated', 'configuración física trasladada al almacén del dispositivo');
+  } catch (error) {
+    recordDiagnostic('voice.configuration.migration_failed', error instanceof Error ? error.message : String(error));
+  }
+}
 
 const EXTERNAL_EDITOR_KEYS = new Set([
   'markdown', 'mermaid', 'svg', 'html', 'javascript', 'process', 'mediawiki', 'code',

@@ -77,7 +77,9 @@ describe('arquitectura de configuración', () => {
     assert.match(settings, /'Hablar · text-to-speech'/);
     assert.match(settings, /api\.configureVoice/);
     assert.match(settings, /Copiar instalación ·/);
-    assert.match(settings, /Guardar rutas y comprobar/);
+    assert.match(settings, /Configuración guardada/);
+    assert.match(settings, /Comprobar y guardar/);
+    assert.match(settings, /picker\.choosePath\(key\)[\s\S]*markPathsDirty\(\)/);
     assert.match(settings, /veraVoiceConfiguration/);
     assert.match(settings, /api\.voiceConfiguration\(false\)/);
     assert.match(settings, /Comprobando Whisper y FFmpeg en segundo plano/);
