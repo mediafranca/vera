@@ -951,9 +951,12 @@ export async function openLibrarianConversation(
   header.className = 'librarian-conversation-header';
   const identity = document.createElement('div');
   identity.className = 'librarian-conversation-identity';
-  const mark = document.createElement('span');
-  mark.className = 'librarian-dialog-mark';
-  mark.innerHTML = icon('vera');
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'librarian-conversation-back';
+  back.innerHTML = icon('chevron-left');
+  back.title = 'Volver a la página';
+  back.setAttribute('aria-label', back.title);
   const words = document.createElement('div');
   const kind = document.createElement('p');
   kind.className = 'configuration-surface-kind';
@@ -972,7 +975,7 @@ export async function openLibrarianConversation(
   });
   title.append(name);
   words.append(kind, title);
-  identity.append(mark, words);
+  identity.append(back, words);
   const sessionControls = document.createElement('div');
   sessionControls.className = 'librarian-conversation-sessions';
   const sessionTabs = document.createElement('div');
@@ -987,13 +990,7 @@ export async function openLibrarianConversation(
   historyList.className = 'librarian-conversation-history-list';
   history.append(historySummary, historyList);
   sessionControls.append(sessionTabs, history);
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'configuration-surface-back librarian-conversation-back';
-  close.textContent = '← Volver';
-  close.title = 'Volver a la página';
-  close.setAttribute('aria-label', close.title);
-  header.append(identity, close);
+  header.append(identity);
 
   const stream = document.createElement('section');
   stream.className = 'librarian-conversation-stream';
@@ -1325,7 +1322,7 @@ export async function openLibrarianConversation(
     }
   };
 
-  close.addEventListener('click', () => leave());
+  back.addEventListener('click', () => leave());
   const activateConversation = (id: string, control: HTMLButtonElement): void => {
     if (id === '' || id === view.conversation?.id) return;
     control.disabled = true;

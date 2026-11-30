@@ -141,11 +141,15 @@ describe('front matter habitable', () => {
     assert.match(source, /onOpenLibrarianSettings/);
     assert.match(source, /article\.setAttribute\('role', 'status'\)/);
     assert.match(conversation, /kind\.textContent = 'Conversación'/);
-    assert.match(conversation, /close\.textContent = '← Volver'/);
+    assert.match(conversation, /back\.innerHTML = icon\('chevron-left'\)/);
+    assert.match(conversation, /back\.addEventListener\('click', \(\) => leave\(\)\)/);
+    assert.doesNotMatch(conversation, /close\.textContent = '← Volver'/);
     assert.match(conversation, /surface\.append\(header, sessionControls, stream, form\)/);
     assert.doesNotMatch(conversation, /callbacks\.onReload/);
     assert.match(styles, /\.librarian-conversation-surface \{[\s\S]*?var\(--administration-width, 80rem\)/);
     assert.match(styles, /\.librarian-conversation-header \{[\s\S]*?border-bottom: 1px solid var\(--rule\);[\s\S]*?background: transparent;/);
+    assert.match(styles, /\.librarian-conversation-form \{[\s\S]*?background: transparent;/);
+    assert.match(styles, /\.librarian-conversation-composer \{[\s\S]*?border: 4px solid var\(--rule\);/);
     assert.match(styles, /#vera-root\.special-surface #text \{ box-sizing: border-box/);
     assert.doesNotMatch(styles, /\.librarian-conversation-sessions button,/);
     assert.match(styles, /\.librarian-conversation-tab:has/);
@@ -402,7 +406,7 @@ describe('barra de formato', () => {
       assert.match(source, new RegExp(`icon: '${name}'`));
     }
     assert.doesNotMatch(source, /icon: 'brackets'.*enlace interno/);
-    assert.match(styles, /\.format-bar \{[\s\S]*?z-index:\s*90;/);
+    assert.match(styles, /\.format-tools-row \{[\s\S]*?z-index:\s*var\(--z-overlay\);/);
     assert.match(styles, /\.format-action \.icon \{[\s\S]*?z-index:\s*2;/);
   });
 
