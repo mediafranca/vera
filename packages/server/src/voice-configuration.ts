@@ -37,6 +37,7 @@ export interface VoiceEngineDiagnosis {
 }
 
 export interface VoiceConfigurationView {
+  diagnosed: boolean;
   switches: VoiceSwitches;
   paths: VoiceRuntimePaths;
   speechToText: VoiceEngineDiagnosis & { effective: boolean; language: string };
@@ -103,12 +104,19 @@ export class VoiceConfiguration {
     return this.configuration;
   }
 
-  async view(): Promise<VoiceConfigurationView> {
+  async view(diagnose = true): Promise<VoiceConfigurationView> {
     const configuration = await this.read();
     const switches = configuration;
-    const speechToText = await this.options.diagnoseSpeechToText(configuration.paths);
-    const textToSpeech = this.options.diagnoseTextToSpeech(configuration.paths);
+    const speechToText = diagnose
+      ? await this.options.diagnoseSpeechToText(configuration.paths)
+      : { ready: false, engine: 'Whisper', language: configuration.paths.speechToTextLanguage,
+          paths: {}, missing: ['comprobación pendiente'] };
+    const textToSpeech = diagnose
+      ? this.options.diagnoseTextToSpeech(configuration.paths)
+      : { ready: false, engine: 'Síntesis local', voice: configuration.paths.textToSpeechVoice,
+          paths: {}, missing: ['comprobación pendiente'] };
     return {
+      diagnosed: diagnose,
       switches: {
         enabled: switches.enabled,
         speechToText: switches.speechToText,

@@ -78,6 +78,9 @@ describe('arquitectura de configuración', () => {
     assert.match(settings, /Copiar instalación ·/);
     assert.match(settings, /Guardar rutas y comprobar/);
     assert.match(settings, /veraVoiceConfiguration/);
+    assert.match(settings, /api\.voiceConfiguration\(false\)/);
+    assert.match(settings, /Comprobando Whisper y FFmpeg en segundo plano/);
+    assert.match(settings, /localRevision !== diagnosisRevision/);
   });
 
   it('reemplaza la explicación abstracta por controles y estados concretos', () => {
