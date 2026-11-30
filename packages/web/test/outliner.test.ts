@@ -128,6 +128,10 @@ describe('front matter habitable', () => {
   it('hace de la conversación una página bajo la barra con pestañas cerrables y detención real', () => {
     const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    const conversation = source.slice(
+      source.indexOf('export async function openLibrarianConversation'),
+      source.indexOf('function librarianInstruction'),
+    );
     assert.match(source, /role', 'tablist'/);
     assert.match(source, /aria-selected/);
     assert.match(source, /librarian-conversation-tab-close/);
@@ -136,8 +140,13 @@ describe('front matter habitable', () => {
     assert.doesNotMatch(source, /newSession|archiveSession|pauseRefresh/);
     assert.match(source, /onOpenLibrarianSettings/);
     assert.match(source, /article\.setAttribute\('role', 'status'\)/);
+    assert.match(conversation, /kind\.textContent = 'Conversación'/);
+    assert.match(conversation, /close\.textContent = '← Volver'/);
+    assert.match(conversation, /surface\.append\(header, sessionControls, stream, form\)/);
+    assert.doesNotMatch(conversation, /callbacks\.onReload/);
     assert.match(styles, /\.librarian-conversation-surface \{[\s\S]*?var\(--administration-width, 80rem\)/);
-    assert.match(styles, /grid-template-columns: minmax\(11rem, 1fr\) minmax\(0, 3fr\) auto/);
+    assert.match(styles, /#vera-root\.special-surface #text \{ box-sizing: border-box/);
+    assert.doesNotMatch(styles, /\.librarian-conversation-sessions button,/);
     assert.match(styles, /\.librarian-conversation-tab:has/);
     assert.match(source, /composer\.rows = 6/);
   });

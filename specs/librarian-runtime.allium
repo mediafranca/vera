@@ -633,18 +633,21 @@ surface LibrarianRuntimeAdministration {
 
     @guarantee ConversationOccupiesTheReadingSurface
         -- Conversar es una superficie primaria bajo la barra cotidiana de Vera,
-        -- con el ancho legible de Configuración. La identidad ocupa un cuarto de
-        -- la cabecera y enlaza a su administración; las conversaciones ocupan
-        -- los tres cuartos restantes como pastillas acumulables con una X.
+        -- con el ancho legible y el encabezado de página de Configuración. La
+        -- identidad enlaza a su administración; las conversaciones forman debajo
+        -- un rastro de pastillas acumulables con una X, sin fingir dos botones.
         -- Una conversación nace al enviar texto: no existe un botón Nueva que
         -- fabrique turnos vacíos. La X cierra la pestaña y el historial durable
-        -- sigue accesible. El compositor amplio, el contexto, Trabajando y
-        -- Detener permanecen abajo. Desktop no crea otra interfaz.
+        -- sigue accesible. Enter envía y conserva la superficie abierta. El
+        -- compositor amplio, el contexto, Trabajando y Detener permanecen abajo.
+        -- Desktop no crea otra interfaz.
 
     @guarantee VoiceSettingsOpenBeforeSlowLocalDiscoveryFinishes
         -- Voz presenta primero la configuración guardada y diagnostica Whisper,
-        -- FFmpeg y síntesis en segundo plano. Sólo muestra como comprobadas las
-        -- rutas observadas y nunca pisa una edición iniciada mientras esperaba.
+        -- FFmpeg y síntesis en segundo plano con un estado visible. Sólo muestra
+        -- como comprobadas las rutas observadas y nunca pisa una edición iniciada
+        -- mientras esperaba. Si falta STT abre sus rutas y Desktop permite elegir
+        -- el ejecutable y el modelo con el selector nativo del equipo.
 
     @guarantee VoiceRuntimePathsStayWithTheirDevice
         -- Rutas a ejecutables, modelos y cachés de STT/TTS se guardan en el
@@ -659,6 +662,12 @@ surface LibrarianRuntimeAdministration {
         -- pero el prompt recibe proyecciones acotadas que priorizan identidad,
         -- gobierno, foco, estructura y pasajes pertinentes. Una página o
         -- constitución grande no hace fallar una pregunta breve.
+
+    @guarantee CompatibleReasoningModelsStillCloseTheTurn
+        -- Si un endpoint compatible consume su salida en razonamiento después
+        -- de leer contexto o herramientas y deja vacía la respuesta visible,
+        -- Vera repite sólo el cierre con razonamiento desactivado. Conserva lo
+        -- ya leído y nunca vuelve a ejecutar por ello una herramienta o cambio.
 
     @guarantee TheHumanPrincipalAndTheirPersonPageAnchorEveryRequest
         -- El prompt nombra al participante humano que solicita y prioriza, bajo

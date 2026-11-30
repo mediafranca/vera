@@ -54,8 +54,8 @@ export const TOKEN_LABELS: Record<string, string> = {
 };
 
 export const DESIGN_LIBRARY_FORMAT = 'vera.designs';
-export const DESIGN_LIBRARY_VERSION = 2;
-export const DEFAULT_DESIGN_NAME = 'Vera';
+export const DESIGN_LIBRARY_VERSION = 3;
+export const DEFAULT_DESIGN_NAME = 'Vera Original';
 
 export interface SavedDesign {
   id: string;
@@ -148,11 +148,11 @@ export function kindOf(token: DesignToken): TokenKind {
  * es también a lo que vuelve «restablecer».
  */
 export const DEFAULT_TOKENS: DesignToken[] = [
-  { name: '--bg', light: '#e6ebe9', dark: '#2e0024' },
-  { name: '--bg-raised', light: '#e8ebf1', dark: '#390e30' },
-  { name: '--text', light: '#454f6e', dark: '#cde0cf' },
-  { name: '--text-dim', light: '#6b7080', dark: '#a4a696' },
-  { name: '--rule', light: '#454f6e21', dark: '#5220606e' },
+  { name: '--bg', light: '#e6ebe9', dark: '#290a22' },
+  { name: '--bg-raised', light: '#e8ebf1', dark: '#2c0c25' },
+  { name: '--text', light: '#454f6e', dark: '#cde0cf96' },
+  { name: '--text-dim', light: '#6b7080', dark: '#a4a6969c' },
+  { name: '--rule', light: '#454f6e21', dark: '#1e01176e' },
   { name: '--accent', light: '#a84a0b', dark: '#ee895d' },
   { name: '--node-central', light: '#045591', dark: '#ec5f22' },
   // El nodo es su nombre. El antiguo `--node-fill` pertenecía al modo de
@@ -200,7 +200,7 @@ export const DEFAULT_TOKENS: DesignToken[] = [
   // que debería pedir recompilar. Rige el texto y sólo el texto: la interfaz la
   // mide `--phone-scale` sobre la raíz, que son dos cosas distintas aunque
   // durante un tiempo pareciera que eran una.
-  { name: '--text-size', light: '15px', dark: '16px' },
+  { name: '--text-size', light: '15px', dark: '17px' },
   // La interlínea: cada cuánto cae una línea de texto.
   //
   // Es la retícula de base de toda la aplicación. De ella salen el ritmo de la
@@ -234,6 +234,26 @@ export const DEFAULT_TOKENS: DesignToken[] = [
   { name: '--font-body', light: PLEX_SANS, dark: PLEX_SANS },
   { name: '--font-ui', light: 'system-ui, sans-serif', dark: PLEX_SANS },
   { name: '--font-mono', light: PLEX_MONO, dark: 'ui-monospace, "SF Mono", Menlo, monospace' },
+];
+
+/** El segundo tema que acompaña cada instalación nueva de Vera. */
+export const LUCIENNE_TOKENS: DesignToken[] = [
+  { name: '--bg', light: '#e1e1df', dark: '#161316' },
+  { name: '--bg-raised', light: '#edede9', dark: '#272026' },
+  { name: '--text', light: '#37483b', dark: '#e7eae1c7' },
+  { name: '--text-dim', light: '#6b7080', dark: '#a7b49d' },
+  { name: '--rule', light: '#00000012', dark: '#0a03005c' },
+  { name: '--accent', light: '#bf4040', dark: '#fd8a58' },
+  { name: '--node-central', light: '#045591', dark: '#fb7c46cf' },
+  { name: '--node-text', light: '#393a3c', dark: '#acc8af' },
+  { name: '--link-stroke', light: '#89678666', dark: '#5a3f558a' },
+  { name: '--link-in', light: '#318dd3', dark: '#6fa8d0' },
+  { name: '--link-out', light: '#f57d2e', dark: '#ee895d' },
+  { name: '--warm', light: '#e6706a', dark: '#ec9d98' },
+  { name: '--voice', light: '#c0392b', dark: '#e05545' },
+  { name: '--success', light: '#2b7449', dark: '#73d69a' },
+  { name: '--warning', light: '#8a5912', dark: '#e0ae51' },
+  { name: '--danger', light: '#9f2525', dark: '#e06f67' },
 ];
 
 const IMPORT_BACKUP_KEY = 'vera.tokens.importBackup';
@@ -499,7 +519,8 @@ function parsedLibrary(source: string | null): DesignLibrary | null {
     const value = JSON.parse(source) as Omit<Partial<DesignLibrary>, 'version'> & {
       version?: number;
     };
-    if (value.format !== DESIGN_LIBRARY_FORMAT || (value.version !== 1 && value.version !== DESIGN_LIBRARY_VERSION)) return null;
+    if (value.format !== DESIGN_LIBRARY_FORMAT ||
+        (value.version !== 1 && value.version !== 2 && value.version !== DESIGN_LIBRARY_VERSION)) return null;
     if (!Array.isArray(value.designs) || value.designs.length === 0) return null;
     const designs = value.designs.flatMap((candidate): SavedDesign[] => {
       if (candidate === null || typeof candidate !== 'object') return [];
@@ -511,10 +532,14 @@ function parsedLibrary(source: string | null): DesignLibrary | null {
       }];
     });
     if (designs.length === 0) return null;
+    if ((value.version ?? 1) < DESIGN_LIBRARY_VERSION &&
+        !designs.some((design) => design.id === 'design:lucienne' || design.name.toLocaleLowerCase('es') === 'lucienne')) {
+      designs.push({ id: 'design:lucienne', name: 'Lucienne', tokens: coloursOf(LUCIENNE_TOKENS) });
+    }
     const active = designs.some((one) => one.id === value.active) ? value.active! : designs[0]!.id;
     const activeDesign = designs.find((one) => one.id === active) ?? designs[0]!;
     const original = (value.designs as SavedDesign[]).find((one) => one?.id === activeDesign.id)?.tokens;
-    const common = value.version === DESIGN_LIBRARY_VERSION && Array.isArray(value.common)
+    const common = (value.version ?? 1) >= 2 && Array.isArray(value.common)
       ? commonOf(value.common)
       : commonOf(normaliseTokens(original));
     return { format: DESIGN_LIBRARY_FORMAT, version: DESIGN_LIBRARY_VERSION, active, common, designs };
@@ -532,15 +557,21 @@ const designsKey = (): string => publicReading() ? PUBLIC_DESIGNS_KEY : DESIGNS_
 export function loadDesignLibrary(): DesignLibrary {
   const held = parsedLibrary(localStorage.getItem(designsKey()));
   if (held !== null) return held;
+  const legacy = localStorage.getItem(TOKENS_KEY);
+  const base = normaliseTokens(legacy);
   return {
     format: DESIGN_LIBRARY_FORMAT,
     version: DESIGN_LIBRARY_VERSION,
     active: 'design:vera',
-    common: commonOf(normaliseTokens(localStorage.getItem(TOKENS_KEY))),
+    common: commonOf(base),
     designs: [{
       id: 'design:vera',
       name: DEFAULT_DESIGN_NAME,
-      tokens: coloursOf(normaliseTokens(localStorage.getItem(TOKENS_KEY))),
+      tokens: coloursOf(base),
+    }, {
+      id: 'design:lucienne',
+      name: 'Lucienne',
+      tokens: coloursOf(LUCIENNE_TOKENS),
     }],
   };
 }
@@ -725,7 +756,12 @@ export async function syncPresentation(): Promise<boolean> {
   };
 
   if (remote.designTokens !== null) {
-    if (parsedLibrary(remote.designTokens) !== null) adopt(DESIGNS_KEY, remote.designTokens);
+    const library = parsedLibrary(remote.designTokens);
+    if (library !== null) {
+      const serialised = JSON.stringify(library);
+      adopt(DESIGNS_KEY, serialised);
+      if (serialised !== remote.designTokens) await push({ designTokens: serialised });
+    }
     else {
       adopt(TOKENS_KEY, remote.designTokens);
       if (localStorage.getItem(DESIGNS_KEY) !== null) {

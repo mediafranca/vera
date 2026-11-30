@@ -58,7 +58,7 @@ export interface PublicDesign {
 
 export interface PublicDesignLibrary {
   format: 'vera.designs';
-  version: 2;
+  version: 3;
   active: string;
   common: PublicDesignToken[];
   designs: PublicDesign[];
@@ -103,7 +103,8 @@ export function publicDesignLibrary(source: string | null | undefined): PublicDe
   } catch {
     return null;
   }
-  if (!isRecord(value) || value['format'] !== 'vera.designs' || value['version'] !== 2 ||
+  if (!isRecord(value) || value['format'] !== 'vera.designs' ||
+      (value['version'] !== 2 && value['version'] !== 3) ||
       !Array.isArray(value['designs'])) return null;
   const designs: PublicDesign[] = [];
   const seen = new Set<string>();
@@ -121,7 +122,7 @@ export function publicDesignLibrary(source: string | null | undefined): PublicDe
   const active = designs.some((design) => design.id === asked) ? asked : designs[0]!.id;
   return {
     format: 'vera.designs',
-    version: 2,
+    version: 3,
     active,
     common: publicDesignTokens(value['common']),
     designs,

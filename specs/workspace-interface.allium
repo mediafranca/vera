@@ -1927,6 +1927,12 @@ surface VeraWorkspace {
         -- menos uno. Cada tema contiene sólo colores claros y oscuros. Las
         -- tipografías y medidas son comunes; cambiar tema o esquema las conserva.
 
+    @guarantee CanonicalDesignsTravelWithEveryInstallation
+        -- Una instalación nueva trae Vera Original y Lucienne con las mismas
+        -- tipografías y colores canónicos en Web y Desktop. Los temas que una
+        -- persona agrega después viajan con su biblioteca e identidad; abrir una
+        -- instalación nueva no los reduce al único tema que traía un cliente viejo.
+
     @guarantee CommonAppearancePrecedesTheDesignSystem
         -- Apariencia comienza con tipografías y medidas generales y las muestra
         -- sobre dos muestras vivas: texto y mapa. Después ofrece tema de color y

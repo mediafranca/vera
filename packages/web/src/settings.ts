@@ -2045,6 +2045,18 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
       );
       panel.append(switches);
 
+      const diagnostic = document.createElement('p');
+      diagnostic.className = 'settings-note voice-diagnostic-status';
+      diagnostic.setAttribute('role', 'status');
+      diagnostic.setAttribute('aria-live', 'polite');
+      diagnostic.dataset['checking'] = String(!state.diagnosed);
+      diagnostic.textContent = state.diagnosed
+        ? state.speechToText.ready
+          ? `Escucha comprobada: ${Object.values(state.speechToText.paths).filter(Boolean).join(' · ')}`
+          : `Escucha incompleta: falta ${state.speechToText.missing.join(', ')}. Abre las rutas de escucha para elegir cada archivo.`
+        : 'Comprobando whisper.cpp, el modelo y FFmpeg en segundo plano…';
+      panel.append(diagnostic);
+
       const picker = (window as unknown as {
         veraVoiceConfiguration?: { choosePath(kind: keyof VoiceRuntimePaths): Promise<string | null> };
       }).veraVoiceConfiguration ?? null;
@@ -2072,19 +2084,29 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         input.autocomplete = 'off'; input.spellcheck = false; inputs.set(key, input); entry.append(input);
         if (picker !== null && canChoose) {
           const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = 'Buscar…';
-          choose.addEventListener('click', () => void picker.choosePath(key).then((path) => {
-            if (path !== null) {
-              input.value = path;
-              markPathsDirty();
-            }
-          }));
+          choose.addEventListener('click', () => {
+            choose.disabled = true;
+            choose.textContent = 'Buscando…';
+            void picker.choosePath(key).then((path) => {
+              if (path !== null) {
+                input.value = path;
+                markPathsDirty();
+              }
+            }).catch((error: unknown) => {
+              window.alert(error instanceof Error ? error.message : 'No se pudo abrir el selector de archivos.');
+            }).finally(() => {
+              choose.disabled = false;
+              choose.textContent = 'Buscar…';
+            });
+          });
           entry.append(choose);
         }
         const detail = document.createElement('small'); detail.textContent = note;
         field.append(name, entry, detail); return field;
       };
-      const group = (title: string, ...fields: HTMLElement[]): HTMLElement => {
+      const group = (title: string, open: boolean, ...fields: HTMLElement[]): HTMLElement => {
         const details = document.createElement('details'); details.className = 'voice-path-group';
+        details.open = open;
         const summary = document.createElement('summary'); summary.textContent = title;
         details.append(summary, ...fields); return details;
       };
@@ -2094,13 +2116,13 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         : 'Estas rutas pertenecen a esta instalación. Puedes escribirlas o buscar archivos y carpetas en este equipo.';
       form.append(
         explanation,
-        group('Escuchar · rutas y modelo',
+        group('Escuchar · rutas y modelo', !state.diagnosed || !state.speechToText.ready,
           pathField('ffmpeg', 'Conversor de audio', 'Ruta a ffmpeg; déjala vacía para buscarlo en PATH.'),
           pathField('speechToTextEngine', 'Motor STT', 'Ruta al ejecutable whisper-cli; vacía usa la detección automática.'),
           pathField('speechToTextModel', 'Modelo STT', 'Archivo ggml para whisper.cpp o nombre de modelo —por ejemplo small— para OpenAI Whisper.'),
           pathField('speechToTextLanguage', 'Idioma', 'Código de idioma que recibe Whisper.', false),
         ),
-        group('Hablar · runtime y voz',
+        group('Hablar · runtime y voz', false,
           pathField('textToSpeechPython', 'Python de TTS', 'Intérprete del entorno donde está instalado Kokoro.'),
           pathField('textToSpeechWorker', 'Worker de TTS', 'Programa versionado que conecta Vera con el motor.'),
           pathField('textToSpeechModelRoot', 'Modelos de TTS', 'Carpeta que contiene modelo, configuración y voces.'),
@@ -2115,6 +2137,8 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         if (savePaths === null) return;
         savePaths.disabled = true;
         savePaths.textContent = 'Comprobando y guardando…';
+        diagnostic.dataset['checking'] = 'true';
+        diagnostic.textContent = 'Comprobando las rutas y el modelo en segundo plano…';
         const paths = Object.fromEntries([...inputs].map(([key, input]) => [key, input.value.trim()])) as unknown as VoiceRuntimePaths;
         void save({ paths }).catch((error: unknown) => {
           window.alert(error instanceof Error ? error.message : 'No se pudo guardar la configuración de voz.');

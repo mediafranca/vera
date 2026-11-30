@@ -137,7 +137,7 @@ describe('publicación del sitio personal', () => {
       designs: { id: string; name: string }[];
     };
     assert.equal(publicDesignLibrary.format, 'vera.designs');
-    assert.equal(publicDesignLibrary.version, 2);
+    assert.equal(publicDesignLibrary.version, 3);
     assert.equal(publicDesignLibrary.active, 'design:lucienne');
     assert.deepEqual(publicDesignLibrary.designs.map(({ id, name }) => ({ id, name })), [
       { id: 'design:vera', name: 'Vera Original' },
