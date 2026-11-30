@@ -605,6 +605,12 @@ surface LibrarianRuntimeAdministration {
         -- gobierno, foco, estructura y pasajes pertinentes. Una página o
         -- constitución grande no hace fallar una pregunta breve.
 
+    @guarantee TheHumanPrincipalAndTheirPersonPageAnchorEveryRequest
+        -- El prompt nombra al participante humano que solicita y prioriza, bajo
+        -- el mismo clearance y presupuesto del corpus, la página tipo Persona
+        -- vinculada a su identidad. El bibliotecario puede tratarle por su
+        -- nombre y usar ese contexto estable sin confundir perfil con autoría.
+
     @guarantee ModelFailuresDoNotPersistThePrompt
         -- Un fallo local registra un diagnóstico acotado. La línea de comandos,
         -- que contiene el prompt y su contexto privado, nunca queda en el recibo.

@@ -34,8 +34,28 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   header.append(eyebrow, title, explanation);
 
   const facts = document.createElement('dl'); facts.className = 'participant-profile-facts';
+  const person = document.createElement('div');
+  const personTerm = document.createElement('dt'); personTerm.textContent = 'Persona';
+  const personValue = document.createElement('dd'); personValue.className = 'human-identity-person';
+  const profile = document.createElement('a');
+  profile.href = participantProfilePath(view.participant.id); profile.textContent = view.participant.name;
+  const rename = administrationIconButton('edit-2', 'Cambiar nombre de la persona');
+  rename.onclick = () => void (async () => {
+    const next = prompt('Nombre completo de la persona', view.participant.name);
+    if (next === null || next.trim() === view.participant.name) return;
+    if (next.trim() === '') { alert('El nombre necesita texto.'); return; }
+    rename.disabled = true;
+    try {
+      await api.renameParticipant(view.participant.id, next.trim());
+      root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'No se pudo cambiar el nombre.');
+      rename.disabled = false;
+    }
+  })();
+  personValue.append(profile, rename); person.append(personTerm, personValue);
   facts.append(
-    fact('Persona', view.participant.name),
+    person,
     fact('Identidad estable', view.participant.id),
     fact('Acceso actual', `${view.devices.length} dispositivos · ${view.activeSessions} sesiones`),
   );
@@ -53,6 +73,46 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       item.append(link); semanticList.append(item);
     }
     semantic.append(semanticList);
+  }
+  if (view.semanticCandidates.length > 0) {
+    const linkForm = document.createElement('form'); linkForm.className = 'human-semantic-link-form';
+    const candidate = document.createElement('select'); candidate.className = 'configuration-control';
+    for (const page of view.semanticCandidates) {
+      const option = document.createElement('option'); option.value = page.id; option.textContent = page.title;
+      option.selected = view.semanticPeople.some((linked) => linked.id === page.id); candidate.append(option);
+    }
+    const link = document.createElement('button'); link.type = 'submit'; link.className = 'settings-action';
+    link.textContent = view.semanticPeople.length === 0 ? 'Vincular página existente' : 'Cambiar página vinculada';
+    linkForm.append(candidate, link);
+    linkForm.onsubmit = (event) => void (async () => {
+      event.preventDefault(); link.disabled = true;
+      const selected = candidate.value;
+      const current = view.semanticPeople.map((page) => page.id);
+      if (current.length === 1 && current[0] === selected) { link.disabled = false; return; }
+      try {
+        const result = await api.submitCanonicalBatch([
+          ...current.filter((page) => page !== selected).map((page) => ({
+            change: { kind: 'remove_property' as const, page, propertyKey: 'identidad participante' },
+          })),
+          ...(current.includes(selected) ? [] : [{
+            change: {
+              kind: 'set_property' as const, page: selected,
+              propertyKey: 'identidad participante', propertyValue: view.participant.id,
+            },
+          }]),
+        ]);
+        if (result.status === 'rejected') {
+          alert(`No se pudo vincular la página: ${result.reason}`); link.disabled = false; return;
+        }
+        root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'No se pudo vincular la página.');
+        link.disabled = false;
+      }
+    })();
+    const linkNote = document.createElement('p'); linkNote.className = 'human-identity-note';
+    linkNote.textContent = 'La página conserva su contenido; el vínculo sólo declara qué Persona representa a esta identidad estable.';
+    semantic.append(linkForm, linkNote);
   }
   root.append(semantic);
 

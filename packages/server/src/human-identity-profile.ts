@@ -31,6 +31,7 @@ export interface RegisteredDevice {
 export interface HumanIdentityProfile {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
   semanticPeople: Array<{ id: string; title: string }>;
+  semanticCandidates: Array<{ id: string; title: string }>;
   authenticators: { active: number; revoked: number };
   activeSessions: number;
   devices: RegisteredDevice[];
@@ -95,6 +96,18 @@ export function humanIdentityProfile(store: Store, participant: string,
       AND trim(identity.value) IN (${placeholders})
       AND lower(trim(type.key))='tipo' AND lower(trim(type.value))='persona'
     ORDER BY lower(page.title),page.id`).all(...aliases) as HumanIdentityProfile['semanticPeople'];
+  const semanticCandidates = store.db.prepare(`SELECT DISTINCT page.id,page.title FROM pages page
+    JOIN property_assignments type ON type.page_id=page.id
+    WHERE page.graph_id=?
+      AND lower(trim(type.key))='tipo' AND lower(trim(type.value))='persona'
+      AND NOT EXISTS (
+        SELECT 1 FROM property_assignments claimed
+        WHERE claimed.page_id=page.id
+          AND lower(trim(claimed.key))='identidad participante'
+          AND trim(claimed.value) NOT IN (${placeholders})
+      )
+    ORDER BY lower(page.title),page.id`).all(store.graphId, ...aliases) as
+    HumanIdentityProfile['semanticCandidates'];
   const authenticators = store.db.prepare(`SELECT
       sum(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,
       sum(CASE WHEN status='revoked' THEN 1 ELSE 0 END) AS revoked
@@ -145,6 +158,7 @@ export function humanIdentityProfile(store: Store, participant: string,
   return {
     participant: identity,
     semanticPeople,
+    semanticCandidates,
     authenticators: { active: authenticators.active ?? 0, revoked: authenticators.revoked ?? 0 },
     activeSessions: sessions.amount,
     devices,

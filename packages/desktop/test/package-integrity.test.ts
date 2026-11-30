@@ -99,3 +99,12 @@ test('el botón de actualización cruza un puente limitado y sólo abre releases
   assert.match(preload, /contextBridge\.exposeInMainWorld\('veraUpdates'/);
   assert.match(preload, /ipcRenderer\.invoke\('vera-updates:open-release', url\)/);
 });
+
+test('el menú nativo expone la actualización sin retirar los menús estándar', () => {
+  assert.match(desktopMain, /BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell/);
+  assert.match(desktopMain, /label: 'Buscar actualizaciones…'/);
+  assert.match(desktopMain, /process\.platform === 'darwin'/);
+  assert.match(desktopMain, /label: 'Ayuda'/);
+  assert.match(desktopMain, /Menu\.setApplicationMenu\(Menu\.buildFromTemplate\(template\)\)/);
+  assert.match(desktopMain, /showDesktopUpdateDialog/);
+});

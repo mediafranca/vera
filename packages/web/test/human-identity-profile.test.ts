@@ -23,6 +23,13 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Vera conserva su huella y estado, nunca el secreto/);
     assert.match(profile, /crear otro revoca éste/);
     assert.match(profile, /semanticPeople/);
+    assert.match(profile, /semanticCandidates/);
+    assert.match(profile, /Cambiar nombre de la persona/);
+    assert.match(profile, /api\.renameParticipant/);
+    assert.match(profile, /Vincular página existente/);
+    assert.match(profile, /api\.submitCanonicalBatch/);
+    assert.match(profile, /identidad participante/);
+    assert.match(profile, /participantProfilePath\(view\.participant\.id\)/);
     assert.match(profile, /className = 'configuration-control'/);
     assert.match(profile, /className = 'settings-action'/);
     assert.match(profile, /participantProfilePath\(agent\.id\)/);

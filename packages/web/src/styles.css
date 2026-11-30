@@ -6337,6 +6337,29 @@ body.settings-open #text {
   overflow-wrap: anywhere;
 }
 
+.human-identity-person {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+
+.human-identity-person a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+}
+
+.human-semantic-link-form {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin-top: .8rem;
+}
+
+.human-semantic-link-form select { min-width: min(100%, 20rem); }
+
 .participant-profile section {
   margin-top: 1.8rem;
   padding-top: 1.15rem;

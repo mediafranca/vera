@@ -400,13 +400,27 @@ export interface HumanIdentity {
 
 /**
  * La configuración recibe a la persona, no a la credencial que trajo consigo.
- * La identidad sólo aparece cuando una sesión humana real la demuestra; el
- * dueño local sin sesión conserva el encabezado administrativo habitual.
+ * Una sesión humana demuestra la identidad en red. En Desktop, el dueño local
+ * ya autenticado por la instancia recibe el mismo saludo desde su perfil.
  */
 async function greetHuman(head: HTMLElement, title: HTMLHeadingElement, close: HTMLButtonElement): Promise<void> {
-  const response = await fetch('/human-auth/me').catch(() => null);
-  if (response === null || !response.ok) return;
-  const identity = await response.json() as HumanIdentity;
+  const session = await fetch('/human-auth/me').catch(() => null);
+  let identity: HumanIdentity | null = session !== null && session.ok
+    ? await session.json() as HumanIdentity
+    : null;
+  if (identity === null) {
+    const local = await fetch('/human-identity').catch(() => null);
+    if (local !== null && local.ok) {
+      const profile = await local.json() as { participant: { id: string; name: string } };
+      identity = {
+        participant: profile.participant.id,
+        name: profile.participant.name,
+        authenticators: 0,
+        activeSessions: 0,
+      };
+    }
+  }
+  if (identity === null) return;
   const familiar = identity.name.trim().split(/\s+/)[0] || identity.name;
   title.replaceChildren('Hola, ');
   const identityLink = document.createElement('a');
@@ -1683,8 +1697,8 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
 async function drawLibrary(host: HTMLElement, handlers: SettingsHandlers): Promise<void> {
   heading(host, 'Biblioteca', 'Identidad, materiales y continuidad del cuaderno.');
   const shared = handlers.sharedSpace();
-  if (shared === null) await drawInstanceConfiguration(host);
   if (shared === null) await drawDesktopUpdates(host);
+  if (shared === null) await drawInstanceConfiguration(host);
   heading(host, 'Materiales', 'Lo que la biblioteca contiene y registra.');
   const actions = document.createElement('div');
   actions.className = 'settings-destinations';
