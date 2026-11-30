@@ -10181,22 +10181,55 @@ html[data-working-slow='true']::after {
 }
 
 /*
- * Un cajón lateral: el lienzo queda entero cuando no hacen falta controles.
- * El tirador permanece visible y el movimiento respeta la preferencia de
- * reducir animaciones.
+ * Un cajón del perímetro: el lienzo queda entero cuando no hacen falta
+ * controles. El tirador permanece visible, puede arrastrarse a cualquiera de
+ * los cuatro bordes y el movimiento respeta la preferencia de reducir
+ * animaciones.
  */
 .canvas-controls-drawer {
+  --canvas-tray-width: 13.2rem;
+  --canvas-tray-height: 10.2rem;
   position: absolute;
-  right: env(safe-area-inset-right);
-  top: 50%;
   display: flex;
   align-items: center;
-  transform: translate(12.5rem, -50%);
   transition: transform 180ms ease-out;
 }
 
-.canvas-controls-drawer.open {
+.canvas-controls-drawer[data-edge="right"] {
+  right: env(safe-area-inset-right);
+  top: clamp(5.1rem, calc(var(--canvas-dock-offset) * 100%), calc(100% - 5.1rem));
+  transform: translate(var(--canvas-tray-width), -50%);
+}
+
+.canvas-controls-drawer[data-edge="left"] {
+  left: env(safe-area-inset-left);
+  top: clamp(5.1rem, calc(var(--canvas-dock-offset) * 100%), calc(100% - 5.1rem));
+  flex-direction: row-reverse;
+  transform: translate(calc(-1 * var(--canvas-tray-width)), -50%);
+}
+
+.canvas-controls-drawer[data-edge="top"] {
+  top: env(safe-area-inset-top);
+  left: clamp(6.6rem, calc(var(--canvas-dock-offset) * 100%), calc(100% - 6.6rem));
+  flex-direction: column-reverse;
+  transform: translate(-50%, calc(-1 * var(--canvas-tray-height)));
+}
+
+.canvas-controls-drawer[data-edge="bottom"] {
+  bottom: env(safe-area-inset-bottom);
+  left: clamp(6.6rem, calc(var(--canvas-dock-offset) * 100%), calc(100% - 6.6rem));
+  flex-direction: column;
+  transform: translate(-50%, var(--canvas-tray-height));
+}
+
+.canvas-controls-drawer.open[data-edge="right"],
+.canvas-controls-drawer.open[data-edge="left"] {
   transform: translate(0, -50%);
+}
+
+.canvas-controls-drawer.open[data-edge="top"],
+.canvas-controls-drawer.open[data-edge="bottom"] {
+  transform: translate(-50%, 0);
 }
 
 .canvas-drawer-toggle {
@@ -10210,7 +10243,26 @@ html[data-working-slow='true']::after {
   border-radius: 999px 0 0 999px;
   background: var(--bg);
   color: var(--accent);
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas-controls-drawer[data-edge="left"] .canvas-drawer-toggle {
+  border-right: 1px solid var(--accent);
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+}
+
+.canvas-controls-drawer[data-edge="top"] .canvas-drawer-toggle {
+  border: 1px solid var(--accent);
+  border-top: 0;
+  border-radius: 0 0 999px 999px;
+}
+
+.canvas-controls-drawer[data-edge="bottom"] .canvas-drawer-toggle {
+  border: 1px solid var(--accent);
+  border-bottom: 0;
+  border-radius: 999px 999px 0 0;
 }
 
 .canvas-drawer-toggle svg {
@@ -10227,6 +10279,18 @@ html[data-working-slow='true']::after {
   border: 1px solid var(--accent);
   border-radius: 0.7rem 0 0 0.7rem;
   background: var(--bg);
+}
+
+.canvas-controls-drawer[data-edge="left"] .canvas-controls {
+  border-radius: 0 0.7rem 0.7rem 0;
+}
+
+.canvas-controls-drawer[data-edge="top"] .canvas-controls {
+  border-radius: 0.7rem 0.7rem 0 0;
+}
+
+.canvas-controls-drawer[data-edge="bottom"] .canvas-controls {
+  border-radius: 0 0 0.7rem 0.7rem;
 }
 
 .canvas-button {

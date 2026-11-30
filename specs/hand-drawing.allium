@@ -406,12 +406,20 @@ rule UndoingInsideTheCanvasIsNotUndoingInTheGraph {
         -- activar por accidente.
 
     @invariant TheCanvasControlsAreASlidingTray
-        -- Los controles viven en un cajón que entra y sale por el borde derecho
-        -- sin quitar espacio al lienzo. Un tirador permanece alcanzable cuando
-        -- el cajón está cerrado. Dentro hay una retícula de tres filas por cuatro
-        -- columnas: las cuatro acciones clásicas arriba; siete tintas semánticas
-        -- en círculos mayores; y el visto para guardar y cerrar. Sus pictogramas,
-        -- nombres accesibles y estados activos o indisponibles permanecen.
+        -- Los controles viven en un cajón acoplado al perímetro, sin quitar
+        -- espacio al lienzo. La persona puede arrastrar el tirador a cualquier
+        -- punto de los cuatro bordes; al soltar, queda en el borde más cercano y
+        -- conserva esa posición en el equipo. El cajón entra y sale hacia ese
+        -- borde, mientras el tirador permanece alcanzable cuando está cerrado.
+        -- Dentro hay una retícula de tres filas por cuatro columnas: las cuatro
+        -- acciones clásicas arriba; siete tintas semánticas en círculos mayores;
+        -- y el visto para guardar y cerrar. Sus pictogramas, nombres accesibles y
+        -- estados activos o indisponibles permanecen.
+
+    @invariant MovingTheTrayDoesNotDraw
+        -- Arrastrar el tirador reubica sólo el cajón: no deja tinta, no borra, no
+        -- abre o cierra el cajón y no escribe nada en el grafo. Una pulsación sin
+        -- arrastre conserva su función de abrir o cerrar.
 
     @invariant PaletteColoursAreDesignTokens
         -- Cada círculo corresponde a `foreground`, `subdued`, `accent`,

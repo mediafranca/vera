@@ -22,6 +22,7 @@ const SHAPES = {
 
   'chevron-right': '<polyline points="9 18 15 12 9 6"/>',
   'chevron-down': '<polyline points="6 9 12 15 18 9"/>',
+  'chevron-up': '<polyline points="6 15 12 9 18 15"/>',
   'chevron-left': '<polyline points="15 18 9 12 15 6"/>',
 
   grid:

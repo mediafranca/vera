@@ -10,6 +10,7 @@ import {
   eraseStrokesAt,
   eraseStrokesBetween,
   extendStroke,
+  nearestCanvasDock,
 } from '../src/canvas.ts';
 
 const point = (x: number, y: number, pressure = 0.5) => ({ x, y, pressure });
@@ -123,6 +124,24 @@ describe('los controles del lienzo', () => {
     assert.match(source, /selectedInk: DrawingInk = 'foreground'/);
     assert.match(source, /event\.key === 'Escape' \|\| event\.key === 'Enter'/);
     assert.match(source, /resolve\(\{ content: writeDrawing\(strokes\), strokes \}\)/);
+  });
+
+  it('acopla el tirador al borde más cercano y conserva su posición relativa', () => {
+    assert.deepEqual(nearestCanvasDock(500, 8, 1000, 800), { edge: 'top', offset: 0.5 });
+    assert.deepEqual(nearestCanvasDock(992, 200, 1000, 800), { edge: 'right', offset: 0.25 });
+    assert.deepEqual(nearestCanvasDock(250, 792, 1000, 800), { edge: 'bottom', offset: 0.25 });
+    assert.deepEqual(nearestCanvasDock(8, 400, 1000, 800), { edge: 'left', offset: 0.5 });
+    assert.deepEqual(nearestCanvasDock(-20, 700, 1000, 800), { edge: 'left', offset: 0.875 });
+  });
+
+  it('guarda el acople en este equipo y anima cada orientación hacia su borde', () => {
+    const source = readFileSync(new URL('../src/canvas.ts', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    assert.match(source, /localStorage\.setItem\(CANVAS_DOCK_STORAGE, JSON\.stringify\(dock\)\)/);
+    assert.match(source, /drawerToggle\.addEventListener\('pointermove'/);
+    for (const edge of ['top', 'right', 'bottom', 'left']) {
+      assert.match(styles, new RegExp(`\\.canvas-controls-drawer\\[data-edge="${edge}"\\]`));
+    }
   });
 
   it('mantiene una referencia precisa también al borrar con stylus', () => {
