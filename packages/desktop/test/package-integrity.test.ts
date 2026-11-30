@@ -57,6 +57,13 @@ test('Windows empaqueta el isotipo de Vera en la aplicación y el instalador', (
   assert.equal(root.build?.nsis?.installerHeaderIcon, 'build/icon.ico');
 });
 
+test('una portable nueva no convierte Descargas en ubicación durable', () => {
+  assert.match(desktopMain, /const systemDataRoot = join\(localRoot \?\? app\.getPath\('userData'\)/);
+  assert.match(desktopMain, /legacyPortableLibrary/);
+  assert.match(desktopMain, /VERA_DATA_ROOT/);
+  assert.match(desktopMain, /legacyPortableLibrary && legacyPortableDataRoot !== null \? legacyPortableDataRoot : systemDataRoot/);
+});
+
 test('la lectura de PDF no condiciona el arranque de una biblioteca', () => {
   assert.doesNotMatch(documentReader, /^import .* from 'pdf-parse';/m);
   assert.match(documentReader, /const \{ PDFParse \} = await import\('pdf-parse'\)/);
