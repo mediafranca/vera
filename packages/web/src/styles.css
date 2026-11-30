@@ -2388,6 +2388,13 @@ button { touch-action: manipulation; }
   overflow: visible;
 }
 
+/* Leer en voz alta sólo existe cuando Hablar/TTS está activado y comprobado. */
+:root:not([data-text-to-speech='true']) :is(
+  .read-page,
+  .read-block,
+  .librarian-conversation-read
+) { display: none; }
+
 .read-page {
   width: 1.75rem;
   height: 1.75rem;

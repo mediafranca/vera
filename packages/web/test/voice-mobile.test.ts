@@ -8,6 +8,7 @@ const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'u
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 describe('grabación móvil', () => {
   it('instala las fronteras de cierre antes de iniciar MediaRecorder', () => {
@@ -43,5 +44,12 @@ describe('grabación móvil', () => {
     assert.match(main, /Grabar audio para transcribir/);
     assert.match(main, /Grabar audio/);
     assert.match(settings, /new CustomEvent\('vera:voice-configuration'/);
+  });
+
+  it('ofrece parlantes sólo cuando hablar está activado y comprobado', () => {
+    assert.match(main, /textToSpeech: state\.textToSpeech\.effective/);
+    assert.match(main, /dataset\['textToSpeech'\] = String\(voiceControl\.enabled && voiceControl\.textToSpeech\)/);
+    assert.match(settings, /textToSpeech: state\.textToSpeech\.effective/);
+    assert.match(styles, /:root:not\(\[data-text-to-speech='true'\]\)[\s\S]*\.read-page,[\s\S]*\.read-block,[\s\S]*\.librarian-conversation-read/);
   });
 });

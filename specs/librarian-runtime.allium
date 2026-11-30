@@ -649,6 +649,12 @@ surface LibrarianRuntimeAdministration {
         -- mientras esperaba. Si falta STT abre sus rutas y Desktop permite elegir
         -- el ejecutable y el modelo con el selector nativo del equipo.
 
+    @guarantee VoiceActionsFollowEffectiveCapabilities
+        -- El micrófono aparece sólo cuando Voz está activada; su promesa de
+        -- transcribir depende de STT efectivo. Los parlantes de páginas,
+        -- bloques y conversación aparecen sólo cuando Hablar/TTS está activado
+        -- y comprobado. Una capacidad ausente no deja un botón que fallará.
+
     @guarantee VoiceRuntimePathsStayWithTheirDevice
         -- Rutas a ejecutables, modelos y cachés de STT/TTS se guardan en el
         -- almacén local del dispositivo, sobreviven al reinicio y no viajan con

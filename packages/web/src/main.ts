@@ -344,7 +344,11 @@ function closeSettings(): void {
 
 /** Lo que el grafo tiene. Se pide al arrancar y se enseña en Memoria. */
 let corpus: CorpusHealth | null = null;
-let voiceControl: { enabled: boolean; speechToText: boolean } = { enabled: false, speechToText: false };
+let voiceControl: { enabled: boolean; speechToText: boolean; textToSpeech: boolean } = {
+  enabled: false,
+  speechToText: false,
+  textToSpeech: false,
+};
 
 const isAnybody = (): boolean => corpus?.access === 'anybody';
 const isReadOnly = (): boolean => isAnybody() && corpus?.canEdit !== true && corpus?.canContribute !== true;
@@ -4135,6 +4139,7 @@ function wireTheme(): void {
   const drawVoiceControl = (): void => {
     const button = $<HTMLButtonElement>('#insert-voice');
     button.hidden = isAnybody() || !voiceControl.enabled;
+    document.documentElement.dataset['textToSpeech'] = String(voiceControl.enabled && voiceControl.textToSpeech);
     const label = voiceControl.speechToText
       ? 'Grabar audio para transcribir'
       : 'Grabar audio';
@@ -4142,10 +4147,13 @@ function wireTheme(): void {
     button.setAttribute('aria-label', label);
   };
   document.addEventListener('vera:voice-configuration', (event) => {
-    const detail = (event as CustomEvent<{ enabled?: unknown; speechToText?: unknown }>).detail;
+    const detail = (event as CustomEvent<{
+      enabled?: unknown; speechToText?: unknown; textToSpeech?: unknown;
+    }>).detail;
     voiceControl = {
       enabled: detail?.enabled === true,
       speechToText: detail?.speechToText === true,
+      textToSpeech: detail?.textToSpeech === true,
     };
     drawVoiceControl();
   });
@@ -4153,6 +4161,7 @@ function wireTheme(): void {
     voiceControl = {
       enabled: state.switches.enabled,
       speechToText: state.speechToText.effective,
+      textToSpeech: state.textToSpeech.effective,
     };
     drawVoiceControl();
   }).catch(() => drawVoiceControl());
