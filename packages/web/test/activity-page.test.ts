@@ -35,6 +35,7 @@ describe('VERA: Registro de Actividad', () => {
 
   it('enlaza cada autor a su perfil y conserva el filtro canónico de actividad', () => {
     assert.match(activity, /participantActivityPath\(participant: string\)/);
+    assert.match(activity, /`\/actividad\?participant=/);
     assert.match(activity, /participantProfilePath\(participant: string\)/);
     assert.match(activity, /searchParams\.get\('participant'\)/);
     assert.match(activity, /api\.activity\(undefined, participant\)/);

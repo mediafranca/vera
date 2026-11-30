@@ -78,7 +78,11 @@ describe('administración del bibliotecario embebido', () => {
 
   it('confirma el guardado sin reconstruir ni desplazar la superficie', () => {
     assert.match(administration, /Configuración guardada/);
+    assert.match(administration, /signature\(\) !== savedSignature/);
+    assert.match(administration, /saveButton\.disabled = !dirty/);
+    assert.match(administration, /form\.addEventListener\('input', syncSaveState\)/);
     assert.match(administration, /saveState\.textContent = 'Lista para probar\.'/);
+    assert.match(administration, /El modelo, el endpoint, los permisos, el horario y el contexto viajan con la biblioteca/);
     assert.doesNotMatch(administration, /await persist\(\); await refresh\(\)/);
     assert.match(styles, /\.agent-runtime-save-actions/);
   });

@@ -1740,10 +1740,10 @@ describe('POST /query', () => {
       id: string; title: string;
       properties: { key: string; value: string; valueState?: string; definition?: { field: string | null } }[];
     }[];
-    assert.equal(answer['count'], 1);
-    assert.equal(pages[0]?.id, page);
-    assert.equal(pages[0]?.title, 'Consultada');
-    assert.deepEqual(pages[0]?.properties.map((property) => ({
+    assert.ok(Number(answer['count']) >= 1);
+    const consulted = pages.find((candidate) => candidate.id === page);
+    assert.equal(consulted?.title, 'Consultada');
+    assert.deepEqual(consulted?.properties.map((property) => ({
       key: property.key,
       value: property.value,
       state: property.valueState,

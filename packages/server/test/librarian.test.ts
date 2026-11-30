@@ -366,8 +366,9 @@ describe('solicitudes al bibliotecario', () => {
     const libraryId = (libraryThread.json['conversation'] as Record<string, unknown>)['id'] as string;
     assert.equal((await call(`/librarian/conversations/${encodeURIComponent(libraryId)}/close`, { method: 'POST' })).status, 200);
     assert.equal((await call('/librarian/conversation?scope=library')).json['conversation'], null);
-    const archived = (await call('/librarian/conversations')).json as unknown as Array<Record<string, unknown>>;
-    assert.equal(archived.find((conversation) => conversation['id'] === libraryId)?.['status'], 'closed');
+    const afterClose = (await call('/librarian/conversations')).json as unknown as Array<Record<string, unknown>>;
+    assert.equal(afterClose.some((conversation) => conversation['id'] === libraryId), false,
+      'una pestaña vacía se cierra sin fabricar un archivo inaccesible');
     assert.equal((await call('/librarian/conversation?scope=block')).status, 400);
   });
 

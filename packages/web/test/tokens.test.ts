@@ -373,6 +373,40 @@ describe('superficies del sistema de diseño', () => {
     assert.equal(removeActiveDesign(), null);
   });
 
+  it('inscribe los diseños locales cuando la biblioteca remota todavía está vacía', async () => {
+    const storage = new MemoryStorage();
+    globalThis.localStorage = storage as unknown as Storage;
+    storage.setItem('vera.designs', JSON.stringify({
+      format: 'vera.designs', version: 2, active: 'design:lucienne',
+      common: [{ name: '--font-body', light: 'Georgia, serif', dark: 'Georgia, serif' }],
+      designs: [
+        { id: 'design:vera', name: 'Esta Vera', tokens: [{ name: '--bg', light: '#eee', dark: '#111' }] },
+        { id: 'design:lucienne', name: 'Lucienne', tokens: [{ name: '--bg', light: '#ddd', dark: '#222' }] },
+      ],
+    }));
+    const previousFetch = globalThis.fetch;
+    const writes: Array<Record<string, unknown>> = [];
+    globalThis.fetch = async (_input, init) => {
+      if (init?.method === 'PUT') {
+        writes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return new Response('{}', { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        layout: 'split', dividerPosition: 0.5, graphView: 'graph_2d',
+        colourScheme: 'dark', designTokens: null, graphReach: 2,
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      assert.equal(await syncPresentation(), true);
+      assert.equal(writes.length, 1);
+      const saved = JSON.parse(String(writes[0]!['designTokens'])) as { designs: Array<{ name: string }>; common: Array<{ name: string }> };
+      assert.deepEqual(saved.designs.map((design) => design.name), ['Esta Vera', 'Lucienne']);
+      assert.ok(saved.common.some((token) => token.name === '--font-body'));
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  });
+
   it('lleva los diseños nombrados al sitio público sin tocar la biblioteca privada', async () => {
     const storage = new MemoryStorage();
     globalThis.localStorage = storage as unknown as Storage;

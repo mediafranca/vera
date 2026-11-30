@@ -48,6 +48,9 @@ describe('visor de estado de un servicio', () => {
     assert.ok(title >= 0 && status > title && close > status);
     assert.match(settings, /\['mcp', 'conecta'\] as const/);
     assert.match(settings, /createServiceStatusViewer/);
+    assert.match(settings, /settings-service-checked/);
+    assert.match(settings, /recheck\.textContent = 'Recomprobar'/);
+    assert.match(settings, /refresh\(id\)/);
     assert.match(styles, /\.settings-service > \.service-status-viewer/);
   });
 });

@@ -11,10 +11,12 @@ import {
   mint,
   onSubmissionActivity,
   type CorpusHealth,
+  type Change,
   type Hit,
   type PageSummary,
   type PageView,
 } from './api.ts';
+import { renderActivityPage } from './activity-page.ts';
 import { heldHere, holdsNothing, type Held } from './held.ts';
 import { countInto, type Counting } from './waiting.ts';
 import {
@@ -1838,6 +1840,11 @@ function callbacksFor(page: PageView): OutlinerCallbacks {
     canAskLibrarian: corpus?.canAskLibrarian === true,
     onLibrarianRequested: (requestId) => held.noteRequested(requestId),
     ...(corpus?.librarian?.name === undefined ? {} : { librarianName: corpus.librarian.name }),
+    onOpenLibrarianSettings: () => void openAgentAdministration(true),
+    onCloseLibrarianConversation: () => {
+      setSpecialSurface(false);
+      void openPage(page.id, null, { gesture: 'returned', replaceRoute: true });
+    },
     scheme: () => workspace.scheme,
     onScheme: (next) => {
       if (next === workspace.scheme) return;
@@ -2012,6 +2019,10 @@ async function applyRoute(): Promise<void> {
   }
   if (window.location.pathname === '/agentes') {
     await openAgentAdministration();
+    return;
+  }
+  if (window.location.pathname === '/actividad') {
+    await openActivityAdministration();
     return;
   }
   if (window.location.pathname === '/personas') {
@@ -2201,15 +2212,33 @@ async function openHumanIdentityProfile(push = false): Promise<void> {
   }
 }
 
-/** Abre la proyección canónica de actividad, descubierta por su clase y no por su título. */
-async function openActivityAdministration(): Promise<void> {
-  const activity = (await api.specialPages()).find((page) => page.kind === 'activity');
-  if (activity === undefined) {
-    notice('esta instancia todavía no tiene un registro de actividad');
-    return;
-  }
+/** Abre la proyección del log canónico aunque una biblioteca antigua no tenga su página índice. */
+async function openActivityAdministration(push = false): Promise<void> {
+  stopJournalPull();
+  workspace.activePage = null;
+  workspace.focusRoot = null;
+  openView = null;
+  replica = null;
   closeSettings();
-  await openPage(activity.id, null, { gesture: 'opened_directly' });
+  setSpecialSurface(true);
+  if (push && window.location.pathname !== '/actividad') window.history.pushState({}, '', '/actividad');
+  nameWindow('Registro de actividad');
+  const restore = async (changes: readonly Change[]): Promise<boolean> => {
+    for (const change of changes) {
+      try {
+        const result = await api.submitConfirmed(change);
+        if (result.status === 'rejected') { notice(`rechazado: ${result.reason}`); return false; }
+      } catch {
+        notice('sin conexión con el servidor'); return false;
+      }
+    }
+    notice('página restaurada');
+    return true;
+  };
+  const host = $('#text');
+  const loading = document.createElement('p'); loading.textContent = 'leyendo el registro…';
+  host.replaceChildren(loading);
+  host.replaceChildren(await renderActivityPage(restore, notice));
 }
 
 /**
@@ -4131,7 +4160,11 @@ function wireTheme(): void {
         : `${corpus.librarian.name} no está disponible en esta superficie.`);
       return;
     }
-    void openLibrarianConversation(openView, callbacksFor(openView), { kind: 'library' });
+    const page = openView;
+    setSpecialSurface(true);
+    closeSettings();
+    nameWindow(`Conversación con ${corpus.librarian?.name ?? 'Agente de biblioteca'}`);
+    void openLibrarianConversation($('#text'), page, callbacksFor(page), { kind: 'library' });
   });
 
   // Atrás y adelante son los del navegador, no un rastro propio: cada documento
@@ -4434,7 +4467,7 @@ function wireTheme(): void {
       onOpenPeople: () => void openParticipantsAdministration(true),
       onOpenAgents: () => void openAgentAdministration(true),
       onOpenSharing: () => void openSharingAdministration(true),
-      onOpenActivity: () => void openActivityAdministration(),
+      onOpenActivity: () => void openActivityAdministration(true),
     });
     document.body.classList.add('settings-open');
     // Recordar la sección entre aperturas: se vuelve a la misma que se dejó.

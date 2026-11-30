@@ -449,14 +449,29 @@ type ProjectedBlock = { depth: number; lines: string[] };
 
 function projectedBlocks(source: string): { preamble: string[]; blocks: ProjectedBlock[] } | null {
   const lines = source.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
+  const bulletIndents = lines.flatMap((line) => {
+    const head = /^([ \t]*)- /.exec(line);
+    if (head === null || (head[1] ?? '') === '') return [];
+    return [(head[1] ?? '').replace(/\t/g, '    ').length];
+  });
+  const gcd = (left: number, right: number): number => right === 0 ? left : gcd(right, left % right);
+  // Luca y otros editores Markdown suelen convertir las tabulaciones de la
+  // proyección en dos o cuatro espacios. La unidad se deduce de los bullets,
+  // no de las continuaciones de texto, que siempre llevan dos espacios más.
+  const indentUnit = bulletIndents.reduce(gcd, 0) || 4;
   const preamble: string[] = [];
   const blocks: ProjectedBlock[] = [];
   let current: ProjectedBlock | null = null;
+  let currentIndent = '';
 
   for (const line of lines) {
-    const head = /^(\t*)- (.*)$/.exec(line);
+    const head = /^([ \t]*)- (.*)$/.exec(line);
     if (head !== null) {
-      current = { depth: (head[1] ?? '').length, lines: [head[2] ?? ''] };
+      const rawIndent = head[1] ?? '';
+      const columns = rawIndent.replace(/\t/g, '    ').length;
+      if (columns % indentUnit !== 0) return null;
+      currentIndent = rawIndent;
+      current = { depth: columns / indentUnit, lines: [head[2] ?? ''] };
       blocks.push(current);
       continue;
     }
@@ -464,7 +479,14 @@ function projectedBlocks(source: string): { preamble: string[]; blocks: Projecte
       preamble.push(line);
       continue;
     }
-    const continuation = `${'\t'.repeat(current.depth)}  `;
+    // Una línea vacía dentro de un bloque es contenido vacío. Exigirle la
+    // indentación que los editores suelen retirar convertía un simple Enter en
+    // una divergencia estructural imposible de explicar.
+    if (line === '') {
+      current.lines.push('');
+      continue;
+    }
+    const continuation = `${currentIndent}  `;
     if (!line.startsWith(continuation)) return null;
     current.lines.push(line.slice(continuation.length));
   }

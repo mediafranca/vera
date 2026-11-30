@@ -43,6 +43,14 @@ contract NativeGraphQuery {
         -- A Logseq query is preserved as literal text and never machine-translated into
         -- a Vera expression. Only a participant authoring an expression ports it, and
         -- the original text survives that porting.
+
+    @invariant HumanPropertyValuesAreFolded
+        -- Los nombres y valores de propiedades escritos por personas se comparan
+        -- sin distinguir mayúsculas ni diacríticos. `tipo=Persona`,
+        -- `Tipo=persona` y `TIPO=Pérsona` contestan el mismo conjunto, pero la
+        -- consulta nunca reescribe la grafía que el corpus conserva. Este plegado
+        -- no se aplica a identidades técnicas estables, que se consultan por sus
+        -- términos propios y permanecen exactas.
 }
 
 -- Cómo se escribe una pregunta, y por qué se escribe con signos.

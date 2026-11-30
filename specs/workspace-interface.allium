@@ -740,6 +740,15 @@ contract PageFrontMatter {
         -- form one aligned action row beside the title. None is independently
         -- overlaid on the header or positioned by a separate vertical origin.
 
+    @invariant PageFormattingIsTypedAndGoverned
+        -- An editable page with a declared type offers Formatear esta página in
+        -- the page menu immediately before the ordinary librarian request. The
+        -- action delegates to the resident librarian under the editable
+        -- Formateo de página governing page. A page without a declared type does
+        -- not offer the action, because the transformation has no form to obey.
+        -- Formatting preserves meaning, identity, authorship and provenance and
+        -- writes every structural repair through ordinary recorded operations.
+
     @invariant EveryWrittenPropertyCanBeRemovedWhereItIsRead
         -- Every editable property row presents a visible removal control beside
         -- its value, including without pointer hover. Removing it submits the
@@ -1824,6 +1833,16 @@ surface VeraWorkspace {
         -- padding, el foco y los estados del bootstrap visual de Vera. La
         -- diferencia semántica entre un campo efectivo y uno derivado se
         -- expresa con texto accesible, no cambiando arbitrariamente su geometría.
+        -- Todo formulario guardable distingue Configuración guardada de Guardar
+        -- configuración según exista una diferencia efectiva, y nunca invita a
+        -- guardar de nuevo un estado idéntico.
+
+    @guarantee ServiceHealthIsObservedNotContinuouslyPolled
+        -- MCP y Conecta conservan la última señal observada, incluida su marca
+        -- verde cuando respondió, y muestran cuándo fue comprobada. Abrir el
+        -- Centro hace una comprobación; después la persona puede Recomprobar
+        -- cada servicio mediante un gesto pequeño. La vista no mantiene un
+        -- sondeo permanente ni borra una observación sana mientras comprueba.
 
     @guarantee SharedSpaceMembershipDoesNotFloodAdministration
         -- Los criterios deciden la pertenencia real de un espacio compartido,

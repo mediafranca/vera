@@ -105,6 +105,11 @@ describe('superficie para crear y editar relaciones entre páginas', () => {
 });
 
 describe('calendario de /fecha', () => {
+  it('reemplaza el lápiz por calendario en toda propiedad declarada como fecha', () => {
+    assert.match(outliner, /field === 'fecha' \? 'calendar' : 'edit-2'/);
+    assert.match(outliner, /field === 'fecha' \? `elegir fecha para \$\{property\.key\}`/);
+  });
+
   it('usa una superficie propia gobernada por tokens', () => {
     const picker = rule('.date-picker');
     assert.match(picker, /background: var\(--bg-raised\)/);

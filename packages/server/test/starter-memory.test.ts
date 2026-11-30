@@ -39,7 +39,7 @@ describe('memoria inicial distribuida', () => {
     assert.equal(first.version, STARTER_MEMORY_VERSION);
     assert.equal(first.applied, STARTER_CHANGES.length + 5 + 6 + 12);
     assert.equal(first.duplicates, 0);
-    assert.equal(first.pages, 16);
+    assert.equal(first.pages, 17);
     assert.ok(first.blocks > 90);
 
     const store = openStore({ path: databasePath, graphName: 'mind' });
@@ -80,6 +80,7 @@ describe('memoria inicial distribuida', () => {
       [
         'Agente de biblioteca',
         'Agente de biblioteca — Escritura nativa en Vera',
+        'Formateo de página',
         '2026-11-05',
         'Vera',
         'VERA — Acceder desde tus otros dispositivos',

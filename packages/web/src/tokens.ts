@@ -637,15 +637,17 @@ export function resetActiveDesign(): DesignToken[] {
  * contenido. Que se pierda un ajuste porque el servidor estaba caído es
  * molesto; interrumpir a quien escribe para contárselo lo sería más.
  */
-async function push(patch: Record<string, unknown>): Promise<void> {
+async function push(patch: Record<string, unknown>): Promise<boolean> {
   try {
-    await fetch('/workspace', {
+    const answer = await fetch('/workspace', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(patch),
     });
+    return answer.ok;
   } catch {
     // Sin conexión con el servidor. Lo local sigue en pie.
+    return false;
   }
 }
 
@@ -700,6 +702,19 @@ export async function syncPresentation(): Promise<boolean> {
     remote = (await answer.json()) as RemotePresentation;
   } catch {
     return false;
+  }
+
+  /*
+   * El primer servidor que aprendió a guardar diseños llegó después que el
+   * taller local. Si la biblioteca remota aún está vacía, el navegador que sí
+   * conserva «Esta Vera», «Lucienne» y sus tipografías es la autoridad de
+   * migración: las inscribe una vez para que aparezcan en las instalaciones
+   * siguientes. Sin este puente, sólo viajaban los cambios hechos después de
+   * estrenar la persistencia.
+   */
+  if (remote.designTokens === null) {
+    const local = loadDesignLibrary();
+    await push({ designTokens: JSON.stringify(local) });
   }
 
   let changed = false;
