@@ -239,6 +239,19 @@ describe('memoria inicial distribuida', () => {
     });
     assert.equal(historicHome.status, 'applied');
     if (historicHome.status === 'applied') recordOperation(store, graph, historicHome.operation);
+    const historicProperties = graph.submitOperation({
+      originId: 'import:historic-properties',
+      participant: owner.id,
+      channel: 'import',
+      change: {
+        kind: 'create_page',
+        stableId: 'page:historic-properties',
+        title: 'VERA: Propiedades',
+        visibility: 'private',
+      },
+    });
+    assert.equal(historicProperties.status, 'applied');
+    if (historicProperties.status === 'applied') recordOperation(store, graph, historicProperties.operation);
     store.close();
 
     const report = initializeStarterMemory({ databasePath, owner });
@@ -246,6 +259,7 @@ describe('memoria inicial distribuida', () => {
     const reopened = openStore({ path: databasePath, graphName: 'mind' });
     const upgraded = loadGraph(reopened, 'mind');
     assert.equal(upgraded.pageTitled('Vera')?.id, 'page:historic-home');
+    assert.equal(upgraded.pageTitled('VERA: Propiedades')?.id, 'page:historic-properties');
     assert.ok(upgraded.pageTitled('Formateo de página'));
     assert.ok(upgraded.pageTitled('VERA: Diagnóstico'));
     assert.equal(upgraded.pageTitled('VERA — Primeros pasos'), undefined);
