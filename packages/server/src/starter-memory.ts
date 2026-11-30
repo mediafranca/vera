@@ -436,6 +436,16 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
     }
     for (const source of STARTER_CHANGES) {
       const entry = forProfile(source, profile);
+      // Las entradas sin versión describen el contenido de una instalación
+      // nueva. Una biblioteca histórica puede tener páginas equivalentes con
+      // otros IDs estables; volver a sembrarlas convertiría una actualización
+      // en un conflicto de títulos. Las adiciones versionadas, en cambio, son
+      // migraciones deliberadamente aditivas y sí deben alcanzar corpus ya
+      // constituidos.
+      if (!newGraph && entry.version === undefined) {
+        duplicates += 1;
+        continue;
+      }
       const outcome = graph.submitOperation({
         originId: `starter-memory:v${entry.version ?? 1}:${entry.id}`,
         participant: DISTRIBUTION_PARTICIPANT,

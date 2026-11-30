@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readObjectDeclarations, readPropertyDeclarations, readRelationDeclarations } from '@vera/core';
-import { loadGraph, openStore } from '@vera/store';
+import { loadGraph, openStore, recordOperation, saveParticipant } from '@vera/store';
 import {
   DISTRIBUTION_PARTICIPANT,
   initializeStarterMemory,
@@ -216,6 +216,40 @@ describe('memoria inicial distribuida', () => {
       }),
       /ya pertenece a participant:primera/,
     );
+  });
+
+  it('actualiza una biblioteca histórica sin volver a sembrar su portada', () => {
+    const databasePath = join(mkdtempSync(join(tmpdir(), 'vera-starter-historic-')), 'vera.sqlite');
+    const owner = { id: 'participant:histórica', name: 'Persona Histórica', kind: 'human' as const };
+    const store = openStore({ path: databasePath, graphName: 'mind' });
+    const graph = loadGraph(store, 'mind');
+    saveParticipant(store, owner);
+    graph.addParticipant(owner);
+    graph.admit(owner.id);
+    const historicHome = graph.submitOperation({
+      originId: 'import:historic-home',
+      participant: owner.id,
+      channel: 'import',
+      change: {
+        kind: 'create_page',
+        stableId: 'page:historic-home',
+        title: 'Vera',
+        visibility: 'private',
+      },
+    });
+    assert.equal(historicHome.status, 'applied');
+    if (historicHome.status === 'applied') recordOperation(store, graph, historicHome.operation);
+    store.close();
+
+    const report = initializeStarterMemory({ databasePath, owner });
+    assert.ok(report.applied > 0);
+    const reopened = openStore({ path: databasePath, graphName: 'mind' });
+    const upgraded = loadGraph(reopened, 'mind');
+    assert.equal(upgraded.pageTitled('Vera')?.id, 'page:historic-home');
+    assert.ok(upgraded.pageTitled('Formateo de página'));
+    assert.ok(upgraded.pageTitled('VERA: Diagnóstico'));
+    assert.equal(upgraded.pageTitled('VERA — Primeros pasos'), undefined);
+    reopened.close();
   });
 
   it('una memoria colectiva se presenta como colectiva desde el primer bloque', () => {
