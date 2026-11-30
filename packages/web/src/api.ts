@@ -852,6 +852,7 @@ export interface AgentAdministrationView {
     id: string; version: number; digest: string;
     status: 'draft' | 'active' | 'superseded' | 'failed';
     createdAt: number; activatedAt: number | null;
+    compiledIdentity?: string;
     sources?: { title: string; role: ConstitutionRole; revision: string }[];
   }[];
   runtimes: {

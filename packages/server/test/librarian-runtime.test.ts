@@ -8,6 +8,7 @@ import { VeraGraph } from '@vera/core';
 
 import { initializeStarterMemory } from '../src/starter-memory.ts';
 import { listen } from '../src/server.ts';
+import { activeManifest } from '../src/agent-manifests.ts';
 import { readLibrarianToolCall } from '../src/librarian-tools.ts';
 import {
   composeLibrarianContext,
@@ -380,6 +381,21 @@ describe('frontera formativa de la dialéctica', () => {
     assert.match(snapshot, /block:79/);
   });
 
+  it('nunca convierte una página con texto en un arreglo de bloques vacío', () => {
+    const snapshot = JSON.stringify({
+      page: { id: 'page:tesis', title: 'Tesis importada' },
+      focus: null,
+      blocks: [{ id: 'block:tesis', parent: null, position: 0,
+        content: 'Contenido completo de la tesis. '.repeat(600) }],
+    });
+    const compacted = compactLibrarianPromptContext(snapshot, 'Formatea la tesis importada', 1_000);
+    const parsed = JSON.parse(compacted) as { blocks: Array<{ content: string }>; omittedBlocks: number };
+    assert.ok(compacted.length <= 1_000);
+    assert.equal(parsed.blocks.length, 1);
+    assert.match(parsed.blocks[0]!.content, /Contenido completo de la tesis/);
+    assert.equal(parsed.omittedBlocks, 0);
+  });
+
   it('acota un manifiesto grande conservando identidad, gobierno y reglas pertinentes', () => {
     const manifest = {
       schemaVersion: 1 as const, source: 'vera' as const, graph: 'graph:1',
@@ -425,15 +441,25 @@ describe('runtime embebido de la bibliotecaria', () => {
 
     let inferenceCalls = 0;
     let inferencePrompt = '';
+    const inferenceRoutes: string[] = [];
     const inference = createHttpServer(async (request, response) => {
-      assert.equal(request.url, '/v1/responses');
+      inferenceRoutes.push(request.url ?? '');
       assert.equal(request.headers.authorization, 'Bearer test-secret');
-      for await (const chunk of request) inferencePrompt += chunk.toString();
+      let raw = ''; for await (const chunk of request) raw += chunk.toString();
+      if (request.url === '/v1/responses') {
+        response.writeHead(404, { 'content-type': 'text/plain' });
+        response.end('404 page not found');
+        return;
+      }
+      assert.equal(request.url, '/v1/chat/completions');
+      const body = JSON.parse(raw) as { messages?: Array<{ content?: string }> };
+      assert.equal(typeof body.messages?.[0]?.content, 'string');
+      inferencePrompt = raw;
       inferenceCalls += 1;
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({
-        output_text: `## Respuesta de Aster\n\n${'Detalle verificable. '.repeat(80)}\n\nCierre completo conservado en el chat.`,
-      }));
+      response.end(JSON.stringify({ choices: [{ message: { content:
+        `## Respuesta de Aster\n\n${'Detalle verificable. '.repeat(80)}\n\nCierre completo conservado en el chat.`,
+      } }] }));
     });
     await new Promise<void>((resolve) => inference.listen(4399, '127.0.0.1', resolve));
     process.env['VERA_TEST_LIBRARIAN_KEY'] = 'test-secret';
@@ -467,6 +493,22 @@ describe('runtime embebido de la bibliotecaria', () => {
       assert.deepEqual(renamedHealth.json['librarian'], { id: librarianAgent, name: 'Aster' });
       const renamedConversation = await call('/librarian/conversation');
       assert.equal((renamedConversation.json['agent'] as Record<string, string>).name, 'Aster');
+      const renamedAdministration = await call('/agent-administration');
+      const administered = (renamedAdministration.json['agents'] as Array<Record<string, any>>)
+        .find((one) => one.agent.id === librarianAgent);
+      assert.ok(administered);
+      assert.equal(administered.manifests[0].status, 'active');
+      assert.equal(administered.manifests[0].compiledIdentity, 'Aster');
+      assert.ok(administered.manifests.some((manifest: Record<string, string>) =>
+        manifest.status === 'superseded' && manifest.compiledIdentity === 'Lucienne'));
+      const renamedOwner = await call(`/participants/${encodeURIComponent(owner.id)}`, {
+        method: 'PATCH', body: { name: 'Dueña definitiva' },
+      });
+      assert.equal(renamedOwner.status, 200, JSON.stringify(renamedOwner.json));
+      owner.name = 'Dueña definitiva';
+      const identityManifest = activeManifest(running.vera.store, librarianAgent);
+      assert.equal(identityManifest?.document.agent.name, 'Aster');
+      assert.equal(identityManifest?.document.agent.human.name, owner.name);
 
       const configured = await call('/librarian/runtime', {
         method: 'PUT', body: {
@@ -533,10 +575,13 @@ describe('runtime embebido de la bibliotecaria', () => {
       assert.ok((answered['events'] as Array<Record<string, string>>)
         .some((event) => event.text === 'Aster leyó la solicitud'));
       assert.match(inferencePrompt, /Eres Aster, agente de biblioteca residente de esta Vera/);
+      assert.match(inferencePrompt, /Identidad operativa vigente: tu nombre es Aster/);
+      assert.match(inferencePrompt, /Esta declaración tiene precedencia sobre cualquier nombre histórico/);
       assert.match(inferencePrompt, new RegExp(`Tu principal en esta conversación es ${owner.name}`));
       assert.match(inferencePrompt, /principal_identity/);
       assert.match(inferencePrompt, /Diseñadora de interacción y profesora/);
-      assert.match(inferencePrompt, /"max_output_tokens":2400/);
+      assert.match(inferencePrompt, /"max_tokens":2400/);
+      assert.deepEqual(inferenceRoutes, ['/v1/responses', '/v1/chat/completions']);
       const pageView = await call(`/pages/${encodeURIComponent(page)}`);
       assert.match(JSON.stringify(pageView.json), /Respuesta de Aster/);
       const exposures = await call(`/exposures?participant=${encodeURIComponent(librarianAgent)}`);

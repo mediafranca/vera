@@ -6404,6 +6404,12 @@ body.settings-open #text {
 .participant-profile-error { margin: 3rem auto; width: min(48rem, calc(100% - 2rem)); }
 
 .human-identity-note { max-width: 44rem; color: var(--text-dim); }
+.human-identity-name-display,
+.human-identity-name-editor { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.human-identity-name-editor[hidden] { display: none; }
+.human-identity-name-editor .configuration-control { width: min(28rem, 100%); }
+.human-identity-operational-link { color: var(--text-dim); font-size: .78rem; }
+.agent-manifest-identity-drift { color: var(--warning-text, #8a4b00); font-weight: 600; }
 .registered-device-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));

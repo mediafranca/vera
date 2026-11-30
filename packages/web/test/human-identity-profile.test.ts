@@ -29,7 +29,10 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Vincular página existente/);
     assert.match(profile, /api\.submitCanonicalBatch/);
     assert.match(profile, /identidad participante/);
-    assert.match(profile, /participantProfilePath\(view\.participant\.id\)/);
+    assert.match(profile, /Ver ficha operativa/);
+    assert.match(profile, /human-identity-name-editor/);
+    assert.match(profile, /name\.focus\(\); name\.select\(\)/);
+    assert.doesNotMatch(profile, /prompt\('Nombre completo de la persona'/);
     assert.match(profile, /className = 'configuration-control'/);
     assert.match(profile, /className = 'settings-action'/);
     assert.match(profile, /participantProfilePath\(agent\.id\)/);

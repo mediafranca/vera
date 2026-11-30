@@ -39,6 +39,7 @@ export interface AgentManifestSummary {
   status: 'draft' | 'active' | 'superseded' | 'failed';
   createdAt: number;
   activatedAt: number | null;
+  compiledIdentity?: string;
   sources?: Array<{ title: string; role: ConstitutionRole; revision: string }>;
 }
 
@@ -199,6 +200,45 @@ export function buildManifest(store: Store, graph: VeraGraph, human: string, age
   return { id, version, digest, status: 'draft', createdAt, activatedAt: null };
 }
 
+/**
+ * Conserva la constitución activa exactamente como fue compilada y actualiza
+ * sólo la identidad operativa después de un renombrado. El manifiesto anterior
+ * permanece en la historia; el runtime recibe una revisión nueva y verificable.
+ */
+export function reissueActiveManifestIdentity(store: Store, human: string, agent: string): AgentManifestSummary | null {
+  assertAgentPrincipal(store, human, agent);
+  const current = activeManifest(store, agent);
+  if (current === null) return null;
+  const agentRow = participant(store, agent);
+  const principalId = humanPrincipal(store, agent);
+  const humanRow = principalId === null ? undefined : participant(store, principalId);
+  if (agentRow?.kind !== 'agent' || humanRow?.kind !== 'human') {
+    throw new Error('el agente no tiene identidad operativa completa');
+  }
+  if (current.document.agent.name === agentRow.name && current.document.agent.human.name === humanRow.name) {
+    return current.summary;
+  }
+  const document: AgentManifestDocument = {
+    ...current.document,
+    generatedAt: Date.now(),
+    agent: {
+      id: agentRow.id,
+      name: agentRow.name,
+      human: { id: humanRow.id, name: humanRow.name },
+    },
+  };
+  const content = JSON.stringify(document);
+  const digest = createHash('sha256').update(content).digest('hex');
+  const version = Number((store.db.prepare('SELECT coalesce(max(version),0)+1 AS version FROM agent_manifests WHERE agent_id=?')
+    .get(agent) as { version: number }).version);
+  const id = `manifest:${randomUUID()}`;
+  const createdAt = Date.now();
+  store.db.prepare(`INSERT INTO agent_manifests
+    (id,agent_id,version,digest,content,status,created_by,created_at)
+    VALUES (?,?,?,?,?,'draft',?,?)`).run(id, agent, version, digest, content, human, createdAt);
+  return activateManifest(store, human, agent, id);
+}
+
 export function activateManifest(store: Store, human: string, agent: string, manifest: string): AgentManifestSummary {
   assertAgentPrincipal(store, human, agent);
   const chosen = store.db.prepare(`SELECT id,version,digest,status,created_at,activated_at FROM agent_manifests
@@ -307,6 +347,7 @@ export function agentAdministration(store: Store, graph: VeraGraph, principal?: 
         const document = JSON.parse(one.content) as AgentManifestDocument;
         return { id: one.id, version: one.version, digest: one.digest,
           status: one.status, createdAt: one.created_at, activatedAt: one.activated_at,
+          compiledIdentity: document.agent.name,
           sources: document.constitution.map((source) => ({
             title: source.title, role: source.role, revision: source.revision,
           })) };
