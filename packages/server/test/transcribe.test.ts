@@ -63,6 +63,7 @@ describe('transcripción completa', () => {
   it('conserva la invocación por módulo cuando pip no creó whisper.exe', () => {
     const source = readFileSync(new URL('../src/transcribe.ts', import.meta.url), 'utf8');
     assert.match(source, /helpFor\(command, \['-m', 'whisper'\]\)/);
+    assert.match(source, /WHISPER_HELP_TIMEOUT_MS = 60_000/);
     assert.match(source, /prefix: \['-m', 'whisper'\]/);
   });
 });

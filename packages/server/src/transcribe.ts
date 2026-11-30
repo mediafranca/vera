@@ -57,6 +57,9 @@ const EXTRA_DIRS = [
 // whisper.cpp cambió de nombre entre versiones: `main` en las viejas,
 // `whisper-cli` en las nuevas.
 const WHISPER_NAMES = ['whisper-cli', 'whisper-cpp', 'whisper', 'main'];
+// El lanzador Python de OpenAI Whisper importa Torch antes de mostrar su ayuda.
+// En Windows frío esa comprobación supera con facilidad diez segundos.
+const WHISPER_HELP_TIMEOUT_MS = 60_000;
 
 export type WhisperDialect = 'whisper.cpp' | 'openai-whisper';
 
@@ -148,7 +151,10 @@ export function findTool(names: string[], override?: string): string | null {
 
 async function helpFor(command: string, prefix: readonly string[] = []): Promise<string> {
   try {
-    const result = await run(command, [...prefix, '--help'], { timeout: 10_000, maxBuffer: 2 * 1024 * 1024 });
+    const result = await run(command, [...prefix, '--help'], {
+      timeout: WHISPER_HELP_TIMEOUT_MS,
+      maxBuffer: 2 * 1024 * 1024,
+    });
     return `${result.stdout}\n${result.stderr}`.toLowerCase();
   } catch (error) {
     return `${String((error as { stdout?: unknown }).stdout ?? '')}\n${String((error as { stderr?: unknown }).stderr ?? '')}`.toLowerCase();

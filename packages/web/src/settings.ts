@@ -2019,6 +2019,7 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
         document.dispatchEvent(new CustomEvent('vera:voice-configuration', { detail: {
           enabled: state.switches.enabled,
           speechToText: state.speechToText.effective,
+          textToSpeech: state.textToSpeech.effective,
         } }));
         draw();
       };
