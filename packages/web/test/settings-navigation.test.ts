@@ -125,6 +125,9 @@ describe('arquitectura de configuración', () => {
     assert.doesNotMatch(settings, /Pendiente/);
     assert.match(settings, /api\.instanceProfile/);
     assert.match(settings, /api\.renameLibrary/);
+    assert.match(settings, /Biblioteca que abre Vera/);
+    assert.match(settings, /Trasladar a la ubicación durable/);
+    assert.match(settings, /Vera copiará la biblioteca completa, respaldará la anterior y reiniciará/);
     assert.match(settings, /settings-backup/);
     assert.match(styles, /\.instance-configuration :is\(input, select\)[\s\S]*height:\s*var\(--form-control-height\)/);
     assert.match(styles, /\.configuration-field-heading[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);

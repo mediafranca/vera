@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { isNewerVersion, supportsAutomaticUpdates, UPDATE_CHECK_INTERVAL_MS } from './update-policy.ts';
@@ -19,6 +19,9 @@ import { createMCPHandler } from '../../mcp/src/http.ts';
 import { VoiceConfiguration, type VoiceRuntimePaths } from '../../server/src/voice-configuration.ts';
 import { transcribeAudio, transcriberDiagnosis } from '../../server/src/transcribe.ts';
 import { createLocalSpeech, speechDiagnosis, type SpeechSynthesizer } from '../../server/src/speech.ts';
+import {
+  inspectLibrary, migrateLibrary, readLibrarySelection, uniqueLibraries, writeLibrarySelection,
+} from './library-location.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -33,13 +36,16 @@ const localRoot = process.platform === 'win32'
   ? process.env['LOCALAPPDATA']
   : undefined;
 const systemDataRoot = join(localRoot ?? app.getPath('userData'), localRoot === undefined ? 'data' : 'Vera');
+const librarySelectionPath = localRoot === undefined ? null : join(localRoot, 'Vera Desktop', 'library-selection.json');
+const rememberedDataRoot = portableRoot === undefined && librarySelectionPath !== null
+  ? readLibrarySelection(librarySelectionPath) : null;
 const legacyPortableDataRoot = portableRoot === undefined ? null : join(portableRoot, 'VeraData');
 const legacyPortableLibrary = legacyPortableDataRoot !== null &&
   existsSync(join(legacyPortableDataRoot, 'data', 'vera.sqlite'));
 const declaredDataRoot = process.env['VERA_DATA_ROOT']?.trim();
 const dataRoot = declaredDataRoot !== undefined && declaredDataRoot !== ''
   ? declaredDataRoot
-  : legacyPortableLibrary && legacyPortableDataRoot !== null ? legacyPortableDataRoot : systemDataRoot;
+  : rememberedDataRoot ?? (legacyPortableLibrary && legacyPortableDataRoot !== null ? legacyPortableDataRoot : systemDataRoot);
 
 // En Windows la memoria no debe viajar por AppData/Roaming ni nacer en
 // Descargas sólo porque allí se ejecutó la edición portable. Una biblioteca
@@ -676,6 +682,47 @@ function createWindow(): void {
   else void window.loadFile(setupPage);
 }
 
+const windowsLibraryCandidates = () => uniqueLibraries([
+  systemDataRoot,
+  join(app.getPath('downloads'), 'VeraData'),
+  ...(rememberedDataRoot === null ? [] : [rememberedDataRoot]),
+]);
+
+const libraryLabel = (root: string): string => root.toLowerCase() === systemDataRoot.toLowerCase()
+  ? 'Biblioteca instalada' : root.toLowerCase().includes('\\downloads\\')
+    ? 'Biblioteca de Descargas' : 'Biblioteca elegida';
+
+async function chooseWindowsLibraryAtStartup(): Promise<boolean> {
+  if (process.platform !== 'win32' || portableRoot !== undefined || declaredDataRoot ||
+    librarySelectionPath === null || rememberedDataRoot !== null) return true;
+  const candidates = windowsLibraryCandidates();
+  if (candidates.length < 2) {
+    if (candidates.length === 1) await writeLibrarySelection(librarySelectionPath, candidates[0]!.root);
+    return true;
+  }
+  const buttons = candidates.map((candidate) => libraryLabel(candidate.root));
+  buttons.push('Salir sin elegir');
+  const choice = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Vera encontró dos bibliotecas',
+    message: 'Elige cuál abrir. Vera no fusionará ni reemplazará memoria en silencio.',
+    detail: candidates.map((candidate) =>
+      `${libraryLabel(candidate.root)} · ${new Date(candidate.modifiedAt).toLocaleString('es-CL')} · ${candidate.root}`)
+      .join('\n\n'),
+    buttons,
+    defaultId: 0,
+    cancelId: buttons.length - 1,
+    noLink: true,
+  });
+  const selected = candidates[choice.response];
+  if (selected === undefined) { app.quit(); return false; }
+  await writeLibrarySelection(librarySelectionPath, selected.root);
+  if (selected.root.toLowerCase() !== dataRoot.toLowerCase()) {
+    app.relaunch(); app.exit(0); return false;
+  }
+  return true;
+}
+
 ipcMain.handle('vera:initialize', async (_event, rawInput: unknown) => {
   if (typeof rawInput !== 'object' || rawInput === null) {
     throw new Error('La constitución de la biblioteca está incompleta.');
@@ -832,6 +879,91 @@ ipcMain.handle('vera-librarian-secret:clear', () => {
   applyLibrarianSecret(null);
   return { available: false, secureStorage: safeStorage.isEncryptionAvailable() };
 });
+ipcMain.handle('vera-librarian-secret:ollama', async () => {
+  try {
+    const [versionResponse, tagsResponse] = await Promise.all([
+      fetch('http://127.0.0.1:11434/api/version', { signal: AbortSignal.timeout(5_000) }),
+      fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(5_000) }),
+    ]);
+    if (!versionResponse.ok || !tagsResponse.ok) throw new Error('Ollama no respondió correctamente');
+    const version = await versionResponse.json() as { version?: unknown };
+    const tags = await tagsResponse.json() as { models?: Array<{ name?: unknown }> };
+    const models = (tags.models ?? []).map((model) => model.name)
+      .filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+    return {
+      endpoint: 'http://127.0.0.1:11434/v1',
+      version: typeof version.version === 'string' ? version.version : 'desconocida',
+      models: [...new Set(models)].sort(),
+    };
+  } catch {
+    throw new Error('No encuentro Ollama local. Ábrelo, espera que termine de cargar y vuelve a detectar.');
+  }
+});
+ipcMain.handle('vera-librarian-secret:ollama-test', async (_event, rawModel: unknown) => {
+  const model = typeof rawModel === 'string' ? rawModel.trim() : '';
+  if (model === '') throw new Error('Elige un modelo de Ollama.');
+  try {
+    const response = await fetch('http://127.0.0.1:11434/v1/chat/completions', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ollama' },
+      body: JSON.stringify({
+        model, messages: [{ role: 'user', content: 'Responde solamente: listo' }], max_tokens: 8, temperature: 0,
+      }),
+      signal: AbortSignal.timeout(180_000),
+    });
+    const raw = await response.text();
+    if (!response.ok) throw new Error(raw.trim() || `HTTP ${response.status}`);
+    const body = JSON.parse(raw) as { choices?: Array<{ message?: { content?: string } }> };
+    if ((body.choices?.[0]?.message?.content ?? '').trim() === '') throw new Error('Ollama no devolvió texto');
+    return { ready: true, route: '/v1/chat/completions' };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'error desconocido';
+    throw new Error(`Ollama encontró ${model}, pero no pudo inferir: ${detail}`);
+  }
+});
+
+ipcMain.handle('vera-library-location:status', () => ({
+  current: resolve(dataRoot),
+  system: resolve(systemDataRoot),
+  portable: portableRoot !== undefined,
+  candidates: process.platform === 'win32' ? windowsLibraryCandidates().map((candidate) => ({
+    ...candidate, label: libraryLabel(candidate.root), current: candidate.root.toLowerCase() === resolve(dataRoot).toLowerCase(),
+  })) : [],
+}));
+ipcMain.handle('vera-library-location:select', async (_event, rawRoot: unknown) => {
+  if (process.platform !== 'win32' || librarySelectionPath === null || portableRoot !== undefined) {
+    throw new Error('La selección de biblioteca pertenece a Vera instalada en Windows.');
+  }
+  const root = typeof rawRoot === 'string' ? resolve(rawRoot) : '';
+  if (!windowsLibraryCandidates().some((candidate) => candidate.root.toLowerCase() === root.toLowerCase())) {
+    throw new Error('La ubicación elegida no es una biblioteca Vera detectada.');
+  }
+  await writeLibrarySelection(librarySelectionPath, root);
+  if (root.toLowerCase() !== resolve(dataRoot).toLowerCase()) {
+    setTimeout(() => { app.relaunch(); app.quit(); }, 100).unref();
+  }
+  return { selected: root, relaunching: root.toLowerCase() !== resolve(dataRoot).toLowerCase() };
+});
+ipcMain.handle('vera-library-location:migrate-to-system', async () => {
+  if (process.platform !== 'win32' || librarySelectionPath === null || portableRoot !== undefined) {
+    throw new Error('Abre la Vera instalada para trasladar su biblioteca.');
+  }
+  if (resolve(dataRoot).toLowerCase() === resolve(systemDataRoot).toLowerCase()) {
+    throw new Error('Esta biblioteca ya está en la ubicación durable de Windows.');
+  }
+  await closeVera();
+  try {
+    const result = await migrateLibrary(dataRoot, systemDataRoot);
+    await writeLibrarySelection(librarySelectionPath, result.root);
+    setTimeout(() => { app.relaunch(); app.quit(); }, 150).unref();
+    return { ...result, relaunching: true };
+  } catch (error) {
+    // Una copia fallida no debe convertir el selector de biblioteca en una
+    // forma indirecta de apagar Vera. La raíz original sigue intacta y vuelve
+    // a abrirse en la misma ventana para poder continuar trabajando.
+    await startVera();
+    throw error;
+  }
+});
 
 ipcMain.handle('vera-external-editing:open', async (_event, raw: unknown) => {
   if (raw === null || typeof raw !== 'object') throw new Error('la sesión externa no es válida');
@@ -901,7 +1033,8 @@ ipcMain.handle('vera-voice:choose-path', async (_event, kind: unknown) => {
   return chosen.canceled ? null : chosen.filePaths[0] ?? null;
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (!await chooseWindowsLibraryAtStartup()) return;
   createWindow();
   void enableAutomaticUpdates();
   app.on('activate', () => {
