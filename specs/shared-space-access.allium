@@ -373,6 +373,7 @@ entity HumanSession {
     authentication_method: SessionAuthenticationMethod
     status: SessionStatus
     began_at: Timestamp
+    last_seen_at: Timestamp
     expires_at: Timestamp
     ended_at: Timestamp?
     owner_authenticators: HumanAuthenticator with instance = this.instance and participant = this.participant
@@ -777,6 +778,7 @@ rule HumanAuthenticatesWithPasskey {
         authentication_method: passkey,
         status: active,
         began_at: now,
+        last_seen_at: now,
         expires_at: now + config.session_lifetime,
         ended_at: null
     )
@@ -1025,6 +1027,7 @@ rule DeclaredPersonRedeemsBearerInvitation {
             authentication_method: invitation,
             status: active,
             began_at: now,
+            last_seen_at: now,
             expires_at: now + config.session_lifetime,
             ended_at: null
         )
@@ -1230,6 +1233,7 @@ rule FederatedParticipantAuthenticates {
             authentication_method: federated_vera,
             status: active,
             began_at: now,
+            last_seen_at: now,
             expires_at: now + config.session_lifetime,
             ended_at: null
     )
@@ -1662,6 +1666,11 @@ surface OwnerAccessAdministration {
     @guarantee RevocationEndsDependentSessions
         -- Removing a device closes every active session created through it;
         -- historical authorship remains attributed to the owner.
+
+    @guarantee EverySessionHasAnInspectableLifecycle
+        -- The owner can distinguish every active session by device or access
+        -- method, start, last activity and expiry, recognise the current one,
+        -- and end one session without revoking the underlying authenticator.
 
     @guarantee TheLastOwnerPasskeyIsNotRevokedRemotely
         -- The network administration view requires another active owner

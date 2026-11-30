@@ -236,10 +236,16 @@ export function authenticatorForSession(store: Store, secret: string): string | 
 
 export function participantForSession(store: Store, secret: string): string | null {
   if (!secret.startsWith('vera_session_')) return null;
-  const row = store.db.prepare(`SELECT s.id,s.participant_id FROM human_sessions s
-    WHERE s.proof_digest=? AND s.status='active' AND s.expires_at>?`)
-    .get(digestOf(secret), Date.now()) as any;
+  const now = Date.now();
+  const row = store.db.prepare(`SELECT s.id,s.participant_id,s.expires_at FROM human_sessions s
+    WHERE s.proof_digest=? AND s.status='active'`)
+    .get(digestOf(secret)) as { id: string; participant_id: string; expires_at: number } | undefined;
   if (row === undefined) return null;
+  if (row.expires_at <= now) {
+    store.db.prepare(`UPDATE human_sessions SET status='expired',revoked_at=?
+      WHERE id=? AND status='active'`).run(now, row.id);
+    return null;
+  }
   const participant = canonicalParticipant(store, row.participant_id);
   const active = store.db.prepare(`SELECT 1 FROM participants p
     JOIN memberships m ON m.participant_id=p.id AND m.graph_id=? AND m.status='active'
@@ -247,6 +253,19 @@ export function participantForSession(store: Store, secret: string): string | nu
   if (active === undefined) return null;
   store.db.prepare(`UPDATE human_sessions SET last_seen_at=? WHERE id=?`).run(Date.now(), row.id);
   return participant;
+}
+
+export function sessionIdForSecret(store: Store, secret: string): string | null {
+  if (!secret.startsWith('vera_session_')) return null;
+  const row = store.db.prepare(`SELECT id FROM human_sessions
+    WHERE proof_digest=? AND status='active' AND expires_at>?`)
+    .get(digestOf(secret), Date.now()) as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+export function expireHumanSessions(store: Store, now: number = Date.now()): number {
+  return Number(store.db.prepare(`UPDATE human_sessions SET status='expired',revoked_at=?
+    WHERE status='active' AND expires_at<=?`).run(now, now).changes);
 }
 
 export function revokeSession(store: Store, secret: string): boolean {

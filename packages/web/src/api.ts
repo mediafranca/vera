@@ -784,6 +784,15 @@ export interface HumanIdentityProfileView {
   semanticCandidates: { id: string; title: string }[];
   authenticators: { active: number; revoked: number };
   activeSessions: number;
+  sessions: {
+    id: string;
+    deviceId: string | null;
+    deviceLabel: string;
+    beganAt: number;
+    lastSeenAt: number;
+    expiresAt: number;
+    current: boolean;
+  }[];
   devices: {
     id: string;
     label: string;
@@ -1918,6 +1927,11 @@ export const api = {
 
   revokeRegisteredDevice: (device: string) =>
     json<{ revokedSessions: number }>(`/human-identity/devices/${encodeURIComponent(device)}`, { method: 'DELETE' }),
+
+  revokeHumanSession: (session: string) =>
+    json<{ status: 'revoked'; current: boolean }>(
+      `/human-identity/sessions/${encodeURIComponent(session)}`, { method: 'DELETE' },
+    ),
 
   participants: () => json<ParticipantDirectoryView>('/participants'),
 

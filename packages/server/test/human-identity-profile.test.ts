@@ -7,9 +7,11 @@ import {
   humanIdentityProfile,
   renameRegisteredDevice,
   revokeHumanContactPoint,
+  revokeHumanSession,
   revokeRegisteredDevice,
 } from '../src/human-identity-profile.ts';
 import { issueCredential } from '../src/credentials.ts';
+import { expireHumanSessions } from '../src/human-auth.ts';
 
 describe('perfil privado de identidad humana', () => {
   it('envuelve la identidad, acceso y agentes existentes sin reemplazarlos', () => {
@@ -37,10 +39,12 @@ describe('perfil privado de identidad humana', () => {
       VALUES ('prop:herbert:type','graph:1','page:herbert','tipo','Persona'),
              ('prop:herbert:participant','graph:1','page:herbert','identidad participante','participant:herbert')`).run();
 
-    const profile = humanIdentityProfile(store, 'participant:herbert', 'credential:alexei');
+    const profile = humanIdentityProfile(store, 'participant:herbert', 'credential:alexei', 'session:1');
     assert.equal(profile.participant.id, 'participant:herbert');
     assert.deepEqual(profile.authenticators, { active: 1, revoked: 0 });
     assert.equal(profile.activeSessions, 1);
+    assert.deepEqual(profile.sessions.map((one) => ({ id: one.id, deviceLabel: one.deviceLabel,
+      current: one.current })), [{ id: 'session:1', deviceLabel: 'Alexei', current: true }]);
     assert.deepEqual(profile.devices.map((one) => ({ label: one.label, current: one.current,
       activeSessions: one.activeSessions })), [{ label: 'Alexei', current: true, activeSessions: 1 }]);
     assert.deepEqual(profile.semanticPeople.map((one) => ({ ...one })),
@@ -51,6 +55,38 @@ describe('perfil privado de identidad humana', () => {
       [{ id: 'participant:cotito', scopes: ['read', 'write', 'discard'] }]);
     assert.deepEqual(profile.recoveryPackages, []);
     assert.equal(profile.transition, 'existing_identity_preserved');
+    store.close();
+  });
+
+  it('cierra una sola sesión del mismo perfil sin revocar el dispositivo', () => {
+    const store = openStore({ path: ':memory:' });
+    saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });
+    saveParticipant(store, { id: 'participant:otra', name: 'Otra', kind: 'human' });
+    store.db.prepare(`INSERT INTO human_sessions
+      (id,participant_id,authenticator_id,proof_digest,status,began_at,expires_at,last_seen_at)
+      VALUES ('session:own','participant:herbert',NULL,'digest:own','active',1,?,2),
+             ('session:other','participant:otra',NULL,'digest:other','active',1,?,2)`)
+      .run(Date.now() + 60_000, Date.now() + 60_000);
+    assert.equal(revokeHumanSession(store, 'participant:herbert', 'session:other'), false);
+    assert.equal(revokeHumanSession(store, 'participant:herbert', 'session:own'), true);
+    assert.equal(revokeHumanSession(store, 'participant:herbert', 'session:own'), false);
+    assert.equal((store.db.prepare(`SELECT status FROM human_sessions WHERE id='session:own'`)
+      .get() as { status: string }).status, 'revoked');
+    assert.equal((store.db.prepare(`SELECT status FROM human_sessions WHERE id='session:other'`)
+      .get() as { status: string }).status, 'active');
+    store.close();
+  });
+
+  it('materializa la caducidad de una sesión en vez de esconderla sólo por fecha', () => {
+    const store = openStore({ path: ':memory:' });
+    saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });
+    store.db.prepare(`INSERT INTO human_sessions
+      (id,participant_id,authenticator_id,proof_digest,status,began_at,expires_at,last_seen_at)
+      VALUES ('session:expired','participant:herbert',NULL,'digest:expired','active',1,2,1)`).run();
+    assert.equal(expireHumanSessions(store, 3), 1);
+    assert.deepEqual({ ...(store.db.prepare(`SELECT status,revoked_at FROM human_sessions WHERE id='session:expired'`)
+      .get() as { status: string; revoked_at: number }) }, { status: 'expired', revoked_at: 3 });
+    assert.equal(expireHumanSessions(store, 4), 0);
     store.close();
   });
 

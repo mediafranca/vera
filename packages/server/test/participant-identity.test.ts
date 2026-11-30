@@ -235,6 +235,29 @@ describe('identidad estable de participantes', () => {
       method: 'DELETE', headers: { cookie },
     });
     assert.equal(last.status, 409);
+
+    const second = issueSession(running.vera.store, OWNER, 'credential:owner-current');
+    const profile = await fetch(`${base}/human-identity`, { headers: { cookie } });
+    const profileText = await profile.text();
+    assert.equal(profile.status, 200, profileText);
+    const sessions = (JSON.parse(profileText) as { sessions: Array<{ id: string; current: boolean }> }).sessions;
+    const currentId = sessions.find((session) => session.current)?.id;
+    const secondId = (running.vera.store.db.prepare(`SELECT id FROM human_sessions WHERE proof_digest=?`)
+      .get(digestOf(second.secret)) as { id: string }).id;
+    assert.ok(currentId);
+    const closedOther = await fetch(`${base}/human-identity/sessions/${encodeURIComponent(secondId)}`, {
+      method: 'DELETE', headers: { cookie },
+    });
+    const closedOtherText = await closedOther.text();
+    assert.equal(closedOther.status, 200, closedOtherText);
+    assert.deepEqual(JSON.parse(closedOtherText), { status: 'revoked', current: false });
+    const closedCurrent = await fetch(`${base}/human-identity/sessions/${encodeURIComponent(currentId)}`, {
+      method: 'DELETE', headers: { cookie },
+    });
+    const closedCurrentText = await closedCurrent.text();
+    assert.equal(closedCurrent.status, 200, closedCurrentText);
+    assert.deepEqual(JSON.parse(closedCurrentText), { status: 'revoked', current: true });
+    assert.match(String(closedCurrent.headers.get('set-cookie')), /Max-Age=0/);
   });
 
   it('borra sólo identidades realmente vacías', async () => {
