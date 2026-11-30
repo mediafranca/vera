@@ -32,7 +32,7 @@ Archivo canónico: `packages/web/src/tokens.ts` (842 líneas).
 | `--bg` | `#e6ebe9` | `#2e0024` | Fondo principal |
 | `--bg-raised` | `#e8ebf1` | `#390e30` | Fondo elevado |
 | `--text` | `#454f6e` | `#cde0cf` | Texto principal |
-| `--text-dim` | `#6b7080` | `#a4a696` | Texto atenuado |
+| `--text-dim` | `#636878` | `#a4a696` | Texto atenuado |
 | `--rule` | `#454f6e21` | `#5220606e` | Líneas y bordes (con alfa) |
 | `--accent` | `#a84a0b` | `#ee895d` | Acción principal |
 | `--node-central` | `#045591` | `#ec5f22` | Página central del mapa |
@@ -40,7 +40,7 @@ Archivo canónico: `packages/web/src/tokens.ts` (842 líneas).
 | `--link-stroke` | `#767c7a` | `#7b767a` | Aristas neutras |
 | `--link-in` | `#045591` | `#6fa8d0` | Aristas entrantes |
 | `--link-out` | `#a84a0b` | `#ee895d` | Aristas salientes |
-| `--warm` | `#e6706a` | `#ec9d98` | Énfasis cálido |
+| `--warm` | `#d4645e` | `#ec9d98` | Énfasis cálido |
 | `--voice` | `#c0392b` | `#e05545` | Grabación activa |
 | `--success` | `#2b7449` | `#73d69a` | Éxito |
 | `--warning` | `#8a5912` | `#e0ae51` | Advertencia |
@@ -158,17 +158,42 @@ compartir diseños.
 
 ## Estado del i18n
 
-Vera es monolingüe es-CL. No hay librería i18n, ni archivos de locale, ni
-selector de idioma. ~999 strings hardcoded en español en los módulos TS.
-Fechas y números formateados con `Intl.*('es-CL')` hardcoded en 41 archivos.
+Vera es monolingüe es-CL. El módulo `i18n.ts` centraliza el locale y
+provee wrappers de `Intl.*` (`formatDate`, `formatNumber`, `formatBytes`,
+etc.). ~999 strings hardcoded en español en los módulos TS; las llamadas
+`Intl` se están migrando progresivamente a los wrappers centralizados.
+
+### Tokens de consistencia (en `styles.css`, no editables)
+
+| Categoría | Tokens |
+|-----------|--------|
+| Espaciado | `--space-xs` (.25rem) a `--space-4xl` (4rem) |
+| UI font sizes | `--ui-xs` (.65rem) a `--ui-xl` (1.15rem) |
+| Border radius | `--radius-sm` (3px), `--radius-md` (.35rem), `--radius-full` (999px) |
+| Elevación | `--shadow-sm`, `--shadow-md`, `--shadow-lg` |
+| Capas z-index | `--z-base` (0), `--z-dropdown` (10), `--z-sticky` (20), `--z-overlay` (50), `--z-modal` (100) |
+| Movimiento | `--duration-fast` (120ms), `--duration-normal` (200ms), `--easing` (ease) |
+
+### Accesibilidad
+
+- Todos los tokens de color pasan WCAG 2.1 AA (script: `scripts/check-contrast.ts`)
+- Focus ring global: `2px solid var(--accent)` con `outline-offset: 2px`
+- Controles principales ≥ 44px; mínimo en la app: 24px
+- `prefers-reduced-motion: reduce` respetado en 10+ bloques
+
+### Helpers UI
+
+- `confirm-dialog.ts`: `veraConfirm()` y `veraAlert()` reemplazan los diálogos
+  bloqueantes del navegador con `<dialog>` nativo estilizado
 
 ## Deuda de diseño conocida
 
-- Espaciado sin escala formal (valores ad hoc con diferencias de 0.05rem)
-- 20+ tamaños de fuente sub-1rem sin patrón
-- Border-radius sin tokens (mezcla de px y rem)
-- Sombras mezclando `color-mix` con `rgb()` hardcoded
-- z-index sin capas nombradas (rango: 0 a 2147483647)
-- CSS monolítico de 13K líneas
+- ~~Border-radius sin tokens~~ ✓ Migrado a `--radius-*`
+- ~~Sombras mezclando `color-mix` con `rgb()` hardcoded~~ ✓ Migrado a `color-mix(var(--text))`
+- ~~z-index sin capas nombradas~~ ✓ Migrado a `--z-*`
+- Espaciado sin migrar (tokens `--space-*` definidos, valores ad hoc aún sin reemplazar)
+- 20+ tamaños de fuente sub-1rem sin migrar a `--ui-*`
+- CSS monolítico de 13K+ líneas (secciones nombradas, pero un solo archivo)
 - Sin componente botón reutilizable
 - `outliner.ts` concentra 10.366 líneas de lógica UI
+- ~999 strings UI sin extraer a locale

@@ -151,7 +151,7 @@ export const DEFAULT_TOKENS: DesignToken[] = [
   { name: '--bg', light: '#e6ebe9', dark: '#290a22' },
   { name: '--bg-raised', light: '#e8ebf1', dark: '#2c0c25' },
   { name: '--text', light: '#454f6e', dark: '#cde0cf96' },
-  { name: '--text-dim', light: '#6b7080', dark: '#a4a6969c' },
+  { name: '--text-dim', light: '#636878', dark: '#a4a6969c' },
   { name: '--rule', light: '#454f6e21', dark: '#1e01176e' },
   { name: '--accent', light: '#a84a0b', dark: '#ee895d' },
   { name: '--node-central', light: '#045591', dark: '#ec5f22' },
@@ -174,7 +174,7 @@ export const DEFAULT_TOKENS: DesignToken[] = [
   // esta página, y por eso lleva el calor del acento.
   { name: '--link-in', light: '#045591', dark: '#6fa8d0' },
   { name: '--link-out', light: '#a84a0b', dark: '#ee895d' },
-  { name: '--warm', light: '#e6706a', dark: '#ec9d98' },
+  { name: '--warm', light: '#d4645e', dark: '#ec9d98' },
   // Grabando. El rojo se reserva para cuando la grabación está corriendo, que
   // es lo que significa en toda grabadora desde antes de que existiera esta
   // aplicación. En reposo el botón va perfilado: un rojo permanente deja de
