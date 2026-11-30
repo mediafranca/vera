@@ -31,6 +31,16 @@ describe('preparación de documentos en Biblioteca', () => {
     assert.match(main, /sharedSpace: corpus\?\.sharedSpace \?\? null/);
   });
 
+  it('muestra progreso, confirma cada resultado y termina con una acción que cierra', () => {
+    assert.match(dialog, /document\.createElement\('progress'\)/);
+    assert.match(dialog, /progress\.max = ready\.length/);
+    assert.match(dialog, /progress\.value = processed/);
+    assert.match(dialog, /Importación exitosa:/);
+    assert.match(dialog, /result\.blocks/);
+    assert.match(dialog, /commit\.textContent = 'Listo'/);
+    assert.match(dialog, /if \(finished\) \{ dialog\.close\(\)/);
+  });
+
   it('deja en una superficie compartida sólo la importación que la participante puede ejercer', () => {
     assert.match(settings, /shared === null[\s\S]*destination\('Archivos'/);
     assert.match(settings, /Crear páginas dentro de «\$\{shared\.name\}»/);

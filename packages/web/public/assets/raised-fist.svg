@@ -18,6 +18,12 @@
    inkscape:version="0.92.4 (5da689c313, 2019-01-14)">
   <defs
      id="defs24">
+    <style>
+      #path5187 { fill: #262626 !important; }
+      @media (prefers-color-scheme: dark) {
+        #path5187 { fill: #f1f0ec !important; }
+      }
+    </style>
     <g
        id="cone">
       <polygon

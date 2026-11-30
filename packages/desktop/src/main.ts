@@ -29,12 +29,20 @@ const portableRoot = process.env['PORTABLE_EXECUTABLE_DIR'];
 const localRoot = process.platform === 'win32'
   ? process.env['LOCALAPPDATA']
   : undefined;
-const dataRoot = portableRoot === undefined
-  ? join(localRoot ?? app.getPath('userData'), localRoot === undefined ? 'data' : 'Vera')
-  : join(portableRoot, 'VeraData');
+const systemDataRoot = join(localRoot ?? app.getPath('userData'), localRoot === undefined ? 'data' : 'Vera');
+const legacyPortableDataRoot = portableRoot === undefined ? null : join(portableRoot, 'VeraData');
+const legacyPortableLibrary = legacyPortableDataRoot !== null &&
+  existsSync(join(legacyPortableDataRoot, 'data', 'vera.sqlite'));
+const declaredDataRoot = process.env['VERA_DATA_ROOT']?.trim();
+const dataRoot = declaredDataRoot !== undefined && declaredDataRoot !== ''
+  ? declaredDataRoot
+  : legacyPortableLibrary && legacyPortableDataRoot !== null ? legacyPortableDataRoot : systemDataRoot;
 
-// En Windows la memoria no debe viajar por AppData/Roaming. El programa se
-// reemplaza; los datos viven en LocalAppData o junto al ejecutable portable.
+// En Windows la memoria no debe viajar por AppData/Roaming ni nacer en
+// Descargas sólo porque allí se ejecutó la edición portable. Una biblioteca
+// portable ya existente se conserva en su lugar para que actualizar no la haga
+// desaparecer; una instalación nueva nace en LocalAppData. VERA_DATA_ROOT
+// permite una ubicación administrada de forma explícita.
 app.setPath('userData', dataRoot);
 
 const databasePath = join(dataRoot, 'data', 'vera.sqlite');

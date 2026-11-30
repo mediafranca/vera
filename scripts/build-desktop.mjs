@@ -41,3 +41,10 @@ await build({
 });
 
 copyFileSync('packages/desktop/src/setup.html', `${outdir}/setup.html`);
+// pdf.js resuelve su trabajador junto al bundle que lo invoca. Esbuild incluye
+// el lector, pero no copia este módulo cargado dinámicamente; sin él, cualquier
+// PDF válido termina en el diagnóstico genérico de OCR del importador.
+copyFileSync(
+  'node_modules/pdf-parse/dist/pdf-parse/esm/pdf.worker.mjs',
+  `${outdir}/pdf.worker.mjs`,
+);

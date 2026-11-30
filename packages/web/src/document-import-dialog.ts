@@ -92,6 +92,7 @@ export function openDocumentImportDialog(options: DocumentImportDialogOptions): 
   drop.textContent = 'Arrastra aquí documentos o una carpeta';
   const summary = document.createElement('p'); summary.className = 'document-import-summary'; summary.setAttribute('aria-live', 'polite');
   summary.textContent = 'Todavía no hay documentos preparados.';
+  const progress = document.createElement('progress'); progress.className = 'document-import-progress'; progress.hidden = true;
   const scroll = document.createElement('div'); scroll.className = 'document-import-table-scroll';
   const table = document.createElement('table'); table.className = 'document-import-table';
   table.innerHTML = '<thead><tr><th>Documento</th><th>Título de página</th><th>Autoría</th><th>Fecha</th><th>Etiquetas</th><th>Estado</th></tr></thead>';
@@ -101,7 +102,7 @@ export function openDocumentImportDialog(options: DocumentImportDialogOptions): 
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar'; cancel.addEventListener('click', () => dialog.close());
   const commit = document.createElement('button'); commit.type = 'button'; commit.className = 'dialog-primary-action'; commit.textContent = 'Importar'; commit.disabled = true;
   actions.append(cancel, commit);
-  form.append(head, intro, provenance, common, pickers, drop, summary, scroll, actions);
+  form.append(head, intro, provenance, common, pickers, drop, summary, progress, scroll, actions);
   dialog.append(form); document.body.append(dialog);
 
   const candidates: Candidate[] = [];
@@ -190,10 +191,17 @@ export function openDocumentImportDialog(options: DocumentImportDialogOptions): 
   for (const event of ['dragleave', 'drop']) drop.addEventListener(event, (value) => { value.preventDefault(); delete drop.dataset['over']; });
   drop.addEventListener('drop', (event) => { if (event.dataTransfer?.files !== undefined) addFiles(event.dataTransfer.files); });
 
+  let finished = false;
   commit.addEventListener('click', () => void (async () => {
-    commit.disabled = true; cancel.disabled = true;
+    if (finished) { dialog.close(); return; }
+    commit.disabled = true; cancel.disabled = true; filesButton.disabled = true; folderButton.disabled = true;
+    form.setAttribute('aria-busy', 'true');
     const ready = candidates.filter((candidate) => candidate.preview !== null && candidate.error === null);
     let imported = 0;
+    let processed = 0;
+    const completed: Array<{ title: string; blocks: number }> = [];
+    progress.hidden = false; progress.max = ready.length; progress.value = 0;
+    summary.textContent = `Importando 0 de ${ready.length} ${ready.length === 1 ? 'documento' : 'documentos'}…`;
     for (const candidate of ready) {
       candidate.state.textContent = 'Importando…'; delete candidate.state.dataset['bad'];
       const result = await api.importDocument(candidate.file, {
@@ -204,15 +212,25 @@ export function openDocumentImportDialog(options: DocumentImportDialogOptions): 
         candidate.error = result.error; candidate.state.textContent = result.error; candidate.state.dataset['bad'] = 'true';
       } else {
         imported += 1;
+        completed.push({ title: result.title, blocks: result.blocks });
         const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Abrir';
         open.addEventListener('click', () => { dialog.close(); options.onOpen(result.title); });
-        candidate.state.replaceChildren(document.createTextNode('Importado · '), open);
+        candidate.state.replaceChildren(document.createTextNode(`Importado · ${result.blocks} bloques · `), open);
       }
+      processed += 1; progress.value = processed;
+      summary.textContent = `Importando ${processed} de ${ready.length} ${ready.length === 1 ? 'documento' : 'documentos'}…`;
     }
-    summary.textContent = `${imported} ${imported === 1 ? 'página importada' : 'páginas importadas'}` +
-      (options.sharedSpace === null || options.sharedSpace === undefined ? '' : ` en «${options.sharedSpace.name}»`);
+    const successful = completed.map((one) => `«${one.title}» en ${one.blocks} ${one.blocks === 1 ? 'bloque' : 'bloques'}`).join('; ');
+    const failed = ready.length - imported;
+    summary.textContent = imported === 0
+      ? `La importación no terminó: ${failed} ${failed === 1 ? 'documento falló' : 'documentos fallaron'}.`
+      : `Importación exitosa: ${successful}.` +
+        (failed === 0 ? '' : ` ${failed} ${failed === 1 ? 'documento falló' : 'documentos fallaron'}.`) +
+        (options.sharedSpace === null || options.sharedSpace === undefined ? '' : ` Destino: «${options.sharedSpace.name}».`);
+    form.removeAttribute('aria-busy'); finished = true;
+    filesButton.disabled = false; folderButton.disabled = false;
     cancel.disabled = false; cancel.textContent = 'Cerrar';
-    commit.textContent = 'Importación terminada'; commit.disabled = true;
+    commit.textContent = 'Listo'; commit.disabled = false; commit.focus();
   })());
 
   dialog.addEventListener('close', () => dialog.remove());
