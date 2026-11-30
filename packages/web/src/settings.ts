@@ -147,7 +147,8 @@ function serviceStatusBar(): HTMLElement {
   bar.setAttribute('aria-label', 'Estado de los servicios de Vera');
   const slots = new Map<ObservedServiceStatus['id'], {
     indicator: HTMLElement;
-    checked: HTMLElement;
+    checked: HTMLTimeElement;
+    recheck: HTMLButtonElement;
     viewer: ServiceStatusViewer;
   }>();
   let refresh = async (_only?: ObservedServiceStatus['id']): Promise<void> => undefined;
@@ -164,17 +165,18 @@ function serviceStatusBar(): HTMLElement {
     const indicator = document.createElement('span');
     indicator.className = 'settings-service-indicator';
     indicator.append(createServiceStatusIndicator(waiting));
-    const checked = document.createElement('span');
+    const checked = document.createElement('time');
     checked.className = 'settings-service-checked';
-    checked.textContent = 'Sin comprobar';
+    checked.textContent = '—';
     const recheck = document.createElement('button');
     recheck.type = 'button';
     recheck.className = 'settings-service-recheck';
-    recheck.textContent = 'Recomprobar';
+    recheck.innerHTML = icon('refresh-cw');
+    recheck.title = `Volver a comprobar ${waiting.service}`;
+    recheck.setAttribute('aria-label', recheck.title);
     recheck.addEventListener('click', (event) => {
       event.preventDefault(); event.stopPropagation();
-      recheck.disabled = true;
-      void refresh(id).finally(() => { if (recheck.isConnected) recheck.disabled = false; });
+      void refresh(id);
     });
     summary.append(name, indicator, checked, recheck);
     const viewer = createServiceStatusViewer(waiting, { onCheck: () => refresh(id) });
@@ -186,7 +188,7 @@ function serviceStatusBar(): HTMLElement {
       }
     });
     bar.append(service);
-    slots.set(id, { indicator, checked, viewer });
+    slots.set(id, { indicator, checked, recheck, viewer });
   }
 
   const show = (status: ObservedServiceStatus): void => {
@@ -194,19 +196,29 @@ function serviceStatusBar(): HTMLElement {
     if (slot === undefined) return;
     const visible = visibleService(status);
     slot.indicator.replaceChildren(createServiceStatusIndicator(visible));
-    slot.checked.textContent = `Comprobado ${new Intl.DateTimeFormat('es-CL', {
-      hour: '2-digit', minute: '2-digit',
-    }).format(new Date(status.checkedAt))}`;
+    const checkedAt = new Date(status.checkedAt);
+    slot.checked.dateTime = checkedAt.toISOString();
+    slot.checked.textContent = new Intl.DateTimeFormat('es-CL', {
+      day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(checkedAt);
     slot.viewer.update(visible);
   };
 
   refresh = async (only?: ObservedServiceStatus['id']): Promise<void> => {
+    const ids = only === undefined ? ['mcp', 'conecta'] as const : [only];
+    for (const id of ids) {
+      const slot = slots.get(id);
+      if (slot === undefined) continue;
+      slot.indicator.replaceChildren(createServiceStatusIndicator(waitingService(id)));
+      slot.recheck.disabled = true;
+      slot.recheck.dataset['checking'] = 'true';
+    }
     try {
       for (const status of await api.serviceStatus()) {
         if (only === undefined || status.id === only) show(status);
       }
     } catch {
-      for (const id of (only === undefined ? ['mcp', 'conecta'] as const : [only])) {
+      for (const id of ids) {
         show({
           id,
           service: id === 'mcp' ? 'MCP' : 'Conecta',
@@ -215,6 +227,13 @@ function serviceStatusBar(): HTMLElement {
           checkedAt: Date.now(),
           latencyMs: null,
         });
+      }
+    } finally {
+      for (const id of ids) {
+        const recheck = slots.get(id)?.recheck;
+        if (recheck === undefined || !recheck.isConnected) continue;
+        recheck.disabled = false;
+        delete recheck.dataset['checking'];
       }
     }
   };

@@ -6930,19 +6930,30 @@ body.settings-open #text {
 .settings-service-summary .service-status-mark .icon { width: .66rem; height: .66rem; }
 .settings-service-checked {
   color: var(--text-dim);
-  font-size: .66rem;
+  font: .62rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .settings-service-recheck {
-  padding: .16rem .35rem;
-  border: 1px solid var(--rule);
-  border-radius: .3rem;
+  display: grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--text-dim);
-  font: 600 .62rem/1.1 var(--font-ui);
   cursor: pointer;
 }
-.settings-service-recheck:is(:hover, :focus-visible) { color: var(--accent); border-color: var(--accent); }
+.settings-service-recheck .icon { width: .78rem; height: .78rem; }
+.settings-service-recheck:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.settings-service-recheck[data-checking='true'] .icon {
+  animation: service-status-turn 1.3s linear infinite;
+}
 .settings-service-recheck:disabled { opacity: .55; cursor: wait; }
 
 .settings-service > .service-status-viewer {
