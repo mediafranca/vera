@@ -193,7 +193,7 @@
   gap: 1rem;
   padding: 1rem 0;
   border-bottom: 1px solid var(--rule);
-  background: color-mix(in srgb, var(--bg-raised) 90%, var(--accent) 10%);
+  background: transparent;
 }
 .librarian-conversation-identity {
   display: flex;

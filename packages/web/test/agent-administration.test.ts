@@ -63,14 +63,16 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(administration, /adapter: adapter\.value === 'external_agent'/);
     assert.match(administration, /Agente de OpenClaw/);
     assert.match(administration, /Proveedor y modelo/);
-    assert.match(administration, /gemini:gemini-3\.8-flash/);
+    assert.match(administration, /Elegir un modelo conectado/);
+    assert.match(administration, /document\.createElement\('select'\)/);
+    assert.doesNotMatch(administration, /librarian-models/);
     assert.match(administration, /No existe fallback implícito/);
   });
 
   it('configura Ollama local sin exponer protocolo ni secreto técnico', () => {
     assert.match(administration, /Detectar Ollama/);
     assert.match(administration, /desktop\.ollamaTest\(localModels\.value\)/);
-    assert.match(administration, /model\.value = `openai:\$\{localModels\.value\}`/);
+    assert.match(administration, /const modelId = `openai:\$\{localModels\.value\}`/);
     assert.match(administration, /key\.value = 'ollama'/);
     assert.match(administration, /Usar este modelo/);
     assert.match(styles, /\.ollama-local-controls/);

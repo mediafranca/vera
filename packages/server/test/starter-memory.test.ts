@@ -260,6 +260,15 @@ describe('memoria inicial distribuida', () => {
     const upgraded = loadGraph(reopened, 'mind');
     assert.equal(upgraded.pageTitled('Vera')?.id, 'page:historic-home');
     assert.equal(upgraded.pageTitled('VERA: Propiedades')?.id, 'page:historic-properties');
+    const historicPropertyPage = upgraded.pageTitled('VERA: Propiedades');
+    assert.ok(historicPropertyPage);
+    const historicDeclarations = readPropertyDeclarations(upgraded.blocksOf(historicPropertyPage.id).map((block) => ({
+      block: block.stableId,
+      content: block.content,
+      properties: upgraded.propertiesOf(block.stableId),
+    })).filter((block) => block.properties.length > 0));
+    assert.equal(historicDeclarations.find((one) => one.name === 'por borrar')?.role, 'discard_request');
+    assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.field, 'enlace');
     assert.ok(upgraded.pageTitled('Formateo de página'));
     assert.ok(upgraded.pageTitled('VERA: Diagnóstico'));
     assert.equal(upgraded.pageTitled('VERA — Primeros pasos'), undefined);
