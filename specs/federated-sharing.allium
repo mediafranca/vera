@@ -206,6 +206,25 @@ contract SovereignSubscription {
         -- an allowed cache, an explicit import or a declared continuation fork.
 }
 
+contract SurfaceManifestProjection {
+    project_manifest: (selection: SharedSelection, reader: core/Participant) -> SurfaceManifest
+
+    @invariant AManifestIsAFilteredInventory
+        -- The manifest names only pages, blocks, media, operations and authors
+        -- inside both the selected surface and the reader's effective territory.
+        -- It carries no block content before a subscription accepts a snapshot.
+
+    @invariant AManifestIsDeterministicAndVersioned
+        -- The same authorised state produces the same canonical bytes and
+        -- SHA-256 digest. Volatile generation time, request order and storage
+        -- paths do not alter the result.
+
+    @invariant AManifestDeclaresCustodyBeforeTransport
+        -- The source instance, canonical revision, redistribution rule and
+        -- withdrawal rule travel before any page content. A digest proves byte
+        -- integrity; it does not by itself authenticate the source instance.
+}
+
 ------------------------------------------------------------
 -- Enumerations
 ------------------------------------------------------------
@@ -257,6 +276,20 @@ entity SurfaceSubscription {
     status: SubscriptionStatus
     observed_revision: String?
     last_checked_at: Timestamp?
+}
+
+value SurfaceManifest {
+    format_version: Integer
+    source_instance: String
+    selection: SharedSelection
+    revision: String?
+    digest: String
+    pages: List<core/Page>
+    authors: List<core/Participant>
+    media: List<String>
+    operations: List<String>
+    redistribution: String
+    withdrawal: String
 }
 
 entity Withdrawal {
@@ -389,7 +422,7 @@ open question "What bounded purge period applies to an acknowledged federated ca
 open question "Which authority decides whether a recipient's declared independent basis permits retention after a personal-data erasure request?"
 open question "Can a public destination synchronise canonical page identity, or does it receive only a publication projection?"
 open question "Does a Distribution to a federated peer travel as one peer-networking SharedScope per shared selection, and how does the selection's explicit page list correspond to SharedScope's opaque scope_id?"
-open question "What signed and versioned manifest lets a subscriber verify membership, revisions, attachments, provenance and retractions without learning anything outside the selected surface?"
+open question "Which signature ceremony binds a surface-manifest digest to the cryptographic peer identity before F2 accepts content from outside its authenticated HTTPS origin?"
 open question "May a subscriber pin an older source revision after a newer one appears, and how does the interface distinguish intentional pinning from accidental staleness?"
 open question "When local annotations cite a page that later leaves the source selection, what minimal tombstone may remain without leaking withdrawn content?"
 open question "Which institutional records may accept direct remote edits, which accept only attributed proposals, and which fields remain authoritative in a participant's personal Vera?"

@@ -33,8 +33,9 @@ integrados viven junto a cada paquete en `packages/*/test/`.
   mediante Playwright como un solo sistema.
 - **No se ha probado una restauración completa** de una biblioteca y su almacén
   de objetos en una máquina vacía.
-- **No existe colaboración entre dos instancias.** Por tanto, tampoco hay una
-  prueba de conflicto o reconciliación federada de extremo a extremo.
+- **Todavía no existe colaboración entre dos instancias.** F1 prueba dos VERAs
+  aisladas y manifiestos territoriales sin filtraciones; aún faltan transporte,
+  suscripción, conflicto y reconciliación federada de extremo a extremo.
 - **La identidad humana remota sigue abierta.** La aplicación privada presupone
   loopback; las credenciales de agentes sí se prueban.
 - **La cobertura de una spec no es exhaustiva por definición.** Que todas las

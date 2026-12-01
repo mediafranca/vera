@@ -347,6 +347,7 @@ import {
   type InvitationProofMode,
   type SharedPermission,
 } from './shared-spaces.ts';
+import { surfaceManifest } from './federated-surface.ts';
 import {
   authenticationOptions,
   authenticatorForSession,
@@ -10338,6 +10339,22 @@ export function createVeraServer(options: ServerOptions): VeraServer {
                 ),
           })),
         );
+        return;
+      }
+
+      if (request.method === 'GET' && /^\/shared-spaces\/[^/]+\/manifest$/.test(path)) {
+        const slug = decodeURIComponent(path.split('/')[2] ?? '');
+        const space = sharedSpaceBySlug(store, slug);
+        if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
+        const pages = new Set(graph.pages()
+          .filter((page) => pageBelongsToSharedSpace(graph, space, page.id) && isReadablePage(page.id))
+          .map((page) => page.id));
+        const manifest = surfaceManifest({ store, graph, space, readablePages: pages });
+        deliver(manifest, {
+          surface: 'GET /shared-spaces/:slug/manifest',
+          subject: space.id,
+          delivered: [space.id, ...manifest.pages.flatMap((page) => [page.id, ...page.blocks.map((block) => block.id)])],
+        });
         return;
       }
 

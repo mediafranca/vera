@@ -1596,6 +1596,26 @@ const addOwnerRecoveryPackages: Migration = {
   },
 };
 
+/** 46 — identidad estable y distinta para cada VERA que participa en federación. */
+const addFederatedInstanceIdentity: Migration = {
+  version: 46,
+  name: 'identidad federada de instancia',
+  apply(db) {
+    const instances = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='instances'",
+    ).get();
+    if (instances === undefined) return;
+    const columns = db.prepare('PRAGMA table_info(instances)').all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'federation_id')) {
+      db.exec('ALTER TABLE instances ADD COLUMN federation_id TEXT');
+    }
+    db.exec(`UPDATE instances SET federation_id='vera:' || lower(hex(randomblob(16)))
+      WHERE federation_id IS NULL OR federation_id=''`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS instances_federation_identity
+      ON instances(federation_id)`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1642,6 +1662,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addHumanIdentityContacts,
   linkHumanSessionsToAuthenticators,
   addOwnerRecoveryPackages,
+  addFederatedInstanceIdentity,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

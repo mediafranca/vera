@@ -160,7 +160,7 @@ en `user_version = 0` a las que les falta alguna de esas tres columnas.
 PostgreSQL queda como ruta de escalamiento si una futura Vera necesita muchos
 escritores simultáneos o alojamiento multi-tenant. No es requisito de v0.
 
-## Sincronización — parte construida
+## Sincronización y federación — parte construida
 
 El registro monotónico de operaciones existe, no la replicación entre
 dispositivos:
@@ -177,6 +177,16 @@ Vera sincroniza el registro, nunca el archivo SQLite. No se incorpora un CRDT en
 v0: la colaboración carácter por carácter no es un requisito y añadirla
 complicaría identidad, procedencia y borrado. Yjs o Automerge sólo se evaluarían
 si ese comportamiento se vuelve necesario.
+
+El primer corte entre instancias ya fija la frontera previa al transporte. Cada
+VERA recibe una identidad federada estable y `GET /shared-spaces/:slug/manifest`
+proyecta un manifiesto `vera.surface-manifest` v1. La serialización canónica
+nombra sólo páginas y bloques que pertenecen a la superficie y al territorio
+efectivo de quien lee; incluye revisiones, autoría, medios, operaciones y las
+políticas de redistribución y retirada, pero todavía no lleva el contenido. Su
+digest SHA-256 comprueba integridad de bytes, no autentica por sí solo a la
+fuente. Invitación entre instancias, snapshot, cursor remoto, réplica local y
+firma ligada a la identidad criptográfica comienzan en el siguiente corte.
 
 ## Grafo y queries — construido
 

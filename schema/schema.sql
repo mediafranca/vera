@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS graphs (
 -- invariant OneInstanceServesOneGraph
 CREATE TABLE IF NOT EXISTS instances (
     id            TEXT PRIMARY KEY,
+    federation_id TEXT NOT NULL UNIQUE,
     graph_id      TEXT NOT NULL UNIQUE REFERENCES graphs (id),
     owner_id      TEXT NOT NULL REFERENCES participants (id),
     library_name  TEXT NOT NULL,

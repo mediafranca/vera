@@ -2,6 +2,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { listen } from '../src/server.ts';
+import { verifySurfaceManifest, type SurfaceManifest } from '../src/federated-surface.ts';
 
 const PORT = 4327;
 const OWNER = 'participant:territory-owner';
@@ -82,6 +83,36 @@ describe('clearance territorial por todas las puertas', () => {
     assert.equal((await call(`/pages/${encodeURIComponent(both)}`, { secret })).status, 404);
     const search = await call('/search?q=hallazgo', { secret });
     assert.deepEqual(search.json.map((hit: any) => hit.page), [inside]);
+  });
+
+  it('proyecta un manifiesto determinista distinto para cada territorio sin filtrar identificadores', async () => {
+    const hash = 'a'.repeat(64);
+    running.vera.store.db.prepare(`INSERT INTO media
+      (hash,media_type,byte_size,custody,original_name,created_at)
+      VALUES (?,'application/pdf',4,'internal','evidencia.pdf',?)`).run(hash, Date.now());
+    running.vera.store.db.prepare(`INSERT INTO media_references (graph_id,path,hash) VALUES (?,?,?)`)
+      .run(running.vera.store.graphId, '../assets/evidencia.pdf', hash);
+    const assetBlock = await write({ kind: 'create_block', page: inside, parent: null, position: 2,
+      content: '[Evidencia](../assets/evidencia.pdf)' });
+    assert.equal(assetBlock.status, 201, JSON.stringify(assetBlock.json));
+
+    const owner = await call('/shared-spaces/incluida/manifest');
+    const agent = await call('/shared-spaces/incluida/manifest', { secret });
+    const again = await call('/shared-spaces/incluida/manifest', { secret });
+    assert.equal(owner.status, 200, JSON.stringify(owner.json));
+    assert.equal(agent.status, 200, JSON.stringify(agent.json));
+    assert.deepEqual(agent.json, again.json);
+    assert.equal(verifySurfaceManifest(owner.json as SurfaceManifest), true);
+    assert.equal(verifySurfaceManifest(agent.json as SurfaceManifest), true);
+    assert.deepEqual(agent.json.pages.map((page: any) => page.id), [inside]);
+    assert.deepEqual(owner.json.pages.map((page: any) => page.id).sort(), [both, inside].sort());
+    assert.notEqual(owner.json.digest.value, agent.json.digest.value);
+    assert.deepEqual(agent.json.media, [{
+      path: '../assets/evidencia.pdf', hash, mediaType: 'application/pdf', byteSize: 4,
+    }]);
+    const serialised = JSON.stringify(agent.json);
+    assert.equal(serialised.includes(outside), false);
+    assert.equal(serialised.includes(both), false);
   });
 
   it('aplica la misma frontera a escritura, creación, historia y exportación completa', async () => {
