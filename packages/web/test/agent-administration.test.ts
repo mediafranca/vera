@@ -108,7 +108,8 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(administration, /No transfiere conversaciones, manifiestos, autoría, credenciales ni territorio/);
     assert.match(administration, /Ocupantes anteriores/);
     assert.match(administration, /run\.agent\.name/);
-    assert.match(administration, /confirm\(`/);
+    assert.match(administration, /veraConfirm\(`/);
+    assert.doesNotMatch(administration, /window\.confirm\(/);
     assert.match(styles, /\.agent-runtime-identity-form select/);
   });
 
