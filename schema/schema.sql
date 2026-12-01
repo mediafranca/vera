@@ -675,6 +675,46 @@ CREATE TABLE IF NOT EXISTS portable_identity_intents (
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_portable_identity_intent
     ON portable_identity_intents(graph_id, participant_id) WHERE status = 'pending';
 
+-- Cada relación entre dos Veras recibe presentaciones opacas propias. La prueba
+-- firmada queda privada y su digest permite auditar sin publicarla.
+CREATE TABLE IF NOT EXISTS pairwise_human_identity_links (
+    id                  TEXT PRIMARY KEY,
+    relationship_id     TEXT NOT NULL,
+    identity_id         TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id            TEXT NOT NULL REFERENCES graphs (id),
+    participant_id      TEXT NOT NULL REFERENCES participants (id),
+    local_subject       TEXT NOT NULL,
+    remote_vera         TEXT NOT NULL,
+    remote_participant  TEXT NOT NULL,
+    remote_subject      TEXT NOT NULL,
+    proof_digest        TEXT NOT NULL,
+    status              TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+    linked_at           INTEGER NOT NULL,
+    revoked_at          INTEGER,
+    CHECK (local_subject <> remote_subject),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL),
+    UNIQUE (graph_id, relationship_id),
+    UNIQUE (graph_id, local_subject)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_pairwise_link_per_remote
+    ON pairwise_human_identity_links(graph_id, participant_id, remote_vera) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS recovery_coordinators (
+    id               TEXT PRIMARY KEY,
+    identity_id      TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id         TEXT NOT NULL REFERENCES graphs (id),
+    vera_identifier  TEXT NOT NULL,
+    proof_digest     TEXT NOT NULL,
+    status           TEXT NOT NULL CHECK (status IN ('active', 'replaced')),
+    appointed_at     INTEGER NOT NULL,
+    replaced_at      INTEGER,
+    CHECK (status <> 'replaced' OR replaced_at IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_recovery_coordinator
+    ON recovery_coordinators(identity_id, graph_id) WHERE status = 'active';
+
 ------------------------------------------------------------
 -- Contenido
 ------------------------------------------------------------

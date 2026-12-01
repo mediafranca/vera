@@ -1771,6 +1771,51 @@ const addHumanContactVerification: Migration = {
   },
 };
 
+/** 50 — vínculos humanos pareados y coordinadora de recuperación reemplazable. */
+const addPairwiseHumanIdentity: Migration = {
+  version: 50,
+  name: 'vinculos humanos pareados y coordinacion de recuperacion',
+  apply(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS pairwise_human_identity_links (
+        id TEXT PRIMARY KEY,
+        relationship_id TEXT NOT NULL,
+        identity_id TEXT NOT NULL REFERENCES portable_human_identities (id),
+        graph_id TEXT NOT NULL REFERENCES graphs (id),
+        participant_id TEXT NOT NULL REFERENCES participants (id),
+        local_subject TEXT NOT NULL,
+        remote_vera TEXT NOT NULL,
+        remote_participant TEXT NOT NULL,
+        remote_subject TEXT NOT NULL,
+        proof_digest TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','revoked')),
+        linked_at INTEGER NOT NULL,
+        revoked_at INTEGER,
+        CHECK (local_subject <> remote_subject),
+        CHECK (status <> 'revoked' OR revoked_at IS NOT NULL),
+        UNIQUE (graph_id, relationship_id),
+        UNIQUE (graph_id, local_subject)
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active_pairwise_link_per_remote
+        ON pairwise_human_identity_links(graph_id,participant_id,remote_vera)
+        WHERE status='active';
+      CREATE TABLE IF NOT EXISTS recovery_coordinators (
+        id TEXT PRIMARY KEY,
+        identity_id TEXT NOT NULL REFERENCES portable_human_identities (id),
+        graph_id TEXT NOT NULL REFERENCES graphs (id),
+        vera_identifier TEXT NOT NULL,
+        proof_digest TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','replaced')),
+        appointed_at INTEGER NOT NULL,
+        replaced_at INTEGER,
+        CHECK (status <> 'replaced' OR replaced_at IS NOT NULL)
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active_recovery_coordinator
+        ON recovery_coordinators(identity_id,graph_id) WHERE status='active';
+    `);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1821,6 +1866,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addFederatedReadOnlySubscriptions,
   addPortableHumanIdentity,
   addHumanContactVerification,
+  addPairwiseHumanIdentity,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

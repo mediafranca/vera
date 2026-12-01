@@ -51,7 +51,13 @@
     "deploy": "./scripts/deploy.sh",
     "restart": "./scripts/serve.sh restart",
     "stop": "./scripts/serve.sh stop",
-    "voice:setup": "bash scripts/setup-local-voice.sh"
+    "voice:setup": "bash scripts/setup-local-voice.sh",
+    "identity:create-pairwise-link": "node packages/server/src/create-pairwise-human-link.ts",
+    "identity:import-pairwise-link": "node packages/server/src/import-pairwise-human-link.ts",
+    "identity:create-pairwise-revocation": "node packages/server/src/create-pairwise-human-link-revocation.ts",
+    "identity:import-pairwise-revocation": "node packages/server/src/import-pairwise-human-link-revocation.ts",
+    "identity:appoint-recovery-coordinator": "node packages/server/src/create-recovery-coordinator-appointment.ts",
+    "identity:import-recovery-coordinator": "node packages/server/src/import-recovery-coordinator-appointment.ts"
   },
   "devDependencies": {
     "@electron/asar": "4.1.1",

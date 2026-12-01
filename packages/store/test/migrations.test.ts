@@ -385,6 +385,40 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('añade vínculos pareados privados y una coordinadora reemplazable', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE graphs (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO graphs VALUES ('graph:1');
+      INSERT INTO participants VALUES ('participant:herbert');
+      INSERT INTO portable_human_identities VALUES ('portable:one')`);
+    const migration = MIGRATIONS.find((one) => one.version === 50);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(pairwise_human_identity_links)').all() as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'local_subject'));
+    assert.ok(columns.some((column) => column.name === 'proof_digest'));
+    assert.ok(!columns.some((column) => column.name.includes('private') || column.name === 'signature'));
+    db.exec(`INSERT INTO pairwise_human_identity_links
+      (id,relationship_id,identity_id,graph_id,participant_id,local_subject,remote_vera,
+       remote_participant,remote_subject,proof_digest,status,linked_at)
+      VALUES ('link:one','relation:one','portable:one','graph:1','participant:herbert','subject:local',
+       'vera:remote','participant:remote','subject:remote','digest:one','active',1)`);
+    assert.throws(() => db.exec(`INSERT INTO pairwise_human_identity_links
+      (id,relationship_id,identity_id,graph_id,participant_id,local_subject,remote_vera,
+       remote_participant,remote_subject,proof_digest,status,linked_at)
+      VALUES ('link:two','relation:two','portable:one','graph:1','participant:herbert','subject:other',
+       'vera:remote','participant:other','subject:other-remote','digest:two','active',2)`));
+    db.exec(`INSERT INTO recovery_coordinators
+      (id,identity_id,graph_id,vera_identifier,proof_digest,status,appointed_at)
+      VALUES ('coordinator:one','portable:one','graph:1','vera:one','digest:one','active',1)`);
+    assert.throws(() => db.exec(`INSERT INTO recovery_coordinators
+      (id,identity_id,graph_id,vera_identifier,proof_digest,status,appointed_at)
+      VALUES ('coordinator:two','portable:one','graph:1','vera:two','digest:two','active',2)`));
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`
