@@ -51,9 +51,21 @@ describe('perfil privado de identidad humana', () => {
       [{ id: 'page:herbert', title: 'Herbert Spencer' }]);
     assert.deepEqual(profile.semanticCandidates.map((one) => ({ ...one })),
       [{ id: 'page:herbert', title: 'Herbert Spencer' }]);
-    assert.deepEqual(profile.agents.map((one) => ({ id: one.id, scopes: one.scopes })),
-      [{ id: 'participant:cotito', scopes: ['read', 'write', 'discard'] }]);
+    assert.deepEqual(profile.agents.map((one) => ({
+      id: one.id,
+      scopes: one.scopes,
+      credentials: one.credentials.map((credential) => ({
+        label: credential.label,
+        status: credential.status,
+        scopes: credential.scopes,
+      })),
+    })), [{
+      id: 'participant:cotito',
+      scopes: ['read', 'write', 'discard'],
+      credentials: [{ label: 'Cotito', status: 'active', scopes: ['discard', 'read', 'write'] }],
+    }]);
     assert.deepEqual(profile.recoveryPackages, []);
+    assert.deepEqual(profile.portableIdentity, { identity: null, intents: [] });
     assert.equal(profile.transition, 'existing_identity_preserved');
     store.close();
   });

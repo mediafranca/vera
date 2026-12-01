@@ -33,6 +33,10 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /Recuperación offline/);
     assert.match(profile, /Vera conserva su huella y estado, nunca el secreto/);
     assert.match(profile, /crear otro revoca éste/);
+    assert.match(profile, /Identidad portable/);
+    assert.match(profile, /La prueba privada vive sólo en un paquete offline/);
+    assert.match(profile, /Aprobar con este dispositivo/);
+    assert.match(profile, /api\.approvePortableIdentityIntent/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /semanticCandidates/);
     assert.match(profile, /Cambiar nombre de la persona/);
@@ -47,7 +51,9 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /className = 'configuration-control'/);
     assert.match(profile, /className = 'settings-action'/);
     assert.match(profile, /participantProfilePath\(agent\.id\)/);
-    assert.match(profile, /Permisos ·/);
+    assert.match(profile, /Permisos efectivos/);
+    assert.match(profile, /human-agent-credential-list/);
+    assert.match(profile, /No hay concesiones emitidas/);
     assert.match(profile, /administrationIconButton\('edit-2', 'Cambiar nombre'\)/);
     assert.match(profile, /administrationIconButton\('trash-2'/);
     assert.ok(profile.indexOf('root.append(semantic)') < profile.indexOf('root.append(protection)'),

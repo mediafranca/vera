@@ -250,6 +250,7 @@ import {
   revokeRegisteredDevice,
   revokeHumanSession,
 } from './human-identity-profile.ts';
+import { approvePortableIdentityIntent } from './portable-human-identity.ts';
 import {
   activeManifest,
   activateManifest,
@@ -6198,6 +6199,26 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const current = currentSession === session;
       if (current) response.setHeader('set-cookie', 'vera_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
       send(response, 200, { status: 'revoked', current });
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/human-identity\/portable-intents\/[^/]+\/approve$/.test(path)) {
+      const sessionSecret = cookie('vera_session');
+      const participant = participantForSession(store, sessionSecret);
+      const authenticator = authenticatorForSession(store, sessionSecret);
+      if (participant === null || authenticator === null) {
+        send(response, 401, { error: 'hace falta una sesión humana ligada a un dispositivo activo' });
+        return;
+      }
+      try {
+        const intent = decodeURIComponent(path
+          .slice('/human-identity/portable-intents/'.length, -'/approve'.length));
+        send(response, 200, { identity: approvePortableIdentityIntent(
+          store, participant, intent, authenticator,
+        ) });
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
+      }
       return;
     }
 

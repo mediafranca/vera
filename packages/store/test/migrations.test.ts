@@ -328,6 +328,41 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('añade una raíz portable sin columna para la prueba privada', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE graphs (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE human_authenticators (
+        credential_id TEXT PRIMARY KEY, participant_id TEXT, status TEXT
+      ) STRICT;
+      INSERT INTO graphs VALUES ('graph:1');
+      INSERT INTO participants VALUES ('participant:herbert');
+      INSERT INTO human_authenticators VALUES ('credential:one','participant:herbert','active');
+    `);
+    const migration = MIGRATIONS.find((one) => one.version === 48);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(portable_human_identities)').all() as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'public_key'));
+    assert.ok(columns.some((column) => column.name === 'fingerprint'));
+    assert.ok(!columns.some((column) => column.name.includes('private')));
+    assert.ok(!columns.some((column) => column.name === 'secret'));
+    db.exec(`INSERT INTO portable_human_identities
+      (id,public_key,fingerprint,status,established_at)
+      VALUES ('portable:one','public:one','AAAA-BBBB-CCCC-DDDD-EEEE','active',1);
+      INSERT INTO local_portable_identity_bindings
+      (identity_id,graph_id,participant_id,status,created_at,activated_at)
+      VALUES ('portable:one','graph:1','participant:herbert','active',1,1)`);
+    assert.throws(() => db.exec(`INSERT INTO portable_human_identities
+      (id,public_key,fingerprint,status,established_at)
+      VALUES ('portable:two','public:two','FFFF-0000-1111-2222-3333','active',2);
+      INSERT INTO local_portable_identity_bindings
+      (identity_id,graph_id,participant_id,status,created_at,activated_at)
+      VALUES ('portable:two','graph:1','participant:herbert','active',2,2)`));
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`

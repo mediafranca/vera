@@ -5,6 +5,7 @@ import { participantAliases } from './participant-identities.ts';
 import { SCOPES, type Scope } from './credentials.ts';
 import { listOwnerRecoveryPackages, type OwnerRecoveryPackageView } from './owner-recovery-kit.ts';
 import { expireHumanSessions } from './human-auth.ts';
+import { portableHumanIdentityProfile } from './portable-human-identity.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -49,7 +50,23 @@ export interface HumanIdentityProfile {
   devices: RegisteredDevice[];
   contacts: HumanContactPoint[];
   recoveryPackages: OwnerRecoveryPackageView[];
-  agents: Array<{ id: string; name: string; status: 'active' | 'suspended'; scopes: Scope[] }>;
+  portableIdentity: ReturnType<typeof portableHumanIdentityProfile>;
+  agents: Array<{
+    id: string;
+    name: string;
+    status: 'active' | 'suspended';
+    scopes: Scope[];
+    credentials: Array<{
+      id: string;
+      label: string;
+      scopes: Scope[];
+      status: 'active' | 'revoked';
+      issuedAt: number;
+      expiresAt: number | null;
+      revokedAt: number | null;
+      lastUsedAt: number | null;
+    }>;
+  }>;
   transition: 'existing_identity_preserved';
 }
 
@@ -169,18 +186,36 @@ export function humanIdentityProfile(store: Store, participant: string,
   const agents = store.db.prepare(`SELECT p.id,p.name,p.status FROM agent_principals ap
     JOIN participants p ON p.id=ap.agent_id
     WHERE ap.human_id=? AND ap.status='active' ORDER BY lower(p.name),p.id`).all(participant) as
-    Array<Omit<HumanIdentityProfile['agents'][number], 'scopes'>>;
+    Array<{ id: string; name: string; status: 'active' | 'suspended' }>;
   const agentIds = agents.map((agent) => agent.id);
-  const scopeRows = agentIds.length === 0 ? [] : store.db.prepare(`SELECT participant_id,scopes FROM access_tokens
-    WHERE participant_id IN (${agentIds.map(() => '?').join(',')}) AND status='active'
-      AND (expires_at IS NULL OR expires_at>?)`).all(...agentIds, Date.now()) as
-    Array<{ participant_id: string; scopes: string }>;
+  const credentialRows = agentIds.length === 0 ? [] : store.db.prepare(`SELECT
+      id,participant_id,label,scopes,status,issued_at,expires_at,revoked_at,last_used_at
+    FROM access_tokens WHERE participant_id IN (${agentIds.map(() => '?').join(',')})
+    ORDER BY issued_at DESC,id DESC`).all(...agentIds) as Array<{
+      id: string; participant_id: string; label: string; scopes: string;
+      status: 'active' | 'revoked'; issued_at: number; expires_at: number | null;
+      revoked_at: number | null; last_used_at: number | null;
+    }>;
   const scopesByAgent = new Map<string, Set<Scope>>();
-  for (const row of scopeRows) {
+  const credentialsByAgent = new Map<string, HumanIdentityProfile['agents'][number]['credentials']>();
+  for (const row of credentialRows) {
+    const scopes = row.scopes.split(',').filter((scope): scope is Scope =>
+      (SCOPES as readonly string[]).includes(scope));
+    const credentials = credentialsByAgent.get(row.participant_id) ?? [];
+    credentials.push({
+      id: row.id,
+      label: row.label,
+      scopes,
+      status: row.status,
+      issuedAt: row.issued_at,
+      expiresAt: row.expires_at,
+      revokedAt: row.revoked_at,
+      lastUsedAt: row.last_used_at,
+    });
+    credentialsByAgent.set(row.participant_id, credentials);
+    if (row.status !== 'active' || (row.expires_at !== null && row.expires_at <= Date.now())) continue;
     const collected = scopesByAgent.get(row.participant_id) ?? new Set<Scope>();
-    for (const scope of row.scopes.split(',')) {
-      if ((SCOPES as readonly string[]).includes(scope)) collected.add(scope as Scope);
-    }
+    for (const scope of scopes) collected.add(scope);
     scopesByAgent.set(row.participant_id, collected);
   }
   return {
@@ -193,8 +228,12 @@ export function humanIdentityProfile(store: Store, participant: string,
     devices,
     contacts,
     recoveryPackages: listOwnerRecoveryPackages(store, participant),
-    agents: agents.map((agent) => ({ ...agent, scopes: SCOPES.filter((scope) =>
-      scopesByAgent.get(agent.id)?.has(scope) === true) })),
+    portableIdentity: portableHumanIdentityProfile(store, participant),
+    agents: agents.map((agent) => ({
+      ...agent,
+      scopes: SCOPES.filter((scope) => scopesByAgent.get(agent.id)?.has(scope) === true),
+      credentials: credentialsByAgent.get(agent.id) ?? [],
+    })),
     transition: 'existing_identity_preserved',
   };
 }

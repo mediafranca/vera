@@ -211,6 +211,28 @@ contract RecoverableControl {
     recover: (identity: PortableHumanIdentity, evidence: List<String>) -> RecoveryEvent
     replace_coordinator: (identity: PortableHumanIdentity, coordinator: RecoveryCoordinator, next_vera: String) -> RecoveryCoordinator
 
+    @invariant ThePortablePackageIsTheOfflineRoot
+        -- La persona custodia fuera de Vera un paquete portable que contiene la
+        -- prueba privada de su raíz. Cada Vera conserva sólo material público,
+        -- huella y estado; SQLite, API, registros y corpus nunca reciben el secreto.
+
+    @invariant AnActiveDeviceCoapprovesWhenOneExists
+        -- Si la persona conserva al menos un dispositivo activo, presentar el
+        -- paquete sólo abre una intención breve y de un uso. Una sesión vigente,
+        -- ligada a uno de esos dispositivos, debe aprobar antes de activar o
+        -- rotar controladores.
+
+    @invariant TotalDeviceLossRemainsRecoverable
+        -- Si no queda ningún dispositivo activo, el paquete portable basta por
+        -- la vía local para recuperar control. La ausencia se comprueba y la
+        -- rotación ocurre en una sola transacción para no crear una identidad
+        -- nueva ni dejar dos decisiones parciales.
+
+    @invariant RecoveryIntentCannotBeReplayed
+        -- Toda intención expira, se consume una vez y liga paquete, persona y
+        -- Vera local. Reintentos y restauraciones no duplican matrículas,
+        -- vínculos ni rotaciones.
+
     @invariant RecoveryRotatesControlNotIdentity
         -- Recuperar sustituye controladores perdidos y revoca los comprometidos.
         -- El participante, su autoría, sus vínculos y sus agentes no cambian.
@@ -324,7 +346,7 @@ surface PersonalIdentityProfile {
         -- aparecen en perfiles ajenos, páginas del corpus ni proyección pública.
 }
 
-open question "El paquete offline local ya rota el acceso del dueño sin cambiar su identidad; ¿qué quórum humano o institucional adicional debe exigirse al trasladar esa recuperación entre máquinas o en una Vera colectiva?"
+open question "En una Vera colectiva, ¿qué quórum institucional se añade al paquete portable y a la coaprobación de un dispositivo activo sin convertir a la institución en dueña de la persona?"
 open question "¿Qué Vera coordina la recuperación cuando una persona participa en varias, y cómo se reemplaza esa coordinadora sin cambiar el identificador portable?"
 -- Answered for the first interoperable version: the stable root remains private
 -- and every Vera-to-Vera relationship receives a pairwise opaque presentation.

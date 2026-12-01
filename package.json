@@ -43,6 +43,8 @@
     "owner:enroll-passkey": "node packages/server/src/enroll-owner-passkey.ts",
     "owner:create-recovery-kit": "node packages/server/src/create-owner-recovery-kit.ts",
     "owner:recover-from-kit": "node packages/server/src/recover-owner-from-kit.ts",
+    "identity:create-portable-root": "node packages/server/src/create-portable-human-root.ts",
+    "identity:import-portable-root": "node packages/server/src/import-portable-human-root.ts",
     "project:public": "node packages/store/src/public-project-cli.ts",
     "backup:data": "./scripts/backup-data.sh",
     "dev": "trap 'kill 0' INT TERM EXIT; npm run watch --workspace @vera/web & npm run serve",

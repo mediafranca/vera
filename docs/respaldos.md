@@ -41,7 +41,7 @@ local: siete diarios, cuatro semanales y seis mensuales.
 Los snapshots etiquetados `pre-exposure-compaction` son puntos de recuperación
 manuales y quedan fuera de la poda temporal ordinaria.
 
-## Paquete offline de identidad
+## Paquete offline de recuperación local
 
 El respaldo conserva el corpus; el paquete offline conserva una vía soberana
 para volver a registrar al dueño si se pierden todos sus dispositivos. Se crea
@@ -65,3 +65,25 @@ npm run owner:recover-from-kit -- /ruta/vera.sqlite /ruta/externa/recuperacion.j
 Consumirlo revoca passkeys y sesiones activas, invalida el paquete y emite una
 matrícula breve para registrar otra passkey del mismo participante. Autoría,
 roles, agentes y permisos permanecen intactos.
+
+
+## Raíz humana portable
+
+La raíz portable es otro objeto y usa otro formato: no reemplaza ni reinterpreta
+el kit local anterior. Se crea una vez y puede adoptarse en otra Vera para
+vincular dos participantes locales con la misma persona sin copiar sus
+identificadores ni sus permisos:
+
+```sh
+npm run identity:create-portable-root -- /ruta/vera.sqlite /ruta/externa/raiz-portable.json
+npm run identity:import-portable-root -- /ruta/otra-vera.sqlite /ruta/externa/raiz-portable.json
+```
+
+El paquete contiene la prueba privada y debe permanecer fuera de Vera. SQLite
+conserva sólo la clave pública, una huella y el vínculo local. Si existe al menos
+un dispositivo activo, importar o crear el paquete abre una intención de quince
+minutos que se aprueba en **Mi perfil** desde una sesión ligada a ese dispositivo.
+Si se perdieron todos los dispositivos, la vía local activa la raíz directamente
+para evitar un bloqueo irrecuperable. La futura presentación entre Veras será
+opaca y distinta por pareja; la huella local nunca funcionará como identificador
+público global.

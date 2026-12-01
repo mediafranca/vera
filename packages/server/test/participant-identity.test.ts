@@ -7,6 +7,7 @@ import {
 } from '../src/participant-identities.ts';
 import { issueSession } from '../src/human-auth.ts';
 import { digestOf } from '../src/credentials.ts';
+import { adoptPortableHumanRoot, createPortableHumanRootPackage } from '../src/portable-human-identity.ts';
 
 const PORT = 4321;
 const OWNER = 'participant:herbert';
@@ -258,6 +259,26 @@ describe('identidad estable de participantes', () => {
     assert.equal(closedCurrent.status, 200, closedCurrentText);
     assert.deepEqual(JSON.parse(closedCurrentText), { status: 'revoked', current: true });
     assert.match(String(closedCurrent.headers.get('set-cookie')), /Max-Age=0/);
+  });
+
+  it('aprueba por HTTP una raíz portable pendiente desde un dispositivo activo', async () => {
+    const kit = createPortableHumanRootPackage(10);
+    const adopted = adoptPortableHumanRoot(running.vera.store, kit);
+    assert.equal(adopted.status, 'pending_device_approval');
+    const session = issueSession(running.vera.store, OWNER, 'credential:owner-current');
+    const approved = await fetch(`${base}/human-identity/portable-intents/${encodeURIComponent(
+      adopted.intent!.id,
+    )}/approve`, {
+      method: 'POST', headers: { cookie: `vera_session=${session.secret}` },
+    });
+    const body = await approved.json() as any;
+    assert.equal(approved.status, 200, JSON.stringify(body));
+    assert.equal(body.identity.fingerprint, kit.fingerprint);
+    const profile = await fetch(`${base}/human-identity`, {
+      headers: { cookie: `vera_session=${session.secret}` },
+    }).then((response) => response.json()) as any;
+    assert.equal(profile.portableIdentity.identity.fingerprint, kit.fingerprint);
+    assert.deepEqual(profile.portableIdentity.intents, []);
   });
 
   it('borra sólo identidades realmente vacías', async () => {
