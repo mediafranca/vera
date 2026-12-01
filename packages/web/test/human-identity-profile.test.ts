@@ -42,6 +42,12 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /La prueba privada vive sólo en un paquete offline/);
     assert.match(profile, /Aprobar con este dispositivo/);
     assert.match(profile, /api\.approvePortableIdentityIntent/);
+    assert.match(profile, /Vínculos con otras Veras/);
+    assert.match(profile, /presentación opaca propia/);
+    assert.match(profile, /view\.pairwiseLinks/);
+    assert.match(profile, /view\.veraIdentifier/);
+    assert.match(profile, /view\.recoveryCoordinator/);
+    assert.match(profile, /Puede reemplazarse sin cambiar la raíz/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /semanticCandidates/);
     assert.match(profile, /Cambiar nombre de la persona/);

@@ -6,6 +6,7 @@ import { SCOPES, type Scope } from './credentials.ts';
 import { listOwnerRecoveryPackages, type OwnerRecoveryPackageView } from './owner-recovery-kit.ts';
 import { expireHumanSessions } from './human-auth.ts';
 import { portableHumanIdentityProfile } from './portable-human-identity.ts';
+import { pairwiseHumanLinks, recoveryCoordinator } from './pairwise-human-identity.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -55,6 +56,7 @@ export interface HumanGrantView {
 
 export interface HumanIdentityProfile {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
+  veraIdentifier: string | null;
   semanticPeople: Array<{ id: string; title: string }>;
   semanticCandidates: Array<{ id: string; title: string }>;
   authenticators: { active: number; revoked: number };
@@ -65,6 +67,8 @@ export interface HumanIdentityProfile {
   grants: { incoming: HumanGrantView[]; outgoing: HumanGrantView[] };
   recoveryPackages: OwnerRecoveryPackageView[];
   portableIdentity: ReturnType<typeof portableHumanIdentityProfile>;
+  pairwiseLinks: ReturnType<typeof pairwiseHumanLinks>;
+  recoveryCoordinator: ReturnType<typeof recoveryCoordinator>;
   agents: Array<{
     id: string;
     name: string;
@@ -136,6 +140,8 @@ export function humanIdentityProfile(store: Store, participant: string,
   currentAuthenticator: string | null = null, currentSession: string | null = null): HumanIdentityProfile {
   expireHumanSessions(store);
   const identity = person(store, participant);
+  const vera = store.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?').get(store.graphId) as
+    { federation_id: string } | undefined;
   const aliases = participantAliases(store, participant);
   const placeholders = aliases.map(() => '?').join(',');
   const semanticPeople = store.db.prepare(`SELECT DISTINCT page.id,page.title FROM pages page
@@ -270,6 +276,7 @@ export function humanIdentityProfile(store: Store, participant: string,
   }
   return {
     participant: identity,
+    veraIdentifier: vera?.federation_id ?? null,
     semanticPeople,
     semanticCandidates,
     authenticators: { active: authenticators.active ?? 0, revoked: authenticators.revoked ?? 0 },
@@ -320,6 +327,8 @@ export function humanIdentityProfile(store: Store, participant: string,
     },
     recoveryPackages: listOwnerRecoveryPackages(store, participant),
     portableIdentity: portableHumanIdentityProfile(store, participant),
+    pairwiseLinks: pairwiseHumanLinks(store, participant),
+    recoveryCoordinator: recoveryCoordinator(store, participant),
     agents: agents.map((agent) => ({
       ...agent,
       scopes: SCOPES.filter((scope) => scopesByAgent.get(agent.id)?.has(scope) === true),

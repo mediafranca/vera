@@ -781,6 +781,7 @@ export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 
 export interface HumanIdentityProfileView {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
+  veraIdentifier: string | null;
   access: { mode: 'human-session' | 'local-owner' };
   contactVerification: { available: boolean };
   semanticPeople: { id: string; title: string }[];
@@ -841,6 +842,23 @@ export interface HumanIdentityProfileView {
       expiresAt: number;
     }[];
   };
+  pairwiseLinks: {
+    id: string;
+    relationship: string;
+    localSubject: string;
+    remoteVera: string;
+    remoteParticipant: string;
+    remoteSubject: string;
+    status: 'active' | 'revoked';
+    linkedAt: number;
+    revokedAt: number | null;
+  }[];
+  recoveryCoordinator: {
+    id: string;
+    vera: string;
+    status: 'active';
+    appointedAt: number;
+  } | null;
   agents: { id: string; name: string; status: 'active' | 'suspended';
     scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
     credentials: {

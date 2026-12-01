@@ -336,6 +336,42 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   }
   root.append(portable);
 
+  const pairing = section(
+    'Vínculos con otras Veras',
+    'Cada relación usa una presentación opaca propia. Demuestra continuidad humana sin copiar corpus, roles, agentes ni permisos entre instalaciones.',
+  );
+  const activeLinks = view.pairwiseLinks.filter((link) => link.status === 'active');
+  const localVera = document.createElement('p'); localVera.className = 'human-identity-note';
+  localVera.textContent = view.veraIdentifier === null
+    ? 'Esta instalación todavía no tiene un identificador federado.'
+    : `Esta Vera: ${view.veraIdentifier}. El otro extremo necesita este identificador y tu participante ${view.participant.id}.`;
+  pairing.append(localVera);
+  if (activeLinks.length === 0) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No hay vínculos pareados activos. Se crean con el paquete offline de la raíz y se importan una vez en cada Vera.';
+    pairing.append(empty);
+  } else {
+    const links = document.createElement('ul'); links.className = 'participant-profile-links';
+    for (const link of activeLinks) {
+      const item = document.createElement('li');
+      const remote = document.createElement('strong'); remote.textContent = link.remoteVera;
+      const detail = document.createElement('small');
+      detail.textContent = `participante remoto ${link.remoteParticipant} · presentación local ${link.localSubject} · vinculada ${new Date(link.linkedAt).toLocaleString()}`;
+      item.append(remote, detail); links.append(item);
+    }
+    pairing.append(links);
+  }
+  if (view.recoveryCoordinator === null) {
+    const coordinator = document.createElement('p'); coordinator.className = 'human-identity-note';
+    coordinator.textContent = 'Ninguna Vera está designada como coordinadora de recuperación.';
+    pairing.append(coordinator);
+  } else {
+    const coordinator = document.createElement('p'); coordinator.className = 'human-identity-note';
+    coordinator.textContent = `Coordinadora de recuperación: ${view.recoveryCoordinator.vera} · designada ${new Date(view.recoveryCoordinator.appointedAt).toLocaleString()}. Puede reemplazarse sin cambiar la raíz.`;
+    pairing.append(coordinator);
+  }
+  root.append(pairing);
+
   const continuity = section('Continuidad', 'Tu persona, autoría y agentes permanecen aunque agregues o quites dispositivos y medios de contacto.');
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);

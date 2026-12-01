@@ -43,6 +43,7 @@ describe('perfil privado de identidad humana', () => {
 
     const profile = humanIdentityProfile(store, 'participant:herbert', 'credential:alexei', 'session:1');
     assert.equal(profile.participant.id, 'participant:herbert');
+    assert.equal(profile.veraIdentifier, null);
     assert.deepEqual(profile.authenticators, { active: 1, revoked: 0 });
     assert.equal(profile.activeSessions, 1);
     assert.deepEqual(profile.sessions.map((one) => ({ id: one.id, deviceLabel: one.deviceLabel,
@@ -68,6 +69,8 @@ describe('perfil privado de identidad humana', () => {
     }]);
     assert.deepEqual(profile.recoveryPackages, []);
     assert.deepEqual(profile.portableIdentity, { identity: null, intents: [] });
+    assert.deepEqual(profile.pairwiseLinks, []);
+    assert.equal(profile.recoveryCoordinator, null);
     assert.equal(profile.transition, 'existing_identity_preserved');
     store.close();
   });
