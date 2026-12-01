@@ -353,7 +353,9 @@ surface PersonalIdentityProfile {
 }
 
 open question "En una Vera colectiva, ¿qué quórum institucional se añade al paquete portable y a la coaprobación de un dispositivo activo sin convertir a la institución en dueña de la persona?"
-open question "¿Qué Vera coordina la recuperación cuando una persona participa en varias, y cómo se reemplaza esa coordinadora sin cambiar el identificador portable?"
+-- Answered for the first interoperable version: the person signs an offline
+-- appointment package with the portable root. Importing a newer appointment
+-- replaces the coordinator while preserving the root and every local participant.
 -- Answered for the first interoperable version: the stable root remains private
 -- and every Vera-to-Vera relationship receives a pairwise opaque presentation.
 -- A later public identifier format may be added only without turning activity
