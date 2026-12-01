@@ -121,6 +121,7 @@ import {
   revokeCredential,
   renameCredential,
   rescopeCredential,
+  rotateCredential,
   credentialById,
   scopeRefusal,
   type Credential,
@@ -7061,6 +7062,42 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return;
     }
 
+    if (request.method === 'POST' && /^\/agents\/credentials\/[^/]+\/rotate$/.test(path)) {
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      const credential = credentialById(store, id);
+      if (credential === null) {
+        send(response, 404, { error: `no existe la credencial ${id}` });
+        return;
+      }
+      if (!canGovernAgent(credential.participant)) {
+        send(response, 403, { error: 'sólo el principal humano gobierna esta credencial' });
+        return;
+      }
+      let body: { label?: unknown; scopes?: unknown; expiresAt?: unknown };
+      try { body = await readSmallJson(); }
+      catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'JSON inválido' }); return; }
+      const asked = body.scopes === undefined ? credential.scopes : Array.isArray(body.scopes) ? body.scopes : null;
+      if (asked === null) { send(response, 400, { error: 'scopes debe ser una lista' }); return; }
+      const scopes = asked.filter((scope): scope is Scope => SCOPES.includes(scope as Scope));
+      if (scopes.length !== asked.length || scopes.length === 0) {
+        send(response, 400, { error: `scopes debe ser un subconjunto de ${SCOPES.join(', ')}` });
+        return;
+      }
+      try {
+        const rotated = rotateCredential(store, id, who.participant, {
+          scopes,
+          ...(typeof body.label === 'string' ? { label: body.label } : {}),
+          ...(body.expiresAt === undefined
+            ? {}
+            : { expiresAt: typeof body.expiresAt === 'number' ? body.expiresAt : null }),
+        });
+        send(response, 201, rotated);
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
     if (request.method === 'PATCH' && /^\/agents\/credentials\/[^/]+$/.test(path)) {
       const id = decodeURIComponent(path.split('/')[3] ?? '');
       const credential = credentialById(store, id);
@@ -11517,10 +11554,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           authorization: participant.kind === 'agent'
             ? {
                 authorizedBy,
+                canManage: canGovernAgent(participant.id),
                 credentials: {
                   active: credentials.filter((credential) => credential.status === 'active').length,
                   revoked: credentials.filter((credential) => credential.status === 'revoked').length,
                 },
+                credentialList: credentials,
               }
             : null,
         });

@@ -2279,7 +2279,7 @@ async function openParticipantProfile(participant: string): Promise<void> {
   try {
     const view = await api.participantProfile(participant);
     nameWindow(participantProfileTitle(view.participant.name));
-    host.replaceChildren(renderParticipantProfile(view));
+    host.replaceChildren(renderParticipantProfile(view, () => void openParticipantProfile(participant)));
   } catch (error) {
     nameWindow('Participante');
     const failure = document.createElement('p');

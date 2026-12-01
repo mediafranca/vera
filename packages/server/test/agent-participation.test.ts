@@ -481,6 +481,30 @@ describe('retirar una credencial', () => {
     const read = await call(`/pages/${encodeURIComponent(page)}`, { secret });
     assert.equal(read.status, 401, JSON.stringify(read.json));
   });
+
+  it('renueva una llave de forma atómica y muestra el secreto sustituto una sola vez', async () => {
+    // @invariant RotationReplacesRatherThanReveals
+    const issued = await call('/agents/credentials', {
+      method: 'POST', body: { participant: COTITO, scopes: ['read', 'write'], label: 'rotatoria' },
+    });
+    const previousSecret = String(issued.json['secret']);
+    const selfRotation = await call(`/agents/credentials/${encodeURIComponent(String(issued.json['id']))}/rotate`, {
+      method: 'POST', body: {}, secret: previousSecret,
+    });
+    assert.equal(selfRotation.status, 403, 'el agente no renueva su propia autoridad');
+    const rotated = await call(`/agents/credentials/${encodeURIComponent(String(issued.json['id']))}/rotate`, {
+      method: 'POST', body: {},
+    });
+    assert.equal(rotated.status, 201, JSON.stringify(rotated.json));
+    assert.equal((rotated.json['revoked'] as any).status, 'revoked');
+    assert.deepEqual((rotated.json['credential'] as any).scopes, ['read', 'write']);
+    const nextSecret = String(rotated.json['secret']);
+    assert.notEqual(nextSecret, previousSecret);
+    assert.equal((await call('/pages', { secret: previousSecret })).status, 401);
+    assert.equal((await call('/pages', { secret: nextSecret })).status, 200);
+    const listed = await call('/agents/credentials');
+    assert.equal(JSON.stringify(listed.json).includes(nextSecret), false);
+  });
 });
 
 describe('perfil navegable del participante', () => {
@@ -506,12 +530,18 @@ describe('perfil navegable del participante', () => {
     const authorization = reply.json['authorization'] as {
       authorizedBy: { id: string; name: string; kind: string; status: string }[];
       credentials: { active: number; revoked: number };
+      credentialList: Array<{ participant: string; scopes: string[]; secret?: string }>;
+      canManage: boolean;
     };
     assert.deepEqual(authorization.authorizedBy, [{
       id: OWNER, name: 'Dueña', kind: 'human', status: 'active',
     }]);
     assert.ok(authorization.credentials.active > 0);
     assert.ok(authorization.credentials.revoked > 0);
+    assert.equal(authorization.canManage, true);
+    assert.ok(authorization.credentialList.every((one) => one.participant === COTITO));
+    assert.ok(authorization.credentialList.some((one) => one.scopes.includes('read')));
+    assert.ok(authorization.credentialList.every((one) => one.secret === undefined));
 
     const human = await call(`/participants/${encodeURIComponent(OWNER)}`);
     assert.equal(human.status, 200);

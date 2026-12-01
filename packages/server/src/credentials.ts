@@ -160,6 +160,41 @@ export function revokeCredential(store: Store, id: string): Credential | null {
   return credentialById(store, id);
 }
 
+/**
+ * Sustituye una llave sin cambiar la identidad del agente.
+ *
+ * La nueva llave nace antes de retirar la anterior y ambas mutaciones ocurren
+ * en una transacción. El secreto nuevo sólo aparece en este retorno; renovar
+ * nunca intenta revelar ni reutilizar el secreto antiguo.
+ */
+export function rotateCredential(
+  store: Store,
+  id: string,
+  issuedBy: string,
+  input: { label?: string; scopes?: Scope[]; expiresAt?: number | null } = {},
+): { credential: Credential; secret: string; revoked: Credential } {
+  const current = credentialById(store, id);
+  if (current === null) throw new Error(`no existe la credencial ${id}`);
+  if (current.status !== 'active') throw new Error('una credencial revocada no se puede renovar');
+  store.db.exec('BEGIN');
+  try {
+    const made = issueCredential(store, {
+      participant: current.participant,
+      scopes: input.scopes ?? current.scopes,
+      label: input.label?.trim() || current.label,
+      issuedBy,
+      expiresAt: input.expiresAt === undefined ? current.expiresAt : input.expiresAt,
+    });
+    const revoked = revokeCredential(store, id);
+    if (revoked === null) throw new Error(`la credencial ${id} desapareció durante la renovación`);
+    store.db.exec('COMMIT');
+    return { ...made, revoked };
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 /** Cambia sólo el alias humano; identidad, secreto y permisos siguen intactos. */
 export function renameCredential(store: Store, id: string, label: string): Credential | null {
   const clean = label.trim();

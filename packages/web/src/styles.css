@@ -6521,6 +6521,55 @@ body.settings-open #text {
 .participant-profile-loading,
 .participant-profile-error { margin: 3rem auto; width: min(48rem, calc(100% - 2rem)); }
 
+.participant-profile-rename form,
+.participant-credential-issue,
+.participant-credential-scope-editor,
+.participant-credential-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+
+.participant-profile-rename input,
+.participant-credential-issue input[type="text"],
+.participant-credential-issue input:not([type]) { min-width: min(100%, 22rem); }
+
+.participant-credential-list {
+  display: grid;
+  gap: .7rem;
+  margin: .8rem 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.participant-credential {
+  display: grid;
+  gap: .35rem;
+  padding: .8rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--form-control-radius);
+}
+
+.participant-credential small,
+.participant-credential code { color: var(--text-dim); overflow-wrap: anywhere; }
+.participant-credential-actions button.danger { color: var(--warm); }
+.participant-credential-scope-editor { padding-top: .45rem; border-top: 1px solid var(--rule); }
+.participant-credential-scope-editor label,
+.participant-credential-issue label { display: inline-flex; align-items: center; gap: .3rem; }
+
+.participant-credential-secret {
+  display: grid;
+  gap: .55rem;
+  margin: 0 0 1rem;
+  padding: .9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--form-control-radius);
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+}
+.participant-credential-secret p { margin: 0; }
+.participant-credential-secret textarea { width: 100%; font-family: var(--font-mono); }
+
 .diagnostics-page {
   width: min(64rem, calc(100% - 3rem));
   margin: 0 auto;

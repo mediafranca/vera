@@ -4,8 +4,9 @@
 // registro. Una página semántica puede enlazarse explícitamente sin adquirir por
 // eso permisos ni autoridad sobre la autoría histórica.
 
-import type { ParticipantProfileView } from './api.ts';
+import { api, type CredentialView, type ParticipantProfileView } from './api.ts';
 import { participantActivityPath, participantProfilePath } from './activity-page.ts';
+import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 
 export { participantProfilePath };
 
@@ -23,7 +24,80 @@ function fact(label: string, value: string): HTMLDivElement {
   return row;
 }
 
-export function renderParticipantProfile(view: ParticipantProfileView): HTMLElement {
+const scopeNames: Record<string, string> = {
+  read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
+};
+
+function revealSecret(host: HTMLElement, secret: string): void {
+  const notice = document.createElement('aside'); notice.className = 'participant-credential-secret';
+  const heading = document.createElement('strong'); heading.textContent = 'Copia la clave ahora';
+  const explanation = document.createElement('p');
+  explanation.textContent = 'Vera no puede volver a mostrarla. Guárdala en el cliente que actuará como este agente.';
+  const value = document.createElement('textarea'); value.readOnly = true; value.value = secret; value.rows = 3;
+  const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar clave';
+  copy.onclick = () => void navigator.clipboard.writeText(secret).then(() => { copy.textContent = 'Clave copiada'; });
+  notice.append(heading, explanation, value, copy); host.prepend(notice); value.select();
+}
+
+function credentialEditor(
+  credential: CredentialView,
+  refresh: () => void,
+): HTMLElement {
+  const item = document.createElement('li'); item.className = 'participant-credential';
+  const heading = document.createElement('strong'); heading.textContent = credential.label;
+  const state = document.createElement('small');
+  state.textContent = `${credential.status === 'active' ? 'activa' : 'revocada'} · ${credential.scopes.map((scope) => scopeNames[scope] ?? scope).join(', ')} · emitida ${new Date(credential.issuedAt).toLocaleString()}`;
+  const identity = document.createElement('code'); identity.textContent = credential.id;
+  item.append(heading, state, identity);
+  if (credential.status !== 'active') return item;
+
+  const actions = document.createElement('div'); actions.className = 'participant-credential-actions';
+  const permissions = document.createElement('button'); permissions.type = 'button'; permissions.textContent = 'Actualizar permisos';
+  permissions.disabled = credential.scopes.includes('capture');
+  permissions.title = permissions.disabled ? 'Las credenciales de captura usan una puerta especializada' : 'Cambiar alcances de esta misma clave';
+  permissions.onclick = () => {
+    const form = document.createElement('form'); form.className = 'participant-credential-scope-editor';
+    const checks = new Map<string, HTMLInputElement>();
+    for (const scope of ['read', 'write', 'discard']) {
+      const label = document.createElement('label'); const box = document.createElement('input'); box.type = 'checkbox';
+      box.checked = credential.scopes.includes(scope); checks.set(scope, box); label.append(box, scopeNames[scope] ?? scope); form.append(label);
+    }
+    const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Guardar permisos';
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar'; cancel.onclick = () => form.remove();
+    form.append(save, cancel);
+    form.onsubmit = (event) => void (async () => {
+      event.preventDefault();
+      const scopes = [...checks].filter(([, box]) => box.checked).map(([scope]) => scope);
+      if (scopes.length === 0) { await veraAlert('Una credencial necesita al menos un permiso.'); return; }
+      save.disabled = true;
+      try { await api.rescopeCredential(credential.id, scopes); refresh(); }
+      catch (error) { save.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudieron cambiar los permisos.'); }
+    })();
+    item.append(form); save.focus();
+  };
+  const rotate = document.createElement('button'); rotate.type = 'button'; rotate.textContent = 'Renovar clave';
+  rotate.onclick = () => void (async () => {
+    if (!await veraConfirm('Se emitirá una clave nueva con los mismos permisos y la anterior quedará revocada inmediatamente.')) return;
+    rotate.disabled = true;
+    try {
+      const made = await api.rotateCredential(credential.id);
+      state.textContent = `revocada · ${credential.scopes.map((scope) => scopeNames[scope] ?? scope).join(', ')} · sustituida por ${made.credential.label}`;
+      actions.remove();
+      revealSecret(item, made.secret);
+    }
+    catch (error) { rotate.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo renovar la clave.'); }
+  })();
+  const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revocar';
+  revoke.onclick = () => void (async () => {
+    if (!await veraConfirm(`La clave «${credential.label}» dejará de funcionar inmediatamente.`)) return;
+    revoke.disabled = true;
+    try { await api.revokeCredential(credential.id); refresh(); }
+    catch (error) { revoke.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo revocar la clave.'); }
+  })();
+  actions.append(permissions, rotate, revoke); item.append(actions); return item;
+}
+
+export function renderParticipantProfile(view: ParticipantProfileView, refresh: () => void = () => undefined): HTMLElement {
   const root = document.createElement('article');
   root.className = 'participant-profile';
 
@@ -47,6 +121,22 @@ export function renderParticipantProfile(view: ParticipantProfileView): HTMLElem
     fact('Identidad estable', view.participant.id),
   );
   root.append(header, facts);
+
+  if (view.participant.kind === 'agent' && view.authorization?.canManage === true) {
+    const rename = document.createElement('section'); rename.className = 'participant-profile-rename';
+    const heading = document.createElement('h2'); heading.textContent = 'Nombre operativo';
+    const form = document.createElement('form');
+    const name = document.createElement('input'); name.value = view.participant.name; name.required = true; name.minLength = 2;
+    const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Renombrar agente';
+    form.append(name, save);
+    form.onsubmit = (event) => void (async () => {
+      event.preventDefault(); const next = name.value.trim(); if (next === view.participant.name) return;
+      save.disabled = true;
+      try { await api.renameParticipant(view.participant.id, next); refresh(); }
+      catch (error) { save.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo renombrar el agente.'); }
+    })();
+    rename.append(heading, form); root.append(rename);
+  }
 
   if (view.aliases.length > 0 || view.nameHistory.length > 0) {
     const history = document.createElement('section');
@@ -113,10 +203,38 @@ export function renderParticipantProfile(view: ParticipantProfileView): HTMLElem
       sentence.append('.');
       authorization.append(sentence);
     }
-    const credentials = document.createElement('p');
-    credentials.className = 'participant-profile-credentials';
+    const credentials = document.createElement('p'); credentials.className = 'participant-profile-credentials';
     credentials.textContent = `${view.authorization.credentials.active} credenciales activas · ${view.authorization.credentials.revoked} revocadas`;
     authorization.append(credentials);
+    if (view.authorization.canManage) {
+      const list = document.createElement('ul'); list.className = 'participant-credential-list';
+      for (const credential of view.authorization.credentialList) list.append(credentialEditor(credential, refresh));
+      let hasCredentials = view.authorization.credentialList.length > 0;
+      if (view.authorization.credentialList.length === 0) {
+        const empty = document.createElement('li'); empty.textContent = 'Este agente todavía no tiene credenciales.'; list.append(empty);
+      }
+      const issue = document.createElement('form'); issue.className = 'participant-credential-issue';
+      const label = document.createElement('input'); label.placeholder = 'Nombre de la nueva clave'; label.required = true;
+      const choices = new Map<string, HTMLInputElement>();
+      for (const scope of ['read', 'write', 'discard']) {
+        const held = document.createElement('label'); const box = document.createElement('input'); box.type = 'checkbox';
+        box.checked = scope !== 'discard'; choices.set(scope, box); held.append(box, scopeNames[scope] ?? scope); issue.append(held);
+      }
+      const create = document.createElement('button'); create.type = 'submit'; create.textContent = 'Emitir credencial'; issue.append(label, create);
+      issue.onsubmit = (event) => void (async () => {
+        event.preventDefault(); const scopes = [...choices].filter(([, box]) => box.checked).map(([scope]) => scope);
+        if (scopes.length === 0) { await veraAlert('Elige al menos un permiso.'); return; }
+        create.disabled = true;
+        try {
+          const made = await api.issueCredential({ participant: view.participant.id, label: label.value.trim(), scopes });
+          if ('error' in made) throw new Error(made.error);
+          if (!hasCredentials) { list.replaceChildren(); hasCredentials = true; }
+          list.append(credentialEditor(made, refresh));
+          revealSecret(authorization, made.secret); label.value = ''; create.disabled = false;
+        } catch (error) { create.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo emitir la credencial.'); }
+      })();
+      authorization.append(list, issue);
+    }
     root.append(authorization);
   }
 

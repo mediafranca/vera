@@ -34,6 +34,8 @@ describe('gobierno de participantes', () => {
     assert.match(surface, /one\.kind === 'agent'/);
     assert.match(surface, /Constitución y territorio/);
     assert.match(surface, /\/agentes\?participante=/);
+    assert.match(surface, /action\(one\.id, 'rename', 'Renombrar'/);
+    assert.doesNotMatch(surface, /iconAction\(one\.id, 'rename'/);
   });
 
   it('proyecta cada gesto localmente y concilia en segundo plano sin reconstruir la página', () => {
