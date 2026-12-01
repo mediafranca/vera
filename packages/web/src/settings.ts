@@ -46,6 +46,7 @@ import {
   type ParsedDesignTokenPackage,
   type TokenImportMode,
 } from './tokens.ts';
+import { renderMarkdown } from '@vera/core';
 
 export type Section =
   | 'biblioteca'
@@ -566,6 +567,19 @@ interface ParticipantIdentity {
   credentials?: { active: number; revoked: number };
 }
 
+interface FederationSubscriptionView {
+  id: string; sourceOrigin: string; sourceInstance: string; sourceGraph: string; sourceSurface: string;
+  sourceSlug: string; sourceName: string; status: 'active' | 'stale' | 'stopped'; observedCursor: number;
+  observedOperation: string | null; manifestDigest: string; lastCheckedAt: number; lastError: string | null;
+  createdAt: number; pages?: number;
+}
+
+interface FederatedReplicaPage {
+  id: string; title: string; visibility: 'private' | 'public'; revision: string | null;
+  blocks: { id: string; parent: string | null; position: number; content: string;
+    revision: string | null; authoredBy: string | null }[];
+}
+
 type CollectiveRole = 'root_custodian' | 'administrator' | 'editor' | 'contributor' | 'reader' | 'publisher';
 interface CollectiveGovernance {
   profile: 'personal' | 'collective'; participant: string; roles: CollectiveRole[];
@@ -608,18 +622,21 @@ export async function drawSharing(host: HTMLElement): Promise<void> {
   let publicSite: PublicationSiteView;
   let pages: PageSummary[];
   let participants: ParticipantIdentity[];
+  let subscriptions: FederationSubscriptionView[];
   try {
-    [spaces, publicSite, pages, participants] = await Promise.all([
+    [spaces, publicSite, pages, participants, subscriptions] = await Promise.all([
       sharingRequest('/shared-spaces').then((value) => value.spaces as SharedAdministration[]),
       api.publicationSite(),
       api.pages(),
       sharingRequest('/participants').then((value) => value.participants as ParticipantIdentity[]),
+      sharingRequest('/federation/subscriptions').then((value) => value.subscriptions as FederationSubscriptionView[]),
     ]);
   }
   catch (error) { status.textContent = error instanceof Error ? error.message : 'No se pudo leer la configuración.'; return; }
   status.textContent = `${spaces.length + 1} ${spaces.length === 0 ? 'forma' : 'formas'} de compartir: una pública y ${spaces.length} con acceso autenticado.`;
   host.append(participantDirectory(host, participants));
   host.append(publicSiteAdministration(host, publicSite, pages));
+  host.append(federationSubscriptionsAdministration(host, subscriptions));
   for (const space of spaces) {
     host.append(spaceAdministration(host, space, pages, publicSite.canonicalDomain));
   }
@@ -1156,6 +1173,167 @@ function publicSiteAdministration(host: HTMLElement, site: PublicationSiteView, 
   body.append(intro, open, form, published, add); details.append(body); return details;
 }
 
+function replicaOutline(page: FederatedReplicaPage): HTMLElement {
+  const root = document.createElement('ol'); root.className = 'federated-replica-outline';
+  const children = (parent: string | null): FederatedReplicaPage['blocks'] => page.blocks
+    .filter((block) => block.parent === parent).sort((left, right) => left.position - right.position);
+  const append = (list: HTMLOListElement, parent: string | null): void => {
+    for (const block of children(parent)) {
+      const item = document.createElement('li');
+      const content = document.createElement('div'); content.className = 'federated-replica-content';
+      content.innerHTML = renderMarkdown(block.content);
+      const provenance = document.createElement('small'); provenance.className = 'settings-note';
+      provenance.textContent = `${block.authoredBy ?? 'autor no declarado'} · ${block.revision ?? 'sin revisión'}`;
+      item.append(content, provenance);
+      const nested = children(block.id);
+      if (nested.length > 0) { const held = document.createElement('ol'); append(held, block.id); item.append(held); }
+      list.append(item);
+    }
+  };
+  append(root, null); return root;
+}
+
+function federationSubscriptionsAdministration(
+  host: HTMLElement,
+  subscriptions: FederationSubscriptionView[],
+): HTMLElement {
+  const card = document.createElement('details'); card.className = 'sharing-space federation-subscriptions'; card.open = true;
+  card.append(sharingSummary('authenticated', 'Superficies de otras VERAs', 'Sólo lectura',
+    `${subscriptions.length} ${subscriptions.length === 1 ? 'suscripción' : 'suscripciones'}`));
+  const body = document.createElement('div'); body.className = 'sharing-space-body';
+  const explanation = document.createElement('p'); explanation.className = 'settings-note';
+  explanation.textContent = 'Cada réplica conserva su origen, revisión y frescura. Vive separada de tus páginas: leerla o anotarla localmente nunca escribe en la VERA fuente.';
+  body.append(explanation);
+
+  const list = document.createElement('div'); list.className = 'federation-subscription-list';
+  for (const subscription of subscriptions) {
+    const one = document.createElement('details'); one.className = 'federation-subscription';
+    const summary = document.createElement('summary');
+    summary.textContent = `${subscription.sourceName} · ${subscription.status} · ${subscription.pages ?? 0} páginas`;
+    const controls = document.createElement('div'); controls.className = 'participant-credential-actions';
+    const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'Actualizar ahora';
+    refresh.disabled = subscription.status === 'stopped';
+    refresh.onclick = (event) => void (async () => {
+      event.preventDefault(); refresh.disabled = true; refresh.textContent = 'Actualizando…';
+      try { await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/refresh`, 'POST'); await drawSharing(host); }
+      catch (error) { refresh.disabled = false; refresh.textContent = 'Actualizar ahora'; await veraAlert(error instanceof Error ? error.message : 'No se pudo actualizar.'); }
+    })();
+    const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'danger'; stop.textContent = 'Dejar de seguir';
+    stop.disabled = subscription.status === 'stopped';
+    stop.onclick = (event) => void (async () => {
+      event.preventDefault();
+      if (!await veraConfirm('Se olvidará la credencial y terminarán las actualizaciones. La réplica visible queda conservada; tus anotaciones locales no se eliminan.')) return;
+      await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/stop`, 'POST'); await drawSharing(host);
+    })();
+    controls.append(refresh, stop);
+    const facts = document.createElement('p'); facts.className = 'settings-note';
+    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+    const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
+    let loaded = false;
+    one.ontoggle = () => void (async () => {
+      if (!one.open || loaded) return; loaded = true; pages.textContent = 'Leyendo la réplica local…';
+      try {
+        const view = await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}`) as { pages: FederatedReplicaPage[] };
+        pages.replaceChildren();
+        for (const page of view.pages) {
+          const held = document.createElement('details'); held.className = 'federated-replica-page';
+          const title = document.createElement('summary'); title.textContent = page.title;
+          const origin = document.createElement('p'); origin.className = 'settings-note';
+          origin.textContent = `${subscription.sourceInstance} · ${page.id} · ${page.revision ?? 'sin revisión'}`;
+          const annotate = document.createElement('button'); annotate.type = 'button'; annotate.textContent = 'Anotar localmente';
+          annotate.onclick = () => void (async () => {
+            annotate.disabled = true;
+            const localTitle = `Nota sobre ${page.title} · ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`;
+            const made = await api.submit({ kind: 'create_page', title: localTitle, visibility: 'private' });
+            if (made.status === 'rejected') { annotate.disabled = false; await veraAlert(made.reason); return; }
+            const sourceUrl = `${subscription.sourceOrigin}/s/${encodeURIComponent(subscription.sourceSlug)}/p/${encodeURIComponent(page.title)}`;
+            const note = await api.submit({ kind: 'create_block', page: made.subjectId, parent: null, position: 0,
+              content: `Origen federado:: [${page.title}](${sourceUrl})\nInstancia de origen:: ${subscription.sourceInstance}\nPágina de origen:: ${page.id}\nRevisión observada:: ${page.revision ?? 'sin revisión'}` });
+            if (note.status === 'rejected') { annotate.disabled = false; await veraAlert(note.reason); return; }
+            location.assign(`/p/${encodeURIComponent(made.subjectId)}`);
+          })();
+          held.append(title, origin, annotate, replicaOutline(page)); pages.append(held);
+        }
+      } catch (error) { pages.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.'; }
+    })();
+    one.append(summary, facts, controls, pages); list.append(one);
+  }
+  if (subscriptions.length === 0) {
+    const empty = document.createElement('p'); empty.className = 'settings-note';
+    empty.textContent = 'Todavía no sigues ninguna superficie de otra VERA.'; list.append(empty);
+  }
+
+  const follow = document.createElement('form'); follow.className = 'sharing-form federation-follow-form';
+  const label = document.createElement('label'); label.className = 'sharing-field';
+  const name = document.createElement('span'); name.textContent = 'Invitación de otra VERA';
+  const invitation = document.createElement('textarea'); invitation.rows = 5;
+  invitation.placeholder = '{ "schema": "vera.follow-invitation", … }';
+  label.append(name, invitation);
+  const accept = document.createElement('button'); accept.type = 'submit'; accept.textContent = 'Seguir superficie';
+  const result = document.createElement('span'); result.className = 'settings-note'; follow.append(label, accept, result);
+  follow.onsubmit = (event) => void (async () => {
+    event.preventDefault(); accept.disabled = true;
+    try {
+      const parsed = JSON.parse(invitation.value) as Record<string, unknown>;
+      if (parsed['schema'] !== 'vera.follow-invitation' || parsed['version'] !== 1) throw new Error('la invitación no usa el contrato VERA v1');
+      await sharingRequest('/federation/subscriptions', 'POST', {
+        sourceOrigin: parsed['sourceOrigin'], slug: parsed['slug'], secret: parsed['secret'],
+      });
+      await drawSharing(host);
+    } catch (error) {
+      result.textContent = error instanceof Error ? error.message : 'No se pudo aceptar la invitación.'; accept.disabled = false;
+    }
+  })();
+  body.append(list, follow); card.append(body); return card;
+}
+
+function federationInvitationAdministration(host: HTMLElement, space: SharedAdministration): HTMLElement {
+  const box = document.createElement('div'); box.className = 'sharing-group federation-invitation';
+  const heading = document.createElement('h4'); heading.textContent = 'Compartir con otra VERA';
+  const explanation = document.createElement('p'); explanation.className = 'settings-note';
+  explanation.textContent = 'Emite una capacidad de sólo lectura para esta superficie. La otra VERA recibirá una réplica local; no recibe permiso para escribir ni redistribuir.';
+  const create = document.createElement('button'); create.type = 'button'; create.textContent = 'Crear invitación para otra VERA';
+  const result = document.createElement('div'); result.className = 'sharing-invitation-result';
+  const existing = document.createElement('ul'); existing.className = 'sharing-list';
+  const load = async (): Promise<void> => {
+    try {
+      const view = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`) as {
+        invitations: { id: string; status: string; issuedAt: number; expiresAt: number; lastUsedAt: number | null }[];
+      };
+      existing.replaceChildren();
+      for (const invitation of view.invitations) {
+        const row = document.createElement('li'); const text = document.createElement('span');
+        text.textContent = `${invitation.status} · emitida ${new Date(invitation.issuedAt).toLocaleString()} · vence ${new Date(invitation.expiresAt).toLocaleString()}${invitation.lastUsedAt === null ? '' : ` · usada ${new Date(invitation.lastUsedAt).toLocaleString()}`}`;
+        row.append(text);
+        if (invitation.status === 'active') {
+          const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revocar';
+          revoke.onclick = () => void sharingRequest(`/federation-invitations/${encodeURIComponent(invitation.id)}`, 'DELETE').then(load);
+          row.append(revoke);
+        }
+        existing.append(row);
+      }
+    } catch (error) { existing.textContent = error instanceof Error ? error.message : 'No se pudieron leer las invitaciones.'; }
+  };
+  void load();
+  create.onclick = () => void (async () => {
+    create.disabled = true;
+    try {
+      const made = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`, 'POST', {});
+      const envelope = JSON.stringify({
+        schema: 'vera.follow-invitation', version: 1, sourceOrigin: location.origin, slug: space.slug,
+        invitation: made.invitation.id, secret: made.secret, expiresAt: made.invitation.expiresAt,
+      }, null, 2);
+      const output = document.createElement('textarea'); output.readOnly = true; output.rows = 8; output.value = envelope;
+      const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar invitación';
+      copy.onclick = () => void navigator.clipboard.writeText(envelope).then(() => { copy.textContent = 'Copiada'; });
+      const warning = document.createElement('p'); warning.className = 'settings-note';
+      warning.textContent = `Se muestra una sola vez y vence ${new Date(made.invitation.expiresAt).toLocaleString()}. Envíala por un canal privado.`;
+      result.replaceChildren(output, copy, warning); create.textContent = 'Crear otra invitación'; create.disabled = false; await load();
+    } catch (error) { result.textContent = error instanceof Error ? error.message : 'No se pudo crear.'; create.disabled = false; }
+  })();
+  box.append(heading, explanation, create, result, existing); return box;
+}
+
 function spaceAdministration(host: HTMLElement, space: SharedAdministration, pages: PageSummary[],
   publicOrigin: string): HTMLElement {
   const card = document.createElement('details'); card.className = 'sharing-space';
@@ -1210,6 +1388,7 @@ function spaceAdministration(host: HTMLElement, space: SharedAdministration, pag
   })());
   body.append(count, visit, form);
   if (!isPublic) body.append(proposals(host, space, pages), participants(host, space), invitations(host, space), invitationForm(host, space));
+  body.append(federationInvitationAdministration(host, space));
   body.append(effectivePages(space, pages), criteriaAdministration(host, space), manualPagesAdministration(host, space, pages));
   const danger = document.createElement('div'); danger.className = 'sharing-group sharing-danger-zone';
   const dangerHeading = document.createElement('h4'); dangerHeading.textContent = 'Retirar superficie compartida';

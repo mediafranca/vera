@@ -204,6 +204,16 @@ contract SovereignSubscription {
         -- Stopping a subscription ends future refreshes. It does not silently
         -- delete local annotations; retaining the source content itself requires
         -- an allowed cache, an explicit import or a declared continuation fork.
+
+    @invariant InvitationCapabilityDoesNotBecomeCorpusCredential
+        -- La capacidad federada sólo abre snapshot, cambios y medios de la
+        -- superficie nombrada. No se convierte en participante, sesión humana
+        -- ni credencial general de lectura sobre la biblioteca fuente.
+
+    @invariant ReplicaRemainsOutsideTheLocalGraph
+        -- Páginas y bloques recibidos viven en un almacén de réplica separado.
+        -- Sus identificadores siempre se interpretan junto con la instancia y
+        -- el grafo de origen, incluso si coinciden con identificadores locales.
 }
 
 contract SurfaceManifestProjection {
@@ -274,8 +284,15 @@ entity SurfaceSubscription {
     selection: SharedSelection
     subscriber: SharingDestination
     status: SubscriptionStatus
+    source_origin: String
+    source_instance: String
+    source_graph: String
+    source_surface: String
+    manifest_digest: String
+    observed_cursor: Integer
     observed_revision: String?
     last_checked_at: Timestamp?
+    last_error: String?
 }
 
 value SurfaceManifest {

@@ -449,6 +449,91 @@ CREATE TABLE IF NOT EXISTS access_grants (
     revoked_at      INTEGER
 ) STRICT;
 
+-- Invitaciones estrechas para que otra VERA siga una superficie en modo lectura.
+-- El secreto nunca se conserva: la fuente guarda sólo su digest y la suscriptora
+-- lo entrega desde su almacén seguro al refrescar.
+CREATE TABLE IF NOT EXISTS federation_invitations (
+    id              TEXT PRIMARY KEY,
+    space_id        TEXT NOT NULL REFERENCES shared_spaces (id) ON DELETE CASCADE,
+    issued_by       TEXT NOT NULL REFERENCES participants (id),
+    secret_digest   TEXT NOT NULL UNIQUE,
+    status          TEXT NOT NULL CHECK (status IN ('active', 'revoked', 'expired')),
+    issued_at       INTEGER NOT NULL,
+    expires_at      INTEGER NOT NULL,
+    revoked_at      INTEGER,
+    last_used_at    INTEGER,
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federation_subscriptions (
+    id                 TEXT PRIMARY KEY,
+    source_origin      TEXT NOT NULL,
+    source_instance    TEXT NOT NULL,
+    source_graph       TEXT NOT NULL,
+    source_surface     TEXT NOT NULL,
+    source_slug        TEXT NOT NULL,
+    source_name        TEXT NOT NULL,
+    invitation_id      TEXT NOT NULL,
+    status             TEXT NOT NULL CHECK (status IN ('active', 'stale', 'stopped')),
+    observed_cursor    INTEGER NOT NULL,
+    observed_operation TEXT,
+    manifest_digest    TEXT NOT NULL,
+    last_checked_at    INTEGER NOT NULL,
+    last_error         TEXT,
+    created_at         INTEGER NOT NULL,
+    UNIQUE (source_instance, source_surface)
+) STRICT;
+
+-- Credencial presentada por la VERA suscriptora. Como las claves de servicios,
+-- vive fuera del registro append-only, no se proyecta ni se publica y se puede
+-- olvidar de verdad al detener la relación.
+CREATE TABLE IF NOT EXISTS federation_subscription_secrets (
+    subscription_id TEXT PRIMARY KEY REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    secret          TEXT NOT NULL,
+    saved_at        INTEGER NOT NULL,
+    last_used_at    INTEGER
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federated_replica_pages (
+    subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_page_id  TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    visibility      TEXT NOT NULL CHECK (visibility IN ('private', 'public')),
+    source_revision TEXT,
+    PRIMARY KEY (subscription_id, source_page_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federated_replica_blocks (
+    subscription_id       TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_block_id       TEXT NOT NULL,
+    source_page_id        TEXT NOT NULL,
+    parent_source_block_id TEXT,
+    position              INTEGER NOT NULL,
+    content               TEXT NOT NULL,
+    source_revision       TEXT,
+    authored_by           TEXT,
+    PRIMARY KEY (subscription_id, source_block_id),
+    FOREIGN KEY (subscription_id, source_page_id)
+      REFERENCES federated_replica_pages (subscription_id, source_page_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federated_replica_authors (
+    subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_author_id TEXT NOT NULL,
+    name             TEXT NOT NULL,
+    kind             TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
+    PRIMARY KEY (subscription_id, source_author_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federated_replica_media (
+    subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_path     TEXT NOT NULL,
+    hash            TEXT NOT NULL,
+    media_type      TEXT NOT NULL,
+    byte_size       INTEGER NOT NULL,
+    PRIMARY KEY (subscription_id, source_path)
+) STRICT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_space_grant
     ON access_grants(space_id, participant_id) WHERE status = 'active';
 

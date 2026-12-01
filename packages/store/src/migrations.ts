@@ -1616,6 +1616,88 @@ const addFederatedInstanceIdentity: Migration = {
   },
 };
 
+/** 47 — suscripciones federadas de sólo lectura y réplica separada del grafo local. */
+const addFederatedReadOnlySubscriptions: Migration = {
+  version: 47,
+  name: 'suscripciones federadas de solo lectura',
+  apply(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS federation_invitations (
+        id TEXT PRIMARY KEY,
+        space_id TEXT NOT NULL REFERENCES shared_spaces (id) ON DELETE CASCADE,
+        issued_by TEXT NOT NULL REFERENCES participants (id),
+        secret_digest TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL CHECK (status IN ('active','revoked','expired')),
+        issued_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        revoked_at INTEGER,
+        last_used_at INTEGER,
+        CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS federation_subscriptions (
+        id TEXT PRIMARY KEY,
+        source_origin TEXT NOT NULL,
+        source_instance TEXT NOT NULL,
+        source_graph TEXT NOT NULL,
+        source_surface TEXT NOT NULL,
+        source_slug TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        invitation_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','stale','stopped')),
+        observed_cursor INTEGER NOT NULL,
+        observed_operation TEXT,
+        manifest_digest TEXT NOT NULL,
+        last_checked_at INTEGER NOT NULL,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE (source_instance, source_surface)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS federation_subscription_secrets (
+        subscription_id TEXT PRIMARY KEY REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+        secret TEXT NOT NULL,
+        saved_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS federated_replica_pages (
+        subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+        source_page_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        visibility TEXT NOT NULL CHECK (visibility IN ('private','public')),
+        source_revision TEXT,
+        PRIMARY KEY (subscription_id, source_page_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS federated_replica_blocks (
+        subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+        source_block_id TEXT NOT NULL,
+        source_page_id TEXT NOT NULL,
+        parent_source_block_id TEXT,
+        position INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        source_revision TEXT,
+        authored_by TEXT,
+        PRIMARY KEY (subscription_id, source_block_id),
+        FOREIGN KEY (subscription_id, source_page_id)
+          REFERENCES federated_replica_pages (subscription_id, source_page_id) ON DELETE CASCADE
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS federated_replica_authors (
+        subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+        source_author_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('human','agent')),
+        PRIMARY KEY (subscription_id, source_author_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS federated_replica_media (
+        subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+        source_path TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        PRIMARY KEY (subscription_id, source_path)
+      ) STRICT;
+    `);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1663,6 +1745,7 @@ export const MIGRATIONS: readonly Migration[] = [
   linkHumanSessionsToAuthenticators,
   addOwnerRecoveryPackages,
   addFederatedInstanceIdentity,
+  addFederatedReadOnlySubscriptions,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */
