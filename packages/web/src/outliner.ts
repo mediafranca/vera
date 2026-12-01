@@ -159,6 +159,7 @@ import {
   type KeyOutcome,
   type Neighbourhood,
 } from './keys.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 
 /*
  * Cómo llama este corpus a lo que Vera necesita nombrar.
@@ -950,9 +951,12 @@ export async function openLibrarianConversation(
   header.className = 'librarian-conversation-header';
   const identity = document.createElement('div');
   identity.className = 'librarian-conversation-identity';
-  const mark = document.createElement('span');
-  mark.className = 'librarian-dialog-mark';
-  mark.innerHTML = icon('vera');
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'librarian-conversation-back';
+  back.innerHTML = icon('chevron-left');
+  back.title = 'Volver a la página';
+  back.setAttribute('aria-label', back.title);
   const words = document.createElement('div');
   const kind = document.createElement('p');
   kind.className = 'configuration-surface-kind';
@@ -971,7 +975,7 @@ export async function openLibrarianConversation(
   });
   title.append(name);
   words.append(kind, title);
-  identity.append(mark, words);
+  identity.append(back, words);
   const sessionControls = document.createElement('div');
   sessionControls.className = 'librarian-conversation-sessions';
   const sessionTabs = document.createElement('div');
@@ -986,13 +990,7 @@ export async function openLibrarianConversation(
   historyList.className = 'librarian-conversation-history-list';
   history.append(historySummary, historyList);
   sessionControls.append(sessionTabs, history);
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'configuration-surface-back librarian-conversation-back';
-  close.textContent = '← Volver';
-  close.title = 'Volver a la página';
-  close.setAttribute('aria-label', close.title);
-  header.append(identity, close);
+  header.append(identity);
 
   const stream = document.createElement('section');
   stream.className = 'librarian-conversation-stream';
@@ -1324,7 +1322,7 @@ export async function openLibrarianConversation(
     }
   };
 
-  close.addEventListener('click', () => leave());
+  back.addEventListener('click', () => leave());
   const activateConversation = (id: string, control: HTMLButtonElement): void => {
     if (id === '' || id === view.conversation?.id) return;
     control.disabled = true;
@@ -1701,8 +1699,8 @@ async function removeBlock(
   const children = order.length - 1;
   if (
     children > 0 &&
-    !window.confirm(
-      `Vas a borrar este bloque con ${children} ${children === 1 ? 'hijo' : 'hijos'}. No se puede deshacer.`,
+    !await veraConfirm(
+      `Vas a borrar este bloque con ${children} ${children === 1 ? 'hijo' : 'hijos'}. No se puede deshacer.`, true,
     )
   ) {
     return;
@@ -2565,7 +2563,7 @@ async function deletePage(
         `Sus ${paradas} ${paradas === 1 ? 'parada' : 'paradas'} no se tocan: son páginas del corpus y siguen donde están.\n\n` +
         'No se puede deshacer.'
       : `Se va a eliminar «${page.title}»${dentro}. No se puede deshacer.`;
-  if (!window.confirm(aviso)) return;
+  if (!await veraConfirm(aviso, true)) return;
 
   const plan = pageRemovalPlan(page);
   if (plan.status === 'stale') {
@@ -5780,12 +5778,12 @@ export function renderOutliner(
       drop.innerHTML = icon('x');
       drop.setAttribute('aria-label', `quitar ${property.key}`);
       drop.title = `quitar ${property.key}`;
-      drop.addEventListener('click', (event) => {
+      drop.addEventListener('click', async (event) => {
         event.stopPropagation();
-        if (!window.confirm(
+        if (!await veraConfirm(
           `Se va a quitar la propiedad «${property.key}» de «${page.title}».\n\n` +
           'Su valor y la operación quedarán en el Registro de Actividad, desde donde puede restaurarse.\n\n' +
-          '¿Quitarla?',
+          '¿Quitarla?', true,
         )) return;
         void submitAndReload(
           { kind: 'remove_property', page: page.id, propertyKey: property.key },
@@ -7998,7 +7996,7 @@ export function renderOutliner(
         all.size === picked.size
           ? `${all.size} bloques`
           : `${picked.size} bloques y lo que cuelga de ellos, ${all.size} en total`;
-      if (!window.confirm(`Se van a eliminar ${cuenta}. No se puede deshacer.`)) return;
+      if (!await veraConfirm(`Se van a eliminar ${cuenta}. No se puede deshacer.`, true)) return;
     }
 
     // Las hojas primero: profundidad descendente sobre el arbol de la pagina.

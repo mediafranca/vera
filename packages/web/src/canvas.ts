@@ -1,9 +1,8 @@
 // El lienzo: dibujar a mano sobre toda la pantalla.
 //
-// Ver specs/hand-drawing.allium. Aquí no hay paleta, ni regla de grosores, ni
-// selector de color. La
-// tinta es el color del texto de la página y el grosor sale de la presión, así
-// que sólo se elige entre dejar tinta y retirar un trazo con la goma.
+// Ver specs/hand-drawing.allium. La paleta elige roles del sistema de diseño,
+// nunca colores literales: un trazo de acento sigue siendo acento cuando cambia
+// el tema. El grosor sale de la presión.
 //
 // Se dibuja en un `<canvas>` y no en SVG, y la diferencia se nota con el dedo
 // apoyado: un elemento nuevo por cada punto obliga al navegador a rehacer el
@@ -15,7 +14,16 @@
 // ventana a mitad de un dibujo lo pierde, y eso es lo honesto: nada a medias
 // quedó dicho. @guarantee TheGraphIsNotTouchedUntilTheCanvasCloses.
 
-import { NIB, segmentsOf, widthAt, writeDrawing, type Point, type Stroke } from '@vera/core';
+import {
+  NIB,
+  inkOf,
+  segmentsOf,
+  widthAt,
+  writeDrawing,
+  type DrawingInk,
+  type Point,
+  type Stroke,
+} from '@vera/core';
 
 import { icon } from './icons.ts';
 
@@ -24,6 +32,50 @@ const CLOSEST = 8;
 const FARTHEST = 0.15;
 /** La goma se siente deliberadamente más ancha que la punta, en píxeles de pantalla. */
 export const ERASER_RADIUS = 24;
+
+export type CanvasDockEdge = 'top' | 'right' | 'bottom' | 'left';
+export interface CanvasDock { edge: CanvasDockEdge; offset: number }
+
+const CANVAS_DOCK_STORAGE = 'vera.canvas.drawer.dock';
+
+/** El borde más cercano y la posición relativa sobre él. */
+export function nearestCanvasDock(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): CanvasDock {
+  const safeWidth = Math.max(1, width);
+  const safeHeight = Math.max(1, height);
+  const insideX = Math.max(0, Math.min(safeWidth, x));
+  const insideY = Math.max(0, Math.min(safeHeight, y));
+  const distances: [CanvasDockEdge, number][] = [
+    ['top', insideY],
+    ['right', safeWidth - insideX],
+    ['bottom', safeHeight - insideY],
+    ['left', insideX],
+  ];
+  distances.sort((one, another) => one[1] - another[1]);
+  const edge = distances[0]?.[0] ?? 'right';
+  const raw = edge === 'top' || edge === 'bottom' ? insideX / safeWidth : insideY / safeHeight;
+  return { edge, offset: Math.max(0, Math.min(1, raw)) };
+}
+
+const INK_PALETTE: readonly { ink: DrawingInk; label: string; token: string }[] = [
+  { ink: 'foreground', label: 'texto', token: '--text' },
+  { ink: 'subdued', label: 'texto atenuado', token: '--text-dim' },
+  { ink: 'accent', label: 'acento', token: '--accent' },
+  { ink: 'central', label: 'página central', token: '--node-central' },
+  { ink: 'incoming', label: 'enlace entrante', token: '--link-in' },
+  { ink: 'outgoing', label: 'enlace saliente', token: '--link-out' },
+  { ink: 'warm', label: 'énfasis cálido', token: '--warm' },
+];
+
+function copyStroke(stroke: Stroke): Stroke {
+  const copied = [...stroke] as Stroke;
+  if (stroke.ink !== undefined) copied.ink = stroke.ink;
+  return copied;
+}
 
 export interface CanvasResult {
   /** Los trazos escritos como el texto de un bloque. Vacío si no se dibujó nada. */
@@ -149,7 +201,10 @@ function eraseFromStroke(
     if (!samePoint(current.at(-1) ?? point, point) || current.length === 0) current.push(point);
   };
   const finish = (): void => {
-    if (current !== null && current.length > 1) fragments.push(current);
+    if (current !== null && current.length > 1) {
+      if (stroke.ink !== undefined) current.ink = stroke.ink;
+      fragments.push(current);
+    }
     current = null;
   };
 
@@ -233,7 +288,7 @@ export function canvasPointerIntent(
  */
 export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResult> {
   return new Promise((resolve) => {
-    const strokes: Stroke[] = already.map((one) => [...one]);
+    const strokes: Stroke[] = already.map(copyStroke);
 
     const shell = document.createElement('div');
     shell.className = 'canvas-shell';
@@ -241,6 +296,15 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
     canvas.className = 'canvas-sheet';
     shell.append(canvas);
 
+    const drawer = document.createElement('div');
+    drawer.className = 'canvas-controls-drawer';
+    const drawerToggle = document.createElement('button');
+    drawerToggle.type = 'button';
+    drawerToggle.className = 'canvas-drawer-toggle';
+    drawerToggle.innerHTML = icon('chevron-left');
+    drawerToggle.title = 'mostrar controles';
+    drawerToggle.setAttribute('aria-label', 'mostrar controles del dibujo');
+    drawerToggle.setAttribute('aria-expanded', 'false');
     const controls = document.createElement('div');
     controls.className = 'canvas-controls';
     controls.setAttribute('role', 'toolbar');
@@ -286,9 +350,102 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
     done.innerHTML = icon('check');
     done.title = 'listo';
     done.setAttribute('aria-label', 'listo, guardar el dibujo');
-    controls.append(pencil, eraser, undo, redo, done);
-    shell.append(controls);
+    const inkButtons = INK_PALETTE.map(({ ink, label, token }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'canvas-button canvas-ink';
+      button.dataset.ink = ink;
+      button.title = label;
+      button.setAttribute('aria-label', `tinta: ${label}`);
+      button.setAttribute('aria-pressed', String(ink === 'foreground'));
+      button.style.setProperty('--canvas-ink', `var(${token})`);
+      button.innerHTML = '<span aria-hidden="true"></span>';
+      if (ink === 'foreground') button.classList.add('active');
+      return button;
+    });
+    controls.append(pencil, eraser, undo, redo, ...inkButtons, done);
+    drawer.append(drawerToggle, controls);
+    shell.append(drawer);
     document.body.append(shell);
+
+    let drawerOpen = false;
+    let dock: CanvasDock = { edge: 'right', offset: 0.5 };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(CANVAS_DOCK_STORAGE) ?? 'null') as Partial<CanvasDock> | null;
+      if (
+        saved !== null &&
+        ['top', 'right', 'bottom', 'left'].includes(saved.edge ?? '') &&
+        typeof saved.offset === 'number' && Number.isFinite(saved.offset)
+      ) {
+        dock = { edge: saved.edge as CanvasDockEdge, offset: Math.max(0, Math.min(1, saved.offset)) };
+      }
+    } catch {
+      // Una preferencia local rota no impide abrir el lienzo.
+    }
+
+    const drawerChevron = (): 'chevron-left' | 'chevron-right' | 'chevron-up' | 'chevron-down' => {
+      if (dock.edge === 'right') return drawerOpen ? 'chevron-right' : 'chevron-left';
+      if (dock.edge === 'left') return drawerOpen ? 'chevron-left' : 'chevron-right';
+      if (dock.edge === 'top') return drawerOpen ? 'chevron-up' : 'chevron-down';
+      return drawerOpen ? 'chevron-down' : 'chevron-up';
+    };
+
+    const presentDrawer = (): void => {
+      drawer.dataset.edge = dock.edge;
+      drawer.style.setProperty('--canvas-dock-offset', String(dock.offset));
+      drawer.classList.toggle('open', drawerOpen);
+      drawerToggle.innerHTML = icon(drawerChevron());
+      drawerToggle.title = drawerOpen ? 'ocultar controles' : 'mostrar controles';
+      drawerToggle.setAttribute('aria-label', `${drawerOpen ? 'ocultar' : 'mostrar'} controles del dibujo`);
+      drawerToggle.setAttribute('aria-expanded', String(drawerOpen));
+    };
+
+    const setDrawerOpen = (open: boolean): void => {
+      drawerOpen = open;
+      presentDrawer();
+    };
+
+    const setDock = (next: CanvasDock, persist: boolean): void => {
+      dock = next;
+      presentDrawer();
+      if (!persist) return;
+      try { localStorage.setItem(CANVAS_DOCK_STORAGE, JSON.stringify(dock)); } catch { /* preferencia opcional */ }
+    };
+
+    let draggingDrawer: { pointer: number; x: number; y: number; moved: boolean } | null = null;
+    let ignoreDrawerClick = false;
+    drawerToggle.addEventListener('pointerdown', (event) => {
+      draggingDrawer = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      drawerToggle.setPointerCapture(event.pointerId);
+    });
+    drawerToggle.addEventListener('pointermove', (event) => {
+      if (draggingDrawer?.pointer !== event.pointerId) return;
+      if (Math.hypot(event.clientX - draggingDrawer.x, event.clientY - draggingDrawer.y) > 5) {
+        draggingDrawer.moved = true;
+      }
+      if (!draggingDrawer.moved) return;
+      event.preventDefault();
+      setDock(nearestCanvasDock(event.clientX, event.clientY, shell.clientWidth, shell.clientHeight), false);
+    });
+    const finishDrawerDrag = (event: PointerEvent): void => {
+      if (draggingDrawer?.pointer !== event.pointerId) return;
+      if (draggingDrawer.moved) {
+        ignoreDrawerClick = true;
+        setDock(nearestCanvasDock(event.clientX, event.clientY, shell.clientWidth, shell.clientHeight), true);
+      }
+      draggingDrawer = null;
+    };
+    drawerToggle.addEventListener('pointerup', finishDrawerDrag);
+    drawerToggle.addEventListener('pointercancel', finishDrawerDrag);
+    drawerToggle.addEventListener('click', () => {
+      if (ignoreDrawerClick) {
+        ignoreDrawerClick = false;
+        return;
+      }
+      setDrawerOpen(!drawerOpen);
+    });
+    presentDrawer();
 
     /*
      * La lente: cuánto se acerca y hacia dónde se mira.
@@ -301,6 +458,7 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
     let panX = 0;
     let panY = 0;
     let tool: 'pencil' | 'eraser' = 'pencil';
+    let selectedInk: DrawingInk = 'foreground';
     let eraserPoint: Point | null = null;
 
     const chooseTool = (chosen: 'pencil' | 'eraser'): void => {
@@ -315,6 +473,18 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
     };
     pencil.addEventListener('click', () => chooseTool('pencil'));
     eraser.addEventListener('click', () => chooseTool('eraser'));
+
+    inkButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        selectedInk = button.dataset.ink as DrawingInk;
+        inkButtons.forEach((one) => {
+          const selected = one === button;
+          one.classList.toggle('active', selected);
+          one.setAttribute('aria-pressed', String(selected));
+        });
+        chooseTool('pencil');
+      });
+    });
 
     const context = canvas.getContext('2d');
     let ink = '#000';
@@ -336,11 +506,15 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
       context.save();
       context.translate(panX, panY);
       context.scale(scale, scale);
-      context.fillStyle = ink;
-      context.strokeStyle = ink;
       context.lineCap = 'round';
       context.lineJoin = 'round';
       for (const stroke of strokes) {
+        const palette = INK_PALETTE.find((one) => one.ink === inkOf(stroke));
+        const colour = palette === undefined
+          ? ink
+          : getComputedStyle(document.documentElement).getPropertyValue(palette.token).trim() || ink;
+        context.fillStyle = colour;
+        context.strokeStyle = colour;
         if (stroke.length === 1) {
           const point = stroke[0]!;
           context.beginPath();
@@ -440,7 +614,7 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
 
     const touchIsGuarded = (at: number): boolean => activePens.size > 0 || at < touchGuardUntil;
 
-    controls.addEventListener('pointerdown', (event) => {
+    drawer.addEventListener('pointerdown', (event) => {
       if (event.pointerType !== 'touch' || !touchIsGuarded(event.timeStamp)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -548,6 +722,7 @@ export function openCanvas(already: readonly Stroke[] = []): Promise<CanvasResul
         return;
       }
       const stroke: Stroke = [sample(event)];
+      if (selectedInk !== 'foreground') stroke.ink = selectedInk;
       if (event.shiftKey) straightening.add(event.pointerId);
       future.length = 0;
       drawing.set(event.pointerId, stroke);

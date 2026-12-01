@@ -106,7 +106,9 @@ describe('prioridades de interfaz posteriores al móvil', () => {
   it('separa editar de quitar una propiedad y confirma antes de eliminarla', () => {
     assert.match(outliner, /actions\.append\(edit\)/);
     assert.match(outliner, /actions\.append\(drop\)/);
-    assert.match(outliner, /if \(!window\.confirm\([\s\S]+¿Quitarla\?/);
+    assert.match(outliner, /if \(!await veraConfirm\(/);
+    assert.match(outliner, /'¿Quitarla\?', true,/);
+    assert.doesNotMatch(outliner, /window\.confirm\(/);
     assert.match(styles, /\.property-actions\s*\{[^}]*display:\s*inline-flex[^}]*gap:\s*0\.3rem/s);
     assert.match(styles, /\.property-drop\s*\{[^}]*min-width:\s*1\.5rem[^}]*height:\s*1\.5rem/s);
   });

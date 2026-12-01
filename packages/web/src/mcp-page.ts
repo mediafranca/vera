@@ -24,6 +24,7 @@ import {
   type OperationReviewProposal,
   type SeenClient,
 } from './api.ts';
+import { veraConfirm } from './confirm-dialog.ts';
 import { cellIn, editableCell, observedCell, rowIn, section } from './table.ts';
 import { when } from './dates.ts';
 
@@ -1634,8 +1635,8 @@ function renderCredentialGroups(
         revoke.className = 'connect-copy';
         revoke.textContent = 'revocar';
         revoke.title = 'Deja de valer al instante. Lo que ya escribió se queda.';
-        revoke.addEventListener('click', () => {
-          if (!window.confirm(`¿Revocar «${one.label}»? Dejará de entrar inmediatamente.`)) return;
+        revoke.addEventListener('click', async () => {
+          if (!await veraConfirm(`¿Revocar «${one.label}»? Dejará de entrar inmediatamente.`, true)) return;
           revoke.disabled = true;
           void api.revokeCredential(one.id).then(
             () => {
@@ -1749,14 +1750,15 @@ function markedSection(
     buttons.push(keep, drop);
   }
 
-  apply.addEventListener('click', () => {
+  apply.addEventListener('click', async () => {
     const decisions = [...chosen].map(([page, decision]) => ({ page, decision }));
     const deleting = decisions.filter((one) => one.decision === 'delete').length;
     if (
       deleting > 0 &&
-      !window.confirm(
+      !await veraConfirm(
         `¿Aplicar ${decisions.length} ${decisions.length === 1 ? 'decisión' : 'decisiones'}? ` +
           `Se ${deleting === 1 ? 'borrará una página' : `borrarán ${deleting} páginas`} y no se puede deshacer leyendo.`,
+        true,
       )
     ) {
       return;

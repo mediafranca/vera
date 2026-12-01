@@ -6,6 +6,7 @@
 
 import { api, type ParticipantIdentityView } from './api.ts';
 import { participantProfilePath } from './activity-page.ts';
+import { veraAlert } from './confirm-dialog.ts';
 import { createConfigurationSurface } from './configuration-surface.ts';
 import { administrationIconButton } from './administration-controls.ts';
 import type { IconName } from './icons.ts';
@@ -42,7 +43,7 @@ function participantDialog(
   const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'primary'; confirm.textContent = accept;
   confirm.onclick = () => {
     const issue = validate?.() ?? null;
-    if (issue !== null) { alert(issue); return; }
+    if (issue !== null) { void veraAlert(issue); return; }
     dialog.close(); submit();
   };
   actions.append(cancel, confirm); form.append(heading, ...body, actions); dialog.append(form);
@@ -124,7 +125,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
       accept(result); redraw(focusParticipant, focusAction);
     }).catch((error: unknown) => {
       people = before; redraw(focusParticipant, focusAction);
-      alert(error instanceof Error ? error.message : 'No se pudo completar la acción.');
+      void veraAlert(error instanceof Error ? error.message : 'No se pudo completar la acción.');
     });
   };
 
@@ -312,7 +313,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
               participantDialog(`Nuevo acceso para ${one.name}`, [url, expiry, copy], 'Cerrar', () => undefined);
               url.select();
             }).catch((error: unknown) => {
-              alert(error instanceof Error ? error.message : 'No se pudo renovar el acceso.');
+              void veraAlert(error instanceof Error ? error.message : 'No se pudo renovar el acceso.');
               redraw(one.id, 'replace-access');
             });
           });

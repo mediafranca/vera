@@ -105,16 +105,18 @@ export type {
  */
 export {
   DRAWING_FENCE,
+  DRAWING_INKS,
   NIB,
   drawingSvg,
   extentsOf,
   looksLikeDrawing,
   readDrawing,
+  inkOf,
   segmentsOf,
   widthAt,
   writeDrawing,
 } from './drawing.ts';
-export type { DrawnSvg, Extents, Nib, Point, Segment, Stroke } from './drawing.ts';
+export type { DrawingInk, DrawnSvg, Extents, Nib, Point, Segment, Stroke } from './drawing.ts';
 export type { RenderOptions } from './markdown.ts';
 export { markdownTableCells, readMarkdownTable, writeMarkdownTable } from './markdown-table.ts';
 export type { MarkdownTable, TableAlignment } from './markdown-table.ts';

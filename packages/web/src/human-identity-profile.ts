@@ -2,6 +2,7 @@ import { api, type ContactPurpose, type HumanIdentityProfileView } from './api.t
 import { startRegistration } from '@simplewebauthn/browser';
 import { participantProfilePath } from './activity-page.ts';
 import { administrationIconButton } from './administration-controls.ts';
+import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import { openDeviceEnrollment } from './settings.ts';
 
 const purposeLabels: Record<ContactPurpose, string> = {
@@ -194,7 +195,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
         await api.renameRegisteredDevice(device.id, label);
         root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
       } catch (error) {
-        alert(error instanceof Error ? error.message : 'No se pudo cambiar el nombre.'); rename.disabled = false;
+        void veraAlert(error instanceof Error ? error.message : 'No se pudo cambiar el nombre.'); rename.disabled = false;
       }
     })();
     const revoke = administrationIconButton('trash-2', 'Quitar dispositivo', { danger: true });
@@ -203,14 +204,14 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       ? 'Quitar dispositivo · registra otro dispositivo antes de quitar el último'
       : 'Quitar dispositivo';
     revoke.onclick = () => void (async () => {
-      if (!confirm(`¿Quitar “${device.label}” y cerrar sus sesiones?`)) return;
+      if (!await veraConfirm(`¿Quitar “${device.label}” y cerrar sus sesiones?`, true)) return;
       revoke.disabled = true;
       try {
         await api.revokeRegisteredDevice(device.id);
         if (device.current) { location.assign('/login'); return; }
         root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
       } catch (error) {
-        alert(error instanceof Error ? error.message : 'No se pudo quitar el dispositivo.'); revoke.disabled = false;
+        void veraAlert(error instanceof Error ? error.message : 'No se pudo quitar el dispositivo.'); revoke.disabled = false;
       }
     })();
     actions.append(rename, revoke); item.append(heading, state, actions); deviceList.append(item);
@@ -301,7 +302,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     remove.onclick = () => void (async () => {
       remove.disabled = true;
       try { await api.revokeHumanContact(contact.id); root.replaceWith(await renderHumanIdentityProfile(onOpenAgents)); }
-      catch (error) { alert(error instanceof Error ? error.message : 'No se pudo quitar el contacto.'); remove.disabled = false; }
+      catch (error) { void veraAlert(error instanceof Error ? error.message : 'No se pudo quitar el contacto.'); remove.disabled = false; }
     })();
     item.append(identity, remove); list.append(item);
   }
@@ -326,7 +327,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       await api.addHumanContact(email.value, purposes);
       root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'No se pudo añadir el contacto.'); add.disabled = false;
+      void veraAlert(error instanceof Error ? error.message : 'No se pudo añadir el contacto.'); add.disabled = false;
     }
   })();
   contacts.append(form); root.append(contacts);

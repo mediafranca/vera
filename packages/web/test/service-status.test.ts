@@ -49,8 +49,13 @@ describe('visor de estado de un servicio', () => {
     assert.match(settings, /\['mcp', 'conecta'\] as const/);
     assert.match(settings, /createServiceStatusViewer/);
     assert.match(settings, /settings-service-checked/);
-    assert.match(settings, /recheck\.textContent = 'Recomprobar'/);
+    assert.match(settings, /recheck\.innerHTML = icon\('refresh-cw'\)/);
+    assert.match(settings, /recheck\.setAttribute\('aria-label', recheck\.title\)/);
+    assert.match(settings, /hour12: false/);
+    assert.doesNotMatch(settings, /`Comprobado /);
     assert.match(settings, /refresh\(id\)/);
     assert.match(styles, /\.settings-service > \.service-status-viewer/);
+    assert.match(styles, /\.settings-service-recheck \{[\s\S]*?border-radius: var\(--radius-full\);/);
+    assert.match(styles, /\.settings-service-recheck\[data-checking='true'\] \.icon \{[\s\S]*?service-status-turn/);
   });
 });
