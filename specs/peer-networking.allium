@@ -10,6 +10,9 @@
 --     (federated-sharing.allium and offline-reconciliation.allium)
 --   - Transport, NAT traversal and packaging implementation
 -- Dependencies: Graph and Participant are governed by core.allium
+-- Federation sequence: this is the final replaceable transport layer. Identity
+-- of people, authority, subscription, review and merge semantics must already
+-- be settled before local discovery, rendezvous or relay are introduced.
 
 use "./core.allium" as core
 
@@ -48,6 +51,11 @@ contract HorizontalPeerNetworking {
         -- A peer may disappear and return without losing locally durable work.
         -- Exchange resumes from known progress and repeated envelopes remain
         -- idempotent rather than creating duplicate changes.
+
+    @invariant TransportNeverUpgradesAuthority
+        -- Discovering, connecting directly or passing through a relay does not
+        -- turn read into contribution, contribution into edit, or one instance
+        -- into the canonical source. The exchanged scope remains authoritative.
 }
 
 contract BeaconAssistance {

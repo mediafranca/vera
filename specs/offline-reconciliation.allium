@@ -13,6 +13,11 @@
 -- North star: the hand never waits for the network. Reading, writing, splitting,
 -- moving and navigating are local acts. Connectivity changes how soon other devices
 -- learn about them, never how soon this device lets the participant continue thinking.
+-- Federation sequence: this specification supplies the durable outbox and
+-- idempotent reconciliation used by attributed proposals first and collaborative
+-- replicas later. It never decides human identity, territorial authority or the
+-- transport path; those remain in human-identity-federation.allium,
+-- federated-sharing.allium and peer-networking.allium respectively.
 
 use "./core.allium" as core
 use "./change-application.allium" as application
