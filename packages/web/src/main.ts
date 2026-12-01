@@ -1439,10 +1439,11 @@ async function openPage(
         return;
       }
 
+      // No pasar `delivered`: la canonical de validación se pidió al abrir y puede
+      // estar rezagada si el outbox drenó desde entonces. Que openPage la traiga fresca.
       void openPage(canonical.id, null, {
         fromUrl: true,
         replaceRoute: true,
-        delivered: canonical,
       }).then(() => notice('La copia local estaba desactualizada; Vera trajo la versión canónica.'));
     };
     const retryValidation = (): void => {
