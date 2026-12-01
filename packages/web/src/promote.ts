@@ -44,6 +44,10 @@ export function testimonyFor(step: TraceStep, titleOf: (page: string) => string)
     pressed_on_the_map: from === null ? 'se llegó desde el mapa' : `se llegó desde el mapa, viniendo de «${from}»`,
     searched: 'se llegó buscando',
     returned: 'se volvió sobre el propio rastro',
+    scrolled_journal:
+      from === null
+        ? 'se llegó leyendo la bitácora continua'
+        : `se llegó leyendo la bitácora continua desde «${from}»`,
     opened_directly: 'se llegó de fuera',
   };
   return how[step.gesture] ?? 'se llegó';

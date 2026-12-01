@@ -44,6 +44,15 @@ describe('rastro durable y componible', () => {
     assert.deepEqual(loadTrace(), steps);
   });
 
+  it('conserva el día alcanzado por scroll como una lectura del rastro', () => {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: memoryStorage() });
+    const scrolled = walked(steps, {
+      page: 'día:siguiente', from: 'c', gesture: 'scrolled_journal', at: 4,
+    });
+    saveTrace(scrolled);
+    assert.equal(loadTrace().at(-1)?.gesture, 'scrolled_journal');
+  });
+
   it('conserva la identidad y revisión de la conectiva realmente pulsada', () => {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: memoryStorage() });
     const cited: TraceStep[] = [steps[0]!, {

@@ -101,6 +101,8 @@ describe('edición dentro de la bitácora continua', () => {
     );
     assert.match(continuation, /journalPageAtViewport/);
     assert.match(continuation, /journalMapPage = next/);
+    assert.match(continuation, /gesture: 'scrolled_journal'/);
+    assert.match(continuation, /saveTrace\(workspace\.trace\)/);
     assert.match(continuation, /void drawGraph\(\)/);
     assert.doesNotMatch(continuation, /workspace\.activePage\s*=/);
     assert.doesNotMatch(continuation, /history\.(?:pushState|replaceState)/);
@@ -113,5 +115,20 @@ describe('edición dentro de la bitácora continua', () => {
     assert.match(graph, /api\.graph\(\s*graphFocus/);
     assert.match(graph, /selectNode\(graphFocus\)/);
     assert.match(graph, /graphFocus === workspace\.activePage \? openTrail : null/);
+
+    const trail = main.slice(
+      main.indexOf('function drawTrail'),
+      main.indexOf('/** Descarga las paradas', main.indexOf('function drawTrail')),
+    );
+    assert.match(trail, /const current = journalMapPage \?\? workspace\.activePage/);
+    assert.match(trail, /id === current \? 'trail-pill here'/);
+  });
+
+  it('vuelve a comprobar el borde superior cuando termina una carga más reciente', () => {
+    const continuation = main.slice(
+      main.indexOf('const pullNewer'),
+      main.indexOf('journalPull =', main.indexOf('const pullNewer')),
+    );
+    assert.match(continuation, /loadingNewer = false;[\s\S]*else pullNewer\(\);/);
   });
 });

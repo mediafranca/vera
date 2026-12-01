@@ -912,7 +912,9 @@ enum SearchPresentation { completion | full_results }
 -- guarda. Seguir una referencia es ir a donde el texto que se leía apuntaba;
 -- entrar por un backlink es preguntar quién habló de esto; pulsar en el mapa es
 -- haber visto una forma; buscar es ir a por algo que se sabía que se quería;
--- volver es regresar sobre el propio rastro; y abrir directamente es llegar sin
+-- volver es regresar sobre el propio rastro; desplazarse por una bitácora es
+-- alcanzar otro día sin navegar fuera de la lectura continua; y abrir
+-- directamente es llegar sin
 -- que nada de lo que se estaba leyendo lo explique — una dirección pegada, el
 -- día de hoy, una página del menú.
 --
@@ -930,7 +932,7 @@ enum SearchPresentation { completion | full_results }
 -- dato y se vuelve prosa.
 enum NavigationGesture {
     followed_reference | followed_backlink | pressed_on_the_map |
-    searched | returned | opened_directly
+    searched | returned | scrolled_journal | opened_directly
 }
 
 ------------------------------------------------------------
