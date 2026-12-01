@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
+import { connect } from 'node:net';
 
 import { listen } from '../src/server.ts';
 
@@ -78,7 +79,7 @@ async function throughCanonical(
 ): Promise<{ status: number; body: string; headers: Record<string, string | string[] | undefined> }> {
   return new Promise((resolve, reject) => {
     const asked = request(
-      { host: '127.0.0.1', port: PORT, path, method, headers: { host: 'publica.example' } },
+      { host: 'publica.example', port: PORT, path, method, createConnection: () => connect(PORT, '127.0.0.1') },
       (response) => {
         const chunks: Buffer[] = [];
         response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));

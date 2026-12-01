@@ -252,9 +252,12 @@ propios, manteniéndolos como objetos distintos.
 
 La raíz portable pertenece a la persona y se vincula con el participante local
 de cada Vera. Una Vera puede actuar como coordinadora de recuperación, nunca
-como dueña: reemplazarla no cambia el identificador portable. El formato de esa
-raíz y la política mínima de recuperación siguen abiertos hasta probar su
-privacidad, rotación y resistencia a pérdida.
+como dueña: reemplazarla no cambia el identificador portable. La política mínima
+ya está fijada: un paquete offline portable custodia la prueba privada; si queda
+un dispositivo activo, éste coaprueba, y si se perdieron todos, el paquete
+permite la recuperación local. Vera conserva sólo material público, huella y
+estado. El formato interoperable y la ceremonia pareada entre Veras se cierran
+con pruebas de privacidad, rotación y resistencia a pérdida.
 
 Una página semántica de tipo `Persona` es otro objeto. Puede describir a alguien
 que nunca entra a Vera; a la inversa, un participante puede existir sin ficha y

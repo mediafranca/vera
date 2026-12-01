@@ -6632,6 +6632,31 @@ body.settings-open #text {
 .human-contact-identity { display: grid; min-width: 0; gap: .18rem; overflow-wrap: anywhere; }
 .human-contact-list small,
 .agent-scope-summary { display: block; color: var(--text-dim); font: .74rem/1.4 var(--font-ui); }
+.human-agent-credential-list {
+  display: grid;
+  gap: 0;
+  margin: .55rem 0 0;
+  padding: .35rem 0 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+.participant-profile-links .human-agent-credential-list li {
+  padding: .28rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: .74rem/1.4 var(--font-ui);
+}
+.portable-identity-intent {
+  max-width: 44rem;
+  margin-top: .7rem;
+  padding: .8rem .9rem;
+  border: 1px solid var(--rule);
+  border-radius: .65rem;
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+}
+.portable-identity-intent .human-identity-note { margin: .4rem 0 .75rem; }
 .human-contact-list button { flex: 0 0 auto; margin-left: auto; }
 .human-contact-form { display: grid; gap: .75rem; max-width: 34rem; margin-top: 1rem; }
 .configuration-control {

@@ -821,8 +821,33 @@ export interface HumanIdentityProfileView {
     consumedAt: number | null;
     revokedAt: number | null;
   }[];
+  portableIdentity: {
+    identity: {
+      id: string;
+      fingerprint: string;
+      status: 'active';
+      establishedAt: number;
+    } | null;
+    intents: {
+      id: string;
+      fingerprint: string;
+      status: 'pending';
+      requestedAt: number;
+      expiresAt: number;
+    }[];
+  };
   agents: { id: string; name: string; status: 'active' | 'suspended';
-    scopes: Array<'read' | 'write' | 'discard' | 'capture'> }[];
+    scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
+    credentials: {
+      id: string;
+      label: string;
+      scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
+      status: 'active' | 'revoked';
+      issuedAt: number;
+      expiresAt: number | null;
+      revokedAt: number | null;
+      lastUsedAt: number | null;
+    }[] }[];
   transition: 'existing_identity_preserved';
 }
 
@@ -1928,6 +1953,11 @@ export const api = {
 
   revokeHumanContact: (contact: string) =>
     json<{ status: 'revoked' }>(`/human-identity/contacts/${encodeURIComponent(contact)}`, { method: 'DELETE' }),
+
+  approvePortableIdentityIntent: (intent: string) =>
+    json<{ identity: NonNullable<HumanIdentityProfileView['portableIdentity']['identity']> }>(
+      `/human-identity/portable-intents/${encodeURIComponent(intent)}/approve`, { method: 'POST' },
+    ),
 
   renameRegisteredDevice: (device: string, label: string) =>
     json<{ status: 'renamed' }>(`/human-identity/devices/${encodeURIComponent(device)}`, {

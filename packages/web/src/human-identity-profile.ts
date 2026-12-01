@@ -9,6 +9,10 @@ const purposeLabels: Record<ContactPurpose, string> = {
   contact: 'contacto', notification: 'avisos', recovery: 'recuperación',
 };
 
+const scopeLabels: Record<string, string> = {
+  read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
+};
+
 function fact(label: string, value: string): HTMLDivElement {
   const row = document.createElement('div');
   const term = document.createElement('dt'); term.textContent = label;
@@ -285,6 +289,49 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   }
   root.append(recovery);
 
+  const portable = section(
+    'Identidad portable',
+    'La prueba privada vive sólo en un paquete offline guardado fuera de Vera. Esta instalación conserva su huella y el vínculo con tu participante local.',
+  );
+  if (view.portableIdentity.identity !== null) {
+    const active = document.createElement('strong'); active.textContent = 'Raíz portable activa';
+    const detail = document.createElement('p'); detail.className = 'human-identity-note';
+    detail.textContent = `Huella ${view.portableIdentity.identity.fingerprint} · vinculada ${new Date(
+      view.portableIdentity.identity.establishedAt,
+    ).toLocaleString()}. Vincularla no concede permisos en otra Vera.`;
+    portable.append(active, detail);
+  } else if (view.portableIdentity.intents.length === 0) {
+    const absent = document.createElement('p');
+    absent.textContent = 'Aún no hay una raíz portable vinculada. Se crea o importa localmente en la máquina que custodia esta Vera.';
+    portable.append(absent);
+  } else {
+    for (const intent of view.portableIdentity.intents) {
+      const pending = document.createElement('article'); pending.className = 'portable-identity-intent';
+      const heading = document.createElement('strong'); heading.textContent = 'Vínculo pendiente de aprobación';
+      const detail = document.createElement('p'); detail.className = 'human-identity-note';
+      detail.textContent = `Huella ${intent.fingerprint} · caduca ${new Date(intent.expiresAt).toLocaleString()}.`;
+      const approve = document.createElement('button'); approve.type = 'button'; approve.className = 'settings-action';
+      approve.textContent = 'Aprobar con este dispositivo';
+      approve.disabled = view.access.mode !== 'human-session';
+      approve.title = approve.disabled
+        ? 'Abre una sesión humana desde un dispositivo registrado para aprobar'
+        : 'Vincular esta raíz portable a tu identidad local';
+      approve.onclick = () => void (async () => {
+        if (!await veraConfirm('¿Vincular esta raíz portable? El paquete seguirá siendo la prueba privada y este dispositivo coaprobará el vínculo.')) return;
+        approve.disabled = true;
+        try {
+          await api.approvePortableIdentityIntent(intent.id);
+          root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+        } catch (error) {
+          await veraAlert(error instanceof Error ? error.message : 'No se pudo aprobar la raíz portable.');
+          approve.disabled = false;
+        }
+      })();
+      pending.append(heading, detail, approve); portable.append(pending);
+    }
+  }
+  root.append(portable);
+
   const continuity = section('Continuidad', 'Tu persona, autoría y agentes permanecen aunque agregues o quites dispositivos y medios de contacto.');
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);
@@ -343,10 +390,27 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       const scopes = document.createElement('small'); scopes.className = 'agent-scope-summary';
       scopes.textContent = agent.scopes.length === 0
         ? 'Sin credenciales activas'
-        : `Permisos · ${agent.scopes.map((scope) => ({
-          read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
-        })[scope]).join(', ')}`;
-      item.append(link, scopes); agentList.append(item);
+        : `Permisos efectivos · ${agent.scopes.map((scope) => scopeLabels[scope]).join(', ')}`;
+      const credentials = document.createElement('ul'); credentials.className = 'human-agent-credential-list';
+      for (const credential of agent.credentials) {
+        const row = document.createElement('li');
+        const state = credential.status === 'revoked'
+          ? 'revocada'
+          : credential.expiresAt !== null && credential.expiresAt <= Date.now()
+            ? 'vencida'
+            : 'activa';
+        const lastUse = credential.lastUsedAt === null
+          ? 'sin uso registrado'
+          : `último uso ${new Date(credential.lastUsedAt).toLocaleString()}`;
+        row.textContent = `${credential.label} · ${state} · ${credential.scopes.map((scope) =>
+          scopeLabels[scope]).join(', ')} · ${lastUse}`;
+        credentials.append(row);
+      }
+      if (agent.credentials.length === 0) {
+        const empty = document.createElement('li'); empty.textContent = 'No hay concesiones emitidas.';
+        credentials.append(empty);
+      }
+      item.append(link, scopes, credentials); agentList.append(item);
     }
     agents.append(agentList);
   }

@@ -610,6 +610,53 @@ CREATE TABLE IF NOT EXISTS owner_recovery_packages (
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_owner_recovery_package
     ON owner_recovery_packages(graph_id, participant_id) WHERE status = 'active';
 
+
+-- Raíz humana portable. La prueba privada vive sólo en el paquete offline;
+-- Vera conserva material público, huella, vínculo local e intenciones breves.
+CREATE TABLE IF NOT EXISTS portable_human_identities (
+    id              TEXT PRIMARY KEY,
+    public_key      TEXT NOT NULL UNIQUE,
+    fingerprint     TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('active', 'retired')),
+    established_at  INTEGER NOT NULL,
+    retired_at      INTEGER,
+    CHECK (status <> 'retired' OR retired_at IS NOT NULL)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS local_portable_identity_bindings (
+    identity_id     TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id        TEXT NOT NULL REFERENCES graphs (id),
+    participant_id  TEXT NOT NULL REFERENCES participants (id),
+    status          TEXT NOT NULL CHECK (status IN ('pending', 'active', 'revoked')),
+    created_at      INTEGER NOT NULL,
+    activated_at    INTEGER,
+    revoked_at      INTEGER,
+    CHECK (status <> 'active' OR activated_at IS NOT NULL),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL),
+    PRIMARY KEY (identity_id, graph_id, participant_id)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_portable_identity_per_participant
+    ON local_portable_identity_bindings(graph_id, participant_id) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS portable_identity_intents (
+    id                        TEXT PRIMARY KEY,
+    identity_id               TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id                  TEXT NOT NULL REFERENCES graphs (id),
+    participant_id            TEXT NOT NULL REFERENCES participants (id),
+    package_fingerprint       TEXT NOT NULL,
+    status                    TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'expired', 'revoked')),
+    requested_at              INTEGER NOT NULL,
+    expires_at                INTEGER NOT NULL,
+    decided_at                INTEGER,
+    approved_by_authenticator TEXT REFERENCES human_authenticators (credential_id),
+    CHECK (status = 'pending' OR decided_at IS NOT NULL),
+    CHECK (status <> 'approved' OR approved_by_authenticator IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_portable_identity_intent
+    ON portable_identity_intents(graph_id, participant_id) WHERE status = 'pending';
+
 ------------------------------------------------------------
 -- Contenido
 ------------------------------------------------------------
