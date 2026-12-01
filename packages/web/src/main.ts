@@ -1649,7 +1649,20 @@ function syncJournalMapFocus(text: HTMLElement): void {
     .filter((slice) => slice.page !== '');
   const next = journalPageAtViewport(leadingPage, viewport.top, text.clientHeight, slices);
   if (next === journalMapPage) return;
+  const from = journalMapPage ?? leadingPage;
   journalMapPage = next;
+  // Llegar a otro día por desplazamiento es una manera de leer y debe aparecer
+  // en el breadcrumb del mapa. No es navegación: la página ancla, la URL y el
+  // historial del navegador permanecen intactos, pero el rastro privado sí
+  // conserva qué día se alcanzó y desde cuál.
+  workspace.trace = walked(workspace.trace, {
+    page: next,
+    from,
+    gesture: 'scrolled_journal',
+    crossing: null,
+    at: Date.now(),
+  });
+  saveTrace(workspace.trace);
   if ($('#vera-root').dataset['layout'] !== 'text_only') void drawGraph();
 }
 
@@ -1824,7 +1837,12 @@ function continueJournal(from: string, keptScroll: number): void {
       .finally(() => {
         if (run !== journalRun) return;
         loadingNewer = false;
+        // Igual que hacia abajo, volver a medir al terminar. Si la persona llegó
+        // al borde superior mientras la petición estaba en vuelo, aquel scroll
+        // fue ignorado por `loadingNewer`; sin esta segunda comprobación el flujo
+        // quedaba detenido justo en las bitácoras abiertas desde el pasado.
         if (journalNewerDepth < refillNewer) pullNewer(true);
+        else pullNewer();
       });
   };
 
@@ -3538,6 +3556,7 @@ async function drawGraph(reach = 1): Promise<void> {
 function drawTrail(): void {
   const trail = $('#map-trail');
   trail.innerHTML = '';
+  const current = journalMapPage ?? workspace.activePage;
   let draggedFrom: number | null = null;
   let dropTarget: { index: number; side: 'before' | 'after' } | null = null;
 
@@ -3633,7 +3652,7 @@ function drawTrail(): void {
 
     const pill = document.createElement('button');
     pill.type = 'button';
-    pill.className = id === workspace.activePage ? 'trail-pill here' : 'trail-pill';
+    pill.className = id === current ? 'trail-pill here' : 'trail-pill';
     const label = document.createElement('span');
     label.className = 'trail-label';
     label.textContent = page?.title ?? id;

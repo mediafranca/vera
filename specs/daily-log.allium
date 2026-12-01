@@ -337,8 +337,10 @@ surface DailyLogView {
         -- When text and map are visible together, the day crossing the middle of
         -- the reading column becomes the map's focus in either temporal direction.
         -- The map centres that day's neighbourhood without changing the anchored
-        -- page, address, browser history or walked trace; scrolling back restores
-        -- the earlier focus.
+        -- page, address or browser history. Reaching that day is nevertheless a
+        -- reading step: its page enters the map breadcrumb with the day read
+        -- immediately before it as origin. Scrolling back restores both the map
+        -- focus and the corresponding current breadcrumb step.
 }
 
 ------------------------------------------------------------

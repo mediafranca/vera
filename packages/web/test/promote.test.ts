@@ -45,6 +45,10 @@ describe('el testimonio', () => {
       'se llegó preguntando quién habla de «Amereida»',
     );
     assert.equal(testimonyFor(step('page:2', null, 'searched'), titleOf), 'se llegó buscando');
+    assert.equal(
+      testimonyFor(step('page:2', 'page:1', 'scrolled_journal'), titleOf),
+      'se llegó leyendo la bitácora continua desde «Amereida»',
+    );
   });
 
   it('nunca dice lo que el paso significó', () => {

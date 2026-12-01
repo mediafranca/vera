@@ -30,6 +30,8 @@ export type NavigationGesture =
   | 'searched'
   /** Se regresó sobre el propio rastro. */
   | 'returned'
+  /** Se alcanzó otro día desplazándose por la bitácora continua. */
+  | 'scrolled_journal'
   /** Se llegó de fuera: una dirección, el día de hoy, una página del menú. */
   | 'opened_directly';
 
@@ -55,6 +57,7 @@ const GESTURES = new Set<NavigationGesture>([
   'pressed_on_the_map',
   'searched',
   'returned',
+  'scrolled_journal',
   'opened_directly',
 ]);
 
