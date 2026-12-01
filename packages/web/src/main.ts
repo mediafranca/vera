@@ -732,7 +732,7 @@ function drawUnstartedDay(date: string): void {
   // Que hoy todavía no exista no corta la bitácora. Al comenzar un día nuevo,
   // el primer tramo que sigue debajo es el día anterior más reciente que sí
   // tenga escritura.
-  continueBackwards(date, 0);
+  continueJournal(date, 0);
 
   drawGraph();
 }
@@ -1515,7 +1515,8 @@ async function openPage(
     });
   }
 
-  // Un día no se lee solo: se sigue leyendo hacia atrás. Ver `continueBackwards`.
+  // Un día no se lee solo: se sigue leyendo en ambas direcciones. Ver
+  // `continueJournal`.
   //
   // Se corta siempre antes de decidir, y no sólo cuando hay una continuación
   // nueva que empezar: lo que hay que garantizar es que ninguna página herede el
@@ -1523,7 +1524,7 @@ async function openPage(
   // por un bloque, que tampoco continúa.
   stopJournalPull();
   if (isDay(page.title) && workspace.focusRoot === null) {
-    continueBackwards(page.title, staying ? keptScroll : 0);
+    continueJournal(page.title, staying ? keptScroll : 0);
   } else if (keptViewport !== null && focus === null) {
     // Con bloque enfocado no se toca: el propio outliner lo trae a la vista, y
     // eso es más preciso que devolver un número de píxeles. Sin foco se conserva
@@ -1551,16 +1552,15 @@ async function openPage(
 }
 
 /**
- * La bitácora se lee de corrido, no día por día.
+ * La bitácora se lee de corrido, anclada en el día que se abrió.
  *
  * Un día no es un documento: es un tramo de algo que sigue. Abrir el martes y
  * tener que volver, buscar el lunes y abrirlo convierte en tres gestos lo que en
  * un cuaderno es bajar la vista, y rompe justo lo que un diario tiene de útil,
- * que es la continuidad. Debajo del día abierto se van montando los anteriores a
- * medida que se llega a ellos.
- *
- * Hacia atrás y no hacia delante porque el futuro no está escrito: bajar es ir
- * hacia lo que ya pasó, que es el único sitio donde hay algo que leer.
+ * que es la continuidad. Debajo del día abierto se montan días más antiguos; si
+ * el ancla no es hoy, encima se preparan los días más recientes sin desplazarla.
+ * Así el primer cuadro sigue mostrando únicamente el día pedido, pero la misma
+ * columna se puede recorrer hacia cualquiera de los dos lados del tiempo.
  *
  * Sólo los días que existen. Un día sin nada escrito no es una jornada en
  * blanco que haya que mostrar: es un día en el que no pasó nada digno de
@@ -1579,7 +1579,8 @@ async function openPage(
  * conservar el desplazamiento no habría servido de nada, porque ya no había
  * dónde desplazarse.
  */
-let journalDepth = 0;
+let journalOlderDepth = 0;
+let journalNewerDepth = 0;
 
 /** El oyente del desplazamiento en curso, para no apilar uno por redibujado. */
 let journalPull: (() => void) | null = null;
@@ -1604,7 +1605,7 @@ let journalRun = 0;
 /*
  * Dejar de tirar del hilo del diario.
  *
- * Tiene que poder llamarse desde fuera de `continueBackwards`, y ése era el
+ * Tiene que poder llamarse desde fuera de `continueJournal`, y ése era el
  * fallo: el oyente sólo se quitaba al empezar una continuación nueva, o sea sólo
  * al abrir otro día. Al salir de una bitácora hacia una página cualquiera nadie
  * lo desconectaba. `#text` se vacía y se vuelve a llenar, pero el elemento es el
@@ -1612,9 +1613,8 @@ let journalRun = 0;
  * seguían montando debajo los días de la lectura anterior —desde donde se hubiera
  * quedado, que es por lo que ni siquiera era el de hoy.
  *
- * No toca `journalDepth`: hasta dónde se había bajado leyendo es lo que permite
- * reponer los tramos al redibujar el mismo día, y borrarlo aquí dejaría esa
- * reposición en nada.
+ * No toca las profundidades: hasta dónde se había leído en cada dirección es lo
+ * que permite reponer los tramos al redibujar el mismo día.
  */
 function stopJournalPull(): void {
   journalRun += 1;
@@ -1661,12 +1661,68 @@ function scheduleJournalMapFocus(text: HTMLElement): void {
   });
 }
 
-function continueBackwards(from: string, keptScroll: number): void {
+/**
+ * Convierte la página ya dibujada en el tramo ancla del flujo continuo.
+ *
+ * Todos los días quedan entonces bajo la misma geometría. El ancla no recibe
+ * separación: es la página que la persona pidió. Los demás tramos sí llevan la
+ * línea que señala el cruce entre jornadas.
+ */
+function wrapJournalAnchor(text: HTMLElement, page: string | null): HTMLElement {
+  const anchor = document.createElement('section');
+  anchor.className = 'day-slice day-slice-anchor';
+  if (page !== null) anchor.dataset['page'] = page;
+  while (text.firstChild !== null) anchor.append(text.firstChild);
+  text.append(anchor);
+  return anchor;
+}
+
+/**
+ * Mantiene inmóvil el día visible mientras un tramo nuevo crece encima.
+ *
+ * Las páginas grandes entran por lotes. Ajustar una sola vez el `scrollTop`
+ * sólo compensa el primer lote y deja que los siguientes empujen la lectura.
+ * El observador acompaña ese crecimiento hasta que desaparece el estado de
+ * composición y luego se retira.
+ */
+function preserveJournalAnchor(
+  text: HTMLElement,
+  inserted: HTMLElement,
+  anchor: HTMLElement,
+  beforeTop: number,
+): void {
+  let expectedTop = beforeTop;
+  const keep = (): void => {
+    if (!anchor.isConnected || !inserted.isConnected) return;
+    const delta = anchor.getBoundingClientRect().top - expectedTop;
+    if (delta !== 0) text.scrollTop += delta;
+    expectedTop = anchor.getBoundingClientRect().top;
+  };
+  keep();
+  if (inserted.querySelector('.page-compose-progress') === null) return;
+
+  const sizes = new ResizeObserver(keep);
+  sizes.observe(inserted);
+  const mutations = new MutationObserver(() => {
+    keep();
+    if (inserted.querySelector('.page-compose-progress') !== null) return;
+    window.requestAnimationFrame(() => {
+      keep();
+      sizes.disconnect();
+      mutations.disconnect();
+    });
+  });
+  mutations.observe(inserted, { childList: true, subtree: true });
+}
+
+function continueJournal(from: string, keptScroll: number): void {
   const text = $('#text');
 
   stopJournalPull();
   const run = journalRun;
-  journalMapPage = text.dataset['page'] ?? workspace.activePage;
+  const anchorPage = text.dataset['page'] ?? workspace.activePage;
+  journalMapPage = anchorPage;
+  wrapJournalAnchor(text, anchorPage);
 
   // Los días que hay, del más reciente al más antiguo. `YYYY-MM-DD` ordena igual
   // como texto que como fecha, así que no hace falta interpretarlo.
@@ -1678,103 +1734,122 @@ function continueBackwards(from: string, keptScroll: number): void {
   // El día de arriba puede ser el «hoy» provisional, que aún no forma parte del
   // índice. En ese caso se empieza por el primer día real anterior a él. Esto
   // también evita enseñar por accidente una fecha futura importada.
-  let next = here >= 0 ? here + 1 : days.findIndex((candidate) => candidate.title < from);
+  let older = here >= 0 ? here + 1 : days.findIndex((candidate) => candidate.title < from);
+  let newer = here > 0 ? here - 1 : -1;
 
   // Reponer sólo si se estaba en esta misma página. Llegar de nuevo a un día
   // —desde el mapa, desde un enlace— es empezar a leerlo, no continuar.
-  const refill = keptScroll > 0 ? journalDepth : 0;
-  journalDepth = 0;
+  const refillOlder = keptScroll > 0 ? journalOlderDepth : 0;
+  const refillNewer = keptScroll > 0 ? journalNewerDepth : 0;
+  journalOlderDepth = 0;
+  journalNewerDepth = 0;
 
-  let settled = refill === 0;
+  let settled = refillOlder === 0 && refillNewer === 0;
   const settle = (): void => {
-    if (settled) return;
+    if (settled || journalOlderDepth < refillOlder || journalNewerDepth < refillNewer) return;
     settled = true;
     text.scrollTop = keptScroll;
     scheduleJournalMapFocus(text);
   };
 
-  if (next < 0 || next >= days.length) {
-    text.scrollTop = keptScroll;
-    scheduleJournalMapFocus(text);
-    return;
-  }
-
   const CERCA = 600;
-  let loading = false;
+  let loadingOlder = false;
+  let loadingNewer = false;
 
-  const pull = (): void => {
-    if (run !== journalRun || loading || next >= days.length) return;
+  const mount = async (direction: 'older' | 'newer', day: PageSummary): Promise<void> => {
+    const view = await api.readablePage(day.id);
+    if (run !== journalRun) return;
+
+    const slice = document.createElement('section');
+    slice.className = 'day-slice';
+    const visibleAnchor = direction === 'newer'
+      ? text.querySelector<HTMLElement>('.day-slice')
+      : null;
+    const beforeTop = visibleAnchor?.getBoundingClientRect().top ?? 0;
+    if (direction === 'newer') text.prepend(slice);
+    else text.append(slice);
+
+    // Montar antes de componer mantiene vivo el compositor progresivo.
+    renderOutliner(slice, view, callbacksForJournalSlice(view, slice), null, null, isReadOnly(),
+      isAnybody() && corpus?.transparentBlockTraceability === true);
+    if (direction === 'newer') {
+      journalNewerDepth += 1;
+      if (visibleAnchor !== null) preserveJournalAnchor(text, slice, visibleAnchor, beforeTop);
+    } else {
+      journalOlderDepth += 1;
+    }
+    scheduleJournalMapFocus(text);
+    settle();
+  };
+
+  const pullOlder = (): void => {
+    if (run !== journalRun || loadingOlder || older < 0 || older >= days.length) return;
     // Mientras queden tramos por reponer se tira sin mirar la distancia al
     // fondo: la vista todavía no está donde debe, así que medirla no diría nada.
-    const reponiendo = journalDepth < refill;
+    const reponiendo = journalOlderDepth < refillOlder;
     if (!reponiendo && text.scrollHeight - text.scrollTop - text.clientHeight > CERCA) return;
 
-    const day = days[next];
-    next += 1;
+    const day = days[older];
+    older += 1;
     if (day === undefined) return;
-    loading = true;
+    loadingOlder = true;
 
-    void api
-      .readablePage(day.id)
-      .then((older) => {
-        if (run !== journalRun) return;
-        const slice = document.createElement('section');
-        slice.className = 'day-slice';
-        /*
-         * Montarlo antes de componerlo.
-         *
-         * Las páginas grandes se dibujan por lotes y el compositor cancela su
-         * trabajo cuando el contenedor ya no está conectado al documento. Si se
-         * llamaba a `renderOutliner` antes de añadir el tramo, cualquier día que
-         * activara la composición progresiva quedaba detenido en su indicador
-         * inicial: se veían el título y las referencias, pero ningún bloque.
-         *
-         * El tramo ya pertenece a esta generación del diario (se comprobó arriba),
-         * así que puede entrar al DOM antes de empezar a pintarse. De ese modo la
-         * misma regla que aborta una navegación obsoleta deja avanzar al día vivo.
-         */
-        text.append(slice);
-        // Cada tramo se dibuja con el mismo outliner que el día de arriba: se
-        // edita igual, se pliega igual y habla con las mismas teclas. Un diario
-        // que sólo se pudiera leer hacia atrás sería un archivo, no un cuaderno.
-        renderOutliner(slice, older, callbacksForJournalSlice(older, slice), null, null, isReadOnly(),
-          isAnybody() && corpus?.transparentBlockTraceability === true);
-        journalDepth += 1;
-        scheduleJournalMapFocus(text);
-        if (journalDepth >= refill) settle();
-      })
+    void mount('older', day)
       .catch(() => {
         if (run !== journalRun) return;
-        // Sin red se deja de tirar del hilo y lo ya leído se queda: insistir
-        // contra un servidor que no está sólo llenaría la consola.
-        next = days.length;
-        settle();
+        older = days.length;
       })
       .finally(() => {
         if (run !== journalRun) return;
-        loading = false;
+        loadingOlder = false;
         // Encadena: si el tramo recién puesto tampoco llena la pantalla, sigue.
-        pull();
+        pullOlder();
+      });
+  };
+
+  const pullNewer = (first = false): void => {
+    if (run !== journalRun || loadingNewer || newer < 0 || newer >= days.length) return;
+    const reponiendo = journalNewerDepth < refillNewer;
+    if (!first && !reponiendo && text.scrollTop > CERCA) return;
+
+    const day = days[newer];
+    newer -= 1;
+    if (day === undefined) return;
+    loadingNewer = true;
+    void mount('newer', day)
+      .catch(() => {
+        if (run !== journalRun) return;
+        newer = -1;
+      })
+      .finally(() => {
+        if (run !== journalRun) return;
+        loadingNewer = false;
+        if (journalNewerDepth < refillNewer) pullNewer(true);
       });
   };
 
   journalPull = () => {
     scheduleJournalMapFocus(text);
-    pull();
+    pullNewer();
+    pullOlder();
   };
   text.addEventListener('scroll', journalPull, { passive: true });
   scheduleJournalMapFocus(text);
-  pull();
+  // Un solo día más reciente se prepara fuera del cuadro para que exista
+  // recorrido hacia arriba sin que el ancla deje de ser lo primero que se ve.
+  pullNewer(true);
+  pullOlder();
 }
 
 /**
- * Un día anterior comparte pantalla con el día abierto, no su identidad activa.
+ * Un día alcanzado por desplazamiento comparte pantalla con el ancla, no su
+ * identidad activa.
  *
  * Los callbacks generales redibujan `workspace.activePage`, que es correcto para
- * la página superior y falso para cada tramo añadido debajo. Guardar allí abría
- * de nuevo el día superior y desmontaba precisamente el tramo que se estaba
- * editando. Cada tramo vuelve a pedir y redibuja sólo su propia página, sin
- * cambiar URL, página activa ni profundidad del diario.
+ * el ancla y falso para cada tramo añadido encima o debajo. Guardar allí abría
+ * de nuevo el ancla y desmontaba precisamente el tramo que se estaba editando.
+ * Cada tramo vuelve a pedir y redibuja sólo su propia página, sin cambiar URL,
+ * página activa ni profundidad del diario.
  */
 function callbacksForJournalSlice(page: PageView, slice: HTMLElement): OutlinerCallbacks {
   const callbacks = callbacksFor(page);

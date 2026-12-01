@@ -164,7 +164,11 @@ function serviceStatusBar(): HTMLElement {
     name.textContent = waiting.service;
     const indicator = document.createElement('span');
     indicator.className = 'settings-service-indicator';
-    indicator.append(createServiceStatusIndicator(waiting));
+    // El botón vecino ya comunica la comprobación con sus flechas giratorias.
+    // Repetir aquí otro `refresh` producía dos indicadores para una sola acción.
+    // Esta ranura conserva el último resultado observado y nace vacía hasta que
+    // exista uno: verde si respondió, amarillo si está degradado o rojo si no.
+    indicator.hidden = true;
     const checked = document.createElement('time');
     checked.className = 'settings-service-checked';
     checked.textContent = '—';
@@ -196,6 +200,7 @@ function serviceStatusBar(): HTMLElement {
     if (slot === undefined) return;
     const visible = visibleService(status);
     slot.indicator.replaceChildren(createServiceStatusIndicator(visible));
+    slot.indicator.hidden = false;
     const checkedAt = new Date(status.checkedAt);
     slot.checked.dateTime = checkedAt.toISOString();
     slot.checked.textContent = new Intl.DateTimeFormat('es-CL', {
@@ -209,7 +214,8 @@ function serviceStatusBar(): HTMLElement {
     for (const id of ids) {
       const slot = slots.get(id);
       if (slot === undefined) continue;
-      slot.indicator.replaceChildren(createServiceStatusIndicator(waitingService(id)));
+      // La recomprobación vive en el botón: su animación no borra ni duplica la
+      // última señal observada. En la primera comprobación la ranura sigue vacía.
       slot.recheck.disabled = true;
       slot.recheck.dataset['checking'] = 'true';
     }

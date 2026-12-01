@@ -1841,8 +1841,12 @@ surface VeraWorkspace {
         -- MCP y Conecta conservan la última señal observada, incluida su marca
         -- verde cuando respondió, y muestran cuándo fue comprobada. Abrir el
         -- Centro hace una comprobación; después la persona puede Recomprobar
-        -- cada servicio mediante un gesto pequeño. La vista no mantiene un
-        -- sondeo permanente ni borra una observación sana mientras comprueba.
+        -- cada servicio mediante un gesto pequeño. Las flechas de ese único
+        -- botón giran mientras trabaja; no aparece al lado un segundo indicador
+        -- de comprobación. Al terminar, una sola señal muestra verde si el
+        -- servicio respondió, amarillo si está degradado o rojo con una X si no
+        -- está disponible. La vista no mantiene un sondeo permanente ni borra
+        -- la última observación mientras vuelve a comprobar.
 
     @guarantee SharedSpaceMembershipDoesNotFloodAdministration
         -- Los criterios deciden la pertenencia real de un espacio compartido,

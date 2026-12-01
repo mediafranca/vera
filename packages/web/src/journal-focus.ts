@@ -6,11 +6,11 @@ export interface JournalSlicePosition {
 /**
  * El día que ocupa el centro de la columna de lectura.
  *
- * La página superior se extiende desde el comienzo del documento hasta el
- * primer tramo añadido. Cada tramo posterior comienza en `top`; al cruzar la
- * mitad visible pasa a ser el contexto que el mapa debe señalar. La URL y la
- * página activa no participan: desplazarse por una bitácora es leer, no
- * navegar.
+ * El día abierto sigue siendo la identidad ancla, pero todos los días visibles
+ * —incluido el ancla envuelta como tramo— declaran su comienzo en `top`. Al
+ * cruzar la mitad visible pasan a ser el contexto que el mapa debe señalar, ya
+ * estén antes o después del ancla. La URL y la página activa no participan:
+ * desplazarse por una bitácora es leer, no navegar.
  */
 export function journalPageAtViewport(
   leadingPage: string,
