@@ -333,6 +333,8 @@ export interface OutlinerCallbacks {
   pageTitles?(): readonly PageSummary[];
   /** La página ya no existe: el espacio de trabajo poda sus copias y decide adónde volver. */
   onDeleted?(page: { id: string; title: string }): void | Promise<void>;
+  /** Una página que nació en el servidor por una acción local (p. ej. /zotero). */
+  onPageKnown?(page: { id: string; title: string }): void;
   /** Deshacer el último gesto de esta página, o rehacerlo. Lo calcula el
    *  servidor leyendo el registro hacia atrás. */
   onUndo?(direction: 'deshacer' | 'rehacer'): void | Promise<void>;
@@ -10208,6 +10210,7 @@ function startEditing(
     if (acts === 'zotero') {
       const at = applied.cursor;
       void pickBibliography(editor, toast, (picked) => {
+        if (picked.created) callbacks.onPageKnown?.({ id: picked.page, title: picked.title });
         const written = `[[${picked.title}]]`;
         editor.value = editor.value.slice(0, at) + written + editor.value.slice(at);
         const after = at + written.length;

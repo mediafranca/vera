@@ -415,6 +415,8 @@ export async function pickBibliography(
             : `ya estaba: ${brought.title}`,
       );
       onPick({ page: brought.page, title: brought.title, created: brought.created });
+    }).catch(() => {
+      state.textContent = 'no se pudo traer: sin conexión con el servidor';
     });
   };
 

@@ -1987,6 +1987,12 @@ function callbacksFor(page: PageView): OutlinerCallbacks {
       }
       await openTitle(today(), 'opened_directly');
     },
+    onPageKnown: ({ id, title }) => {
+      if (!pages.some((one) => one.id === id)) {
+        pages = [{ id, title, visibility: 'private', blockCount: 0, linkCount: 0 }, ...pages];
+        void held.keepIndex(pages);
+      }
+    },
     onUndo: (direction) => undoLast(direction),
     onChanged: (before, after) => {
       if (changesGraphMeaning(before, after)) void refreshGraph();
