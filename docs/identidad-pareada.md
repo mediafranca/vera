@@ -64,7 +64,30 @@ npm run identity:import-recovery-coordinator -- \
 Una designación posterior reemplaza la anterior. La raíz, los participantes,
 la autoría y los agentes permanecen iguales.
 
-## 4. Revocar el vínculo
+## 4. Recuperar el acceso tras perder todos los dispositivos
+
+La persona firma una prueba de recuperación dirigida a una Vera y a su
+participante local:
+
+```sh
+npm run identity:create-portable-recovery -- \
+  /ruta/raiz.json vera:primera participant:persona-en-primera \
+  /ruta/recuperacion.json
+```
+
+El operador de esa Vera la consume localmente:
+
+```sh
+npm run identity:recover-portable-root -- \
+  /ruta/vera.sqlite /ruta/recuperacion.json
+```
+
+El comando entrega una URL breve para matricular una passkey nueva. Sólo funciona
+cuando no queda ningún dispositivo activo; si todavía existe uno, ese dispositivo
+debe coaprobar la recuperación. El paquete se usa una sola vez y el evento queda
+auditable en **Mi perfil** sin conservar la firma privada.
+
+## 5. Revocar el vínculo
 
 La persona crea una revocación portable:
 
@@ -91,4 +114,5 @@ El piloto debe comprobar, en este orden:
 2. importar el mismo paquete otra vez no duplica el vínculo;
 3. ninguna Vera obtiene roles o permisos nuevos;
 4. cambiar la coordinadora conserva la misma raíz;
-5. la revocación aparece en ambas Veras y no altera autoría previa.
+5. perder todos los dispositivos permite abrir una matrícula nueva con un paquete dirigido y no repetible;
+6. la revocación aparece en ambas Veras y no altera autoría previa.
