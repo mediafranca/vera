@@ -1143,7 +1143,7 @@ function setLocalWriter(writer: LocalWrite | null): void {
  * llegue se pierde al cerrar. Con bandeja, no. Ver outbox.ts.
  */
 let outbox: Outbox | null = null;
-let draining = false;
+let drainInFlight: Promise<void> | null = null;
 
 function usesOutbox(box: Outbox | null): void {
   outbox = box;
@@ -1179,8 +1179,13 @@ function holdsBack(fn: (pending: Pending) => boolean): void {
 }
 
 async function drain(): Promise<void> {
-  if (draining || outbox === null) return;
-  draining = true;
+  if (drainInFlight !== null) return drainInFlight;
+  if (outbox === null) return;
+  drainInFlight = performDrain();
+  return drainInFlight;
+}
+
+async function performDrain(): Promise<void> {
   try {
     for (;;) {
       const box = outbox;
@@ -1210,7 +1215,7 @@ async function drain(): Promise<void> {
       await box.settle(next.originId);
     }
   } finally {
-    draining = false;
+    drainInFlight = null;
   }
 }
 

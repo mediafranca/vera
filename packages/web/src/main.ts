@@ -1439,10 +1439,11 @@ async function openPage(
         return;
       }
 
+      // No pasar `delivered`: la canonical de validación se pidió al abrir y puede
+      // estar rezagada si el outbox drenó desde entonces. Que openPage la traiga fresca.
       void openPage(canonical.id, null, {
         fromUrl: true,
         replaceRoute: true,
-        delivered: canonical,
       }).then(() => notice('La copia local estaba desactualizada; Vera trajo la versión canónica.'));
     };
     const retryValidation = (): void => {
@@ -1985,6 +1986,12 @@ function callbacksFor(page: PageView): OutlinerCallbacks {
         return;
       }
       await openTitle(today(), 'opened_directly');
+    },
+    onPageKnown: ({ id, title }) => {
+      if (!pages.some((one) => one.id === id)) {
+        pages = [{ id, title, visibility: 'private', blockCount: 0, linkCount: 0 }, ...pages];
+        void held.keepIndex(pages);
+      }
     },
     onUndo: (direction) => undoLast(direction),
     onChanged: (before, after) => {
