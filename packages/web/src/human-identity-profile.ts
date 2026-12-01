@@ -370,6 +370,17 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     coordinator.textContent = `Coordinadora de recuperación: ${view.recoveryCoordinator.vera} · designada ${new Date(view.recoveryCoordinator.appointedAt).toLocaleString()}. Puede reemplazarse sin cambiar la raíz.`;
     pairing.append(coordinator);
   }
+  if (view.portableRecoveryEvents.length > 0) {
+    const history = document.createElement('ul'); history.className = 'participant-profile-links';
+    for (const event of view.portableRecoveryEvents) {
+      const item = document.createElement('li');
+      const heading = document.createElement('strong'); heading.textContent = 'Recuperación portable completada';
+      const detail = document.createElement('small');
+      detail.textContent = `${event.vera} · ${new Date(event.decidedAt).toLocaleString()} · revocó ${event.revokedAuthenticators} dispositivos y ${event.revokedSessions} sesiones`;
+      item.append(heading, detail); history.append(item);
+    }
+    pairing.append(history);
+  }
   root.append(pairing);
 
   const continuity = section('Continuidad', 'Tu persona, autoría y agentes permanecen aunque agregues o quites dispositivos y medios de contacto.');

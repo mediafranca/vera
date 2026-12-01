@@ -57,7 +57,9 @@
     "identity:create-pairwise-revocation": "node packages/server/src/create-pairwise-human-link-revocation.ts",
     "identity:import-pairwise-revocation": "node packages/server/src/import-pairwise-human-link-revocation.ts",
     "identity:appoint-recovery-coordinator": "node packages/server/src/create-recovery-coordinator-appointment.ts",
-    "identity:import-recovery-coordinator": "node packages/server/src/import-recovery-coordinator-appointment.ts"
+    "identity:import-recovery-coordinator": "node packages/server/src/import-recovery-coordinator-appointment.ts",
+    "identity:create-portable-recovery": "node packages/server/src/create-portable-human-recovery.ts",
+    "identity:recover-portable-root": "node packages/server/src/recover-portable-human-root.ts"
   },
   "devDependencies": {
     "@electron/asar": "4.1.1",

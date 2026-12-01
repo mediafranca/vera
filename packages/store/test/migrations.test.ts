@@ -419,6 +419,29 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('registra recuperaciones portables sin guardar la prueba firmada', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE graphs (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO graphs VALUES ('graph:1');
+      INSERT INTO participants VALUES ('participant:herbert');
+      INSERT INTO portable_human_identities VALUES ('portable:one')`);
+    const migration = MIGRATIONS.find((one) => one.version === 51);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(portable_human_recovery_events)').all() as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'evidence_digest'));
+    assert.ok(!columns.some((column) => column.name === 'signature' || column.name.includes('private')));
+    db.exec(`INSERT INTO portable_human_recovery_events
+      (id,identity_id,graph_id,participant_id,target_vera,evidence_digest,status,requested_at)
+      VALUES ('event:one','portable:one','graph:1','participant:herbert','vera:one','digest:one','proposed',1)`);
+    assert.throws(() => db.exec(`INSERT INTO portable_human_recovery_events
+      (id,identity_id,graph_id,participant_id,target_vera,evidence_digest,status,requested_at,decided_at)
+      VALUES ('event:two','portable:one','graph:1','participant:herbert','vera:one','digest:two','completed',1,NULL)`));
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`

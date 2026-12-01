@@ -1816,6 +1816,31 @@ const addPairwiseHumanIdentity: Migration = {
   },
 };
 
+/** 51 — recuperación portable auditable y de un solo uso. */
+const addPortableHumanRecoveryEvents: Migration = {
+  version: 51,
+  name: 'recuperacion humana portable auditable',
+  apply(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS portable_human_recovery_events (
+        id TEXT PRIMARY KEY,
+        identity_id TEXT NOT NULL REFERENCES portable_human_identities (id),
+        graph_id TEXT NOT NULL REFERENCES graphs (id),
+        participant_id TEXT NOT NULL REFERENCES participants (id),
+        target_vera TEXT NOT NULL,
+        evidence_digest TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL CHECK (status IN ('proposed','completed','refused')),
+        requested_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        revoked_authenticators INTEGER NOT NULL DEFAULT 0,
+        revoked_sessions INTEGER NOT NULL DEFAULT 0,
+        CHECK (status='proposed' OR decided_at IS NOT NULL),
+        CHECK (revoked_authenticators >= 0 AND revoked_sessions >= 0)
+      ) STRICT;
+    `);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1867,6 +1892,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addPortableHumanIdentity,
   addHumanContactVerification,
   addPairwiseHumanIdentity,
+  addPortableHumanRecoveryEvents,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

@@ -859,6 +859,15 @@ export interface HumanIdentityProfileView {
     status: 'active';
     appointedAt: number;
   } | null;
+  portableRecoveryEvents: {
+    id: string;
+    vera: string;
+    status: 'completed';
+    requestedAt: number;
+    decidedAt: number;
+    revokedAuthenticators: number;
+    revokedSessions: number;
+  }[];
   agents: { id: string; name: string; status: 'active' | 'suspended';
     scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
     credentials: {

@@ -715,6 +715,22 @@ CREATE TABLE IF NOT EXISTS recovery_coordinators (
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_recovery_coordinator
     ON recovery_coordinators(identity_id, graph_id) WHERE status = 'active';
 
+CREATE TABLE IF NOT EXISTS portable_human_recovery_events (
+    id                      TEXT PRIMARY KEY,
+    identity_id             TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id                TEXT NOT NULL REFERENCES graphs (id),
+    participant_id          TEXT NOT NULL REFERENCES participants (id),
+    target_vera             TEXT NOT NULL,
+    evidence_digest         TEXT NOT NULL UNIQUE,
+    status                  TEXT NOT NULL CHECK (status IN ('proposed', 'completed', 'refused')),
+    requested_at            INTEGER NOT NULL,
+    decided_at              INTEGER,
+    revoked_authenticators  INTEGER NOT NULL DEFAULT 0,
+    revoked_sessions        INTEGER NOT NULL DEFAULT 0,
+    CHECK (status = 'proposed' OR decided_at IS NOT NULL),
+    CHECK (revoked_authenticators >= 0 AND revoked_sessions >= 0)
+) STRICT;
+
 ------------------------------------------------------------
 -- Contenido
 ------------------------------------------------------------

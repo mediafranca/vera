@@ -6,7 +6,7 @@ import { SCOPES, type Scope } from './credentials.ts';
 import { listOwnerRecoveryPackages, type OwnerRecoveryPackageView } from './owner-recovery-kit.ts';
 import { expireHumanSessions } from './human-auth.ts';
 import { portableHumanIdentityProfile } from './portable-human-identity.ts';
-import { pairwiseHumanLinks, recoveryCoordinator } from './pairwise-human-identity.ts';
+import { pairwiseHumanLinks, portableHumanRecoveryEvents, recoveryCoordinator } from './pairwise-human-identity.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -69,6 +69,7 @@ export interface HumanIdentityProfile {
   portableIdentity: ReturnType<typeof portableHumanIdentityProfile>;
   pairwiseLinks: ReturnType<typeof pairwiseHumanLinks>;
   recoveryCoordinator: ReturnType<typeof recoveryCoordinator>;
+  portableRecoveryEvents: ReturnType<typeof portableHumanRecoveryEvents>;
   agents: Array<{
     id: string;
     name: string;
@@ -329,6 +330,7 @@ export function humanIdentityProfile(store: Store, participant: string,
     portableIdentity: portableHumanIdentityProfile(store, participant),
     pairwiseLinks: pairwiseHumanLinks(store, participant),
     recoveryCoordinator: recoveryCoordinator(store, participant),
+    portableRecoveryEvents: portableHumanRecoveryEvents(store, participant),
     agents: agents.map((agent) => ({
       ...agent,
       scopes: SCOPES.filter((scope) => scopesByAgent.get(agent.id)?.has(scope) === true),

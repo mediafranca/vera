@@ -71,6 +71,7 @@ describe('perfil privado de identidad humana', () => {
     assert.deepEqual(profile.portableIdentity, { identity: null, intents: [] });
     assert.deepEqual(profile.pairwiseLinks, []);
     assert.equal(profile.recoveryCoordinator, null);
+    assert.deepEqual(profile.portableRecoveryEvents, []);
     assert.equal(profile.transition, 'existing_identity_preserved');
     store.close();
   });

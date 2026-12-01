@@ -10,13 +10,16 @@ import { openStore, saveParticipant, type Store } from '@vera/store';
 import {
   createPairwiseHumanLinkPackage,
   createPairwiseHumanLinkRevocation,
+  createPortableHumanRecoveryPackage,
   createRecoveryCoordinatorPackage,
   importPairwiseHumanLink,
   importPairwiseHumanLinkRevocation,
   importRecoveryCoordinator,
+  consumePortableHumanRecovery,
   pairwiseHumanLinks,
   parsePairwiseHumanLinkPackage,
   recoveryCoordinator,
+  portableHumanRecoveryEvents,
 } from '../src/pairwise-human-identity.ts';
 import {
   createPortableHumanRootPackage,
@@ -29,6 +32,12 @@ function ownedStore(owner: string, vera: string, path = ':memory:'): Store {
   store.db.prepare(`INSERT INTO instances (id,federation_id,graph_id,owner_id,library_name,profile)
     VALUES (?,?,?,?,?,'personal')`).run(`instance:${owner}`, vera, store.graphId, owner, 'Vera de prueba');
   return store;
+}
+
+function addDevice(store: Store, participant: string): void {
+  store.db.prepare(`INSERT INTO human_authenticators
+    (credential_id,participant_id,public_key,counter,transports,device_type,backed_up,label,registered_at,status)
+    VALUES ('credential:active',?,X'01',0,'internal','singleDevice',0,'Computador',1,'active')`).run(participant);
 }
 
 describe('vínculo humano pareado entre Veras', () => {
@@ -106,6 +115,31 @@ describe('vínculo humano pareado entre Veras', () => {
     first.close();
   });
 
+  it('recupera el acceso tras pérdida total, conserva la raíz y no permite repetir el paquete', () => {
+    const kit = createPortableHumanRootPackage(1);
+    const link = createPairwiseHumanLinkPackage(
+      kit,
+      { vera: 'vera:first', participant: 'participant:first' },
+      { vera: 'vera:second', participant: 'participant:second' },
+      2,
+    );
+    const first = ownedStore('participant:first', 'vera:first');
+    importPairwiseHumanLink(first, link);
+    const root = portableHumanIdentityProfile(first, 'participant:first').identity?.id;
+    const recovery = createPortableHumanRecoveryPackage(kit, 'vera:first', 'participant:first', 10);
+    assert.equal(JSON.stringify(recovery).includes(kit.privateKey), false);
+    addDevice(first, 'participant:first');
+    assert.throws(() => consumePortableHumanRecovery(first, recovery, 20), /coaprobación/);
+    first.db.prepare(`UPDATE human_authenticators SET status='revoked' WHERE credential_id='credential:active'`).run();
+    const recovered = consumePortableHumanRecovery(first, recovery, 20);
+    assert.match(recovered.secret, /^vera_enroll_/);
+    assert.equal(recovered.event.status, 'completed');
+    assert.equal(portableHumanRecoveryEvents(first, 'participant:first').length, 1);
+    assert.equal(portableHumanIdentityProfile(first, 'participant:first').identity?.id, root);
+    assert.throws(() => consumePortableHumanRecovery(first, recovery, 21), /ya fue usada/);
+    first.close();
+  });
+
   it('rechaza alteraciones y paquetes dirigidos a otra Vera', () => {
     const kit = createPortableHumanRootPackage(1);
     const link = createPairwiseHumanLinkPackage(
@@ -130,6 +164,7 @@ describe('vínculo humano pareado entre Veras', () => {
     const rootPath = join(directory, 'root.json');
     const linkPath = join(directory, 'link.json');
     const coordinatorPath = join(directory, 'coordinator.json');
+    const recoveryPath = join(directory, 'recovery.json');
     const revocationPath = join(directory, 'revocation.json');
     ownedStore('participant:first', 'vera:first', firstDatabase).close();
     ownedStore('participant:second', 'vera:second', secondDatabase).close();
@@ -155,6 +190,14 @@ describe('vínculo humano pareado entre Veras', () => {
       'packages/server/src/import-recovery-coordinator-appointment.ts', firstDatabase, coordinatorPath,
     ], { cwd: process.cwd() });
     execFileSync(process.execPath, [
+      'packages/server/src/create-portable-human-recovery.ts', rootPath,
+      'vera:first', 'participant:first', recoveryPath,
+    ], { cwd: process.cwd() });
+    assert.equal(statSync(recoveryPath).mode & 0o777, 0o600);
+    execFileSync(process.execPath, [
+      'packages/server/src/recover-portable-human-root.ts', firstDatabase, recoveryPath,
+    ], { cwd: process.cwd() });
+    execFileSync(process.execPath, [
       'packages/server/src/create-pairwise-human-link-revocation.ts', rootPath, linkPath, revocationPath,
     ], { cwd: process.cwd() });
     for (const database of [firstDatabase, secondDatabase]) {
@@ -165,6 +208,7 @@ describe('vínculo humano pareado entre Veras', () => {
     const first = openStore({ path: firstDatabase, graphName: 'mind' });
     assert.equal(pairwiseHumanLinks(first, 'participant:first')[0]?.status, 'revoked');
     assert.equal(recoveryCoordinator(first, 'participant:first')?.vera, 'vera:second');
+    assert.equal(portableHumanRecoveryEvents(first, 'participant:first').length, 1);
     first.close();
   });
 });

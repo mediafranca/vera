@@ -48,6 +48,8 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /view\.veraIdentifier/);
     assert.match(profile, /view\.recoveryCoordinator/);
     assert.match(profile, /Puede reemplazarse sin cambiar la raíz/);
+    assert.match(profile, /view\.portableRecoveryEvents/);
+    assert.match(profile, /Recuperación portable completada/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /semanticCandidates/);
     assert.match(profile, /Cambiar nombre de la persona/);
