@@ -363,6 +363,28 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('añade verificaciones de contacto con digest, vencimiento y un solo desafío pendiente', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE participant_contact_points (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO participant_contact_points VALUES ('contact:one')`);
+    const migration = MIGRATIONS.find((one) => one.version === 49);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(participant_contact_verifications)').all() as
+      Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'secret_digest'));
+    assert.ok(!columns.some((column) => column.name === 'code' || column.name === 'secret'));
+    db.exec(`INSERT INTO participant_contact_verifications
+      (id,contact_id,secret_digest,status,requested_at,expires_at,attempts)
+      VALUES ('verification:one','contact:one','digest:one','pending',1,2,0)`);
+    assert.throws(() => db.exec(`INSERT INTO participant_contact_verifications
+      (id,contact_id,secret_digest,status,requested_at,expires_at,attempts)
+      VALUES ('verification:two','contact:one','digest:two','pending',1,2,0)`));
+    assert.throws(() => db.exec(`UPDATE participant_contact_verifications SET attempts=6
+      WHERE id='verification:one'`));
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`

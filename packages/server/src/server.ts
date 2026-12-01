@@ -244,11 +244,14 @@ import {
 } from './participant-identities.ts';
 import {
   addHumanContactPoint,
+  beginHumanContactVerification,
+  cancelHumanContactVerification,
   humanIdentityProfile,
   renameRegisteredDevice,
   revokeHumanContactPoint,
   revokeRegisteredDevice,
   revokeHumanSession,
+  verifyHumanContactPoint,
 } from './human-identity-profile.ts';
 import { approvePortableIdentityIntent } from './portable-human-identity.ts';
 import {
@@ -483,6 +486,10 @@ export interface ServerOptions {
    */
   port?: number;
   librarianHook?: { url: string; token: string };
+  /** Entrega fuera de Vera el código que prueba control de un contacto. */
+  contactVerification?: {
+    deliver(message: { contact: string; value: string; code: string; expiresAt: number }): Promise<void>;
+  };
   /** Conexiones gobernadas que una fuente /proceso puede nombrar sin ver su secreto. */
   processConnections?: Record<string, ProcessConnection>;
   /**
@@ -6137,6 +6144,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           ...humanIdentityProfile(store, who.participant, authenticatorForSession(store, sessionSecret),
             sessionIdForSecret(store, sessionSecret)),
           access: { mode: sessionParticipant === who.participant ? 'human-session' : 'local-owner' },
+          contactVerification: { available: options.contactVerification !== undefined },
         });
       } catch (error) {
         send(response, 403, { error: error instanceof Error ? error.message : String(error) });
@@ -6230,6 +6238,50 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         send(response, 201, { contact });
       } catch (error) {
         send(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/human-identity\/contacts\/[^/]+\/verification$/.test(path)) {
+      const participant = participantForSession(store, cookie('vera_session'));
+      if (participant === null) { send(response, 401, { error: 'hace falta una sesión humana activa' }); return; }
+      if (options.contactVerification === undefined) {
+        send(response, 503, { error: 'esta Vera todavía no tiene entrega de verificación configurada' }); return;
+      }
+      const contact = decodeURIComponent(path.slice('/human-identity/contacts/'.length, -'/verification'.length));
+      let verification: ReturnType<typeof beginHumanContactVerification>;
+      try {
+        verification = beginHumanContactVerification(store, participant, contact);
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      try {
+        await options.contactVerification.deliver({
+          contact: verification.contact,
+          value: verification.value,
+          code: verification.code,
+          expiresAt: verification.expiresAt,
+        });
+      } catch (error) {
+        cancelHumanContactVerification(store, verification.id);
+        send(response, 502, { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      send(response, 202, { expiresAt: verification.expiresAt });
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/human-identity\/contacts\/[^/]+\/verify$/.test(path)) {
+      const participant = participantForSession(store, cookie('vera_session'));
+      if (participant === null) { send(response, 401, { error: 'hace falta una sesión humana activa' }); return; }
+      const contact = decodeURIComponent(path.slice('/human-identity/contacts/'.length, -'/verify'.length));
+      try {
+        const body = await readSmallJson();
+        const code = typeof body['code'] === 'string' ? body['code'].trim() : '';
+        send(response, 200, { contact: verifyHumanContactPoint(store, participant, contact, code) });
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
       }
       return;
     }

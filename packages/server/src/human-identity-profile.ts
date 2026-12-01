@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 import type { Store } from '@vera/store';
 import { participantAliases } from './participant-identities.ts';
@@ -40,6 +40,19 @@ export interface HumanSessionView {
   current: boolean;
 }
 
+export interface HumanGrantView {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  kind: 'space_access' | 'instance_role' | 'agent_credential';
+  title: string;
+  counterpart: { id: string; name: string };
+  permissions: string[];
+  status: 'active' | 'revoked' | 'expired';
+  grantedAt: number;
+  expiresAt: number | null;
+  revokedAt: number | null;
+}
+
 export interface HumanIdentityProfile {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
   semanticPeople: Array<{ id: string; title: string }>;
@@ -49,6 +62,7 @@ export interface HumanIdentityProfile {
   sessions: HumanSessionView[];
   devices: RegisteredDevice[];
   contacts: HumanContactPoint[];
+  grants: { incoming: HumanGrantView[]; outgoing: HumanGrantView[] };
   recoveryPackages: OwnerRecoveryPackageView[];
   portableIdentity: ReturnType<typeof portableHumanIdentityProfile>;
   agents: Array<{
@@ -71,7 +85,12 @@ export interface HumanIdentityProfile {
 }
 
 const identifier = (): string => `contact:${randomBytes(10).toString('hex')}`;
+const verificationIdentifier = (): string => `contact-verification:${randomBytes(10).toString('hex')}`;
 const allowedPurposes = new Set<ContactPurpose>(['contact', 'notification', 'recovery']);
+const CONTACT_VERIFICATION_LIFETIME = 15 * 60 * 1000;
+
+const verificationDigest = (verification: string, code: string): Buffer =>
+  createHash('sha256').update(`${verification}:${code}`).digest();
 
 function person(store: Store, participant: string): HumanIdentityProfile['participant'] {
   const row = store.db.prepare(`SELECT id,name,status FROM participants
@@ -183,6 +202,28 @@ export function humanIdentityProfile(store: Store, participant: string,
   const contacts = (store.db.prepare(`SELECT id,kind,value,purposes,status,created_at,verified_at
     FROM participant_contact_points WHERE participant_id=? AND status<>'revoked'
     ORDER BY created_at,id`).all(participant) as Parameters<typeof contactRow>[0][]).map(contactRow);
+  const incomingSpaceGrants = store.db.prepare(`SELECT grant.id,space.name AS title,
+      owner.id AS counterpart_id,owner.name AS counterpart_name,grant.permissions,grant.status,
+      grant.granted_at,grant.revoked_at
+    FROM access_grants grant
+    JOIN shared_spaces space ON space.id=grant.space_id
+    JOIN participants owner ON owner.id=space.owner_id
+    WHERE grant.participant_id IN (${placeholders})
+    ORDER BY grant.granted_at DESC,grant.id`).all(...aliases) as Array<{
+      id: string; title: string; counterpart_id: string; counterpart_name: string;
+      permissions: string; status: 'active' | 'revoked'; granted_at: number; revoked_at: number | null;
+    }>;
+  const incomingInstanceRoles = store.db.prepare(`SELECT grant.id,instance.library_name AS title,
+      owner.id AS counterpart_id,owner.name AS counterpart_name,grant.role,grant.status,
+      grant.granted_at,grant.revoked_at
+    FROM instance_governance_grants grant
+    JOIN instances instance ON instance.id=grant.instance_id
+    JOIN participants owner ON owner.id=instance.owner_id
+    WHERE grant.participant_id IN (${placeholders})
+    ORDER BY grant.granted_at DESC,grant.id`).all(...aliases) as Array<{
+      id: string; title: string; counterpart_id: string; counterpart_name: string;
+      role: string; status: 'active' | 'revoked'; granted_at: number; revoked_at: number | null;
+    }>;
   const agents = store.db.prepare(`SELECT p.id,p.name,p.status FROM agent_principals ap
     JOIN participants p ON p.id=ap.agent_id
     WHERE ap.human_id=? AND ap.status='active' ORDER BY lower(p.name),p.id`).all(participant) as
@@ -195,6 +236,15 @@ export function humanIdentityProfile(store: Store, participant: string,
       id: string; participant_id: string; label: string; scopes: string;
       status: 'active' | 'revoked'; issued_at: number; expires_at: number | null;
       revoked_at: number | null; last_used_at: number | null;
+    }>;
+  const issuedCredentialRows = store.db.prepare(`SELECT token.id,token.label,token.scopes,token.status,
+      token.issued_at,token.expires_at,token.revoked_at,subject.id AS counterpart_id,
+      subject.name AS counterpart_name
+    FROM access_tokens token JOIN participants subject ON subject.id=token.participant_id
+    WHERE token.issued_by IN (${placeholders})
+    ORDER BY token.issued_at DESC,token.id DESC`).all(...aliases) as Array<{
+      id: string; label: string; scopes: string; status: 'active' | 'revoked'; issued_at: number;
+      expires_at: number | null; revoked_at: number | null; counterpart_id: string; counterpart_name: string;
     }>;
   const scopesByAgent = new Map<string, Set<Scope>>();
   const credentialsByAgent = new Map<string, HumanIdentityProfile['agents'][number]['credentials']>();
@@ -227,6 +277,47 @@ export function humanIdentityProfile(store: Store, participant: string,
     sessions,
     devices,
     contacts,
+    grants: {
+      incoming: [
+        ...incomingSpaceGrants.map((grant): HumanGrantView => ({
+          id: grant.id,
+          direction: 'inbound',
+          kind: 'space_access',
+          title: grant.title,
+          counterpart: { id: grant.counterpart_id, name: grant.counterpart_name },
+          permissions: grant.permissions.split(',').filter(Boolean),
+          status: grant.status,
+          grantedAt: grant.granted_at,
+          expiresAt: null,
+          revokedAt: grant.revoked_at,
+        })),
+        ...incomingInstanceRoles.map((grant): HumanGrantView => ({
+          id: grant.id,
+          direction: 'inbound',
+          kind: 'instance_role',
+          title: grant.title,
+          counterpart: { id: grant.counterpart_id, name: grant.counterpart_name },
+          permissions: [grant.role],
+          status: grant.status,
+          grantedAt: grant.granted_at,
+          expiresAt: null,
+          revokedAt: grant.revoked_at,
+        })),
+      ].sort((left, right) => right.grantedAt - left.grantedAt || left.id.localeCompare(right.id)),
+      outgoing: issuedCredentialRows.map((grant): HumanGrantView => ({
+        id: grant.id,
+        direction: 'outbound',
+        kind: 'agent_credential',
+        title: grant.label,
+        counterpart: { id: grant.counterpart_id, name: grant.counterpart_name },
+        permissions: grant.scopes.split(',').filter(Boolean),
+        status: grant.status === 'active' && grant.expires_at !== null && grant.expires_at <= Date.now()
+          ? 'expired' : grant.status,
+        grantedAt: grant.issued_at,
+        expiresAt: grant.expires_at,
+        revokedAt: grant.revoked_at,
+      })),
+    },
     recoveryPackages: listOwnerRecoveryPackages(store, participant),
     portableIdentity: portableHumanIdentityProfile(store, participant),
     agents: agents.map((agent) => ({
@@ -316,8 +407,103 @@ export function addHumanContactPoint(
 }
 
 export function revokeHumanContactPoint(store: Store, participant: string, contact: string): boolean {
-  const result = store.db.prepare(`UPDATE participant_contact_points
-    SET status='revoked',revoked_at=? WHERE id=? AND participant_id=? AND status<>'revoked'`)
-    .run(Date.now(), contact, participant);
-  return result.changes === 1;
+  const now = Date.now();
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = store.db.prepare(`UPDATE participant_contact_points
+      SET status='revoked',revoked_at=? WHERE id=? AND participant_id=? AND status<>'revoked'`)
+      .run(now, contact, participant);
+    if (result.changes === 1) store.db.prepare(`UPDATE participant_contact_verifications
+      SET status='revoked',decided_at=? WHERE contact_id=? AND status='pending'`).run(now, contact);
+    store.db.exec('COMMIT');
+    return result.changes === 1;
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function beginHumanContactVerification(
+  store: Store,
+  participant: string,
+  contact: string,
+  now = Date.now(),
+): { id: string; contact: string; value: string; code: string; expiresAt: number } {
+  const point = store.db.prepare(`SELECT id,value,status FROM participant_contact_points
+    WHERE id=? AND participant_id=?`).get(contact, participant) as
+    { id: string; value: string; status: ContactStatus } | undefined;
+  if (point === undefined || point.status === 'revoked') throw new Error('el contacto no existe en este perfil');
+  if (point.status === 'verified') throw new Error('el contacto ya está verificado');
+  const id = verificationIdentifier();
+  const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
+  const expiresAt = now + CONTACT_VERIFICATION_LIFETIME;
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    store.db.prepare(`UPDATE participant_contact_verifications SET status='expired',decided_at=?
+      WHERE contact_id=? AND status='pending'`).run(now, contact);
+    store.db.prepare(`INSERT INTO participant_contact_verifications
+      (id,contact_id,secret_digest,status,requested_at,expires_at,attempts)
+      VALUES (?,?,?,'pending',?,?,0)`).run(id, contact, verificationDigest(id, code).toString('hex'), now, expiresAt);
+    store.db.exec('COMMIT');
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+  return { id, contact, value: point.value, code, expiresAt };
+}
+
+export function cancelHumanContactVerification(store: Store, verification: string, now = Date.now()): void {
+  store.db.prepare(`UPDATE participant_contact_verifications SET status='revoked',decided_at=?
+    WHERE id=? AND status='pending'`).run(now, verification);
+}
+
+export function verifyHumanContactPoint(
+  store: Store,
+  participant: string,
+  contact: string,
+  code: string,
+  now = Date.now(),
+): HumanContactPoint {
+  if (!/^\d{8}$/.test(code)) throw new Error('el código de verificación no es válido');
+  const challenge = store.db.prepare(`SELECT verification.id,verification.secret_digest,
+      verification.expires_at,verification.attempts
+    FROM participant_contact_verifications verification
+    JOIN participant_contact_points contact ON contact.id=verification.contact_id
+    WHERE verification.contact_id=? AND contact.participant_id=? AND contact.status='pending'
+      AND verification.status='pending'`).get(contact, participant) as
+    { id: string; secret_digest: string; expires_at: number; attempts: number } | undefined;
+  if (challenge === undefined) throw new Error('no hay una verificación pendiente para ese contacto');
+  if (challenge.expires_at <= now) {
+    store.db.prepare(`UPDATE participant_contact_verifications SET status='expired',decided_at=?
+      WHERE id=? AND status='pending'`).run(now, challenge.id);
+    throw new Error('el código de verificación caducó');
+  }
+  const actual = verificationDigest(challenge.id, code);
+  const expected = Buffer.from(challenge.secret_digest, 'hex');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    const attempts = challenge.attempts + 1;
+    store.db.prepare(`UPDATE participant_contact_verifications SET attempts=?,
+      status=CASE WHEN ? >= 5 THEN 'revoked' ELSE status END,
+      decided_at=CASE WHEN ? >= 5 THEN ? ELSE decided_at END WHERE id=? AND status='pending'`)
+      .run(attempts, attempts, attempts, now, challenge.id);
+    throw new Error(attempts >= 5
+      ? 'el código no coincide; solicita una verificación nueva'
+      : 'el código de verificación no coincide');
+  }
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    store.db.prepare(`UPDATE participant_contact_verifications SET status='verified',decided_at=?
+      WHERE id=? AND status='pending'`).run(now, challenge.id);
+    store.db.prepare(`UPDATE participant_contact_points SET status='verified',verified_at=?
+      WHERE id=? AND participant_id=? AND status='pending'`).run(now, contact, participant);
+    store.db.exec('COMMIT');
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+  const verified = store.db.prepare(`SELECT id,kind,value,purposes,status,created_at,verified_at
+    FROM participant_contact_points WHERE id=? AND participant_id=?`).get(contact, participant) as
+    Parameters<typeof contactRow>[0] | undefined;
+  if (verified === undefined) throw new Error('el contacto verificado desapareció');
+  return contactRow(verified);
 }

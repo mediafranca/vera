@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { openStore, saveParticipant } from '@vera/store';
 import {
   addHumanContactPoint,
+  beginHumanContactVerification,
   humanIdentityProfile,
   renameRegisteredDevice,
   revokeHumanContactPoint,
   revokeHumanSession,
   revokeRegisteredDevice,
+  verifyHumanContactPoint,
 } from '../src/human-identity-profile.ts';
 import { issueCredential } from '../src/credentials.ts';
 import { expireHumanSessions } from '../src/human-auth.ts';
@@ -163,6 +165,86 @@ describe('perfil privado de identidad humana', () => {
     assert.equal(revokeHumanContactPoint(store, 'participant:otra', contact.id), false);
     assert.equal(revokeHumanContactPoint(store, 'participant:herbert', contact.id), true);
     assert.equal(humanIdentityProfile(store, 'participant:herbert').contacts.length, 0);
+    store.close();
+  });
+
+  it('verifica el control del correo sólo con el código entregado y limita intentos', () => {
+    const store = openStore({ path: ':memory:' });
+    saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });
+    const contact = addHumanContactPoint(store, 'participant:herbert', 'herbert@example.cl', ['recovery']);
+    const first = beginHumanContactVerification(store, 'participant:herbert', contact.id, 100);
+    assert.equal(first.value, 'herbert@example.cl');
+    assert.equal(first.code.length, 8);
+    const wrong = `${first.code[0] === '0' ? '1' : '0'}${first.code.slice(1)}`;
+    assert.throws(() => verifyHumanContactPoint(store, 'participant:herbert', contact.id, wrong, 101),
+      /no coincide/);
+    const second = beginHumanContactVerification(store, 'participant:herbert', contact.id, 200);
+    assert.notEqual(second.id, first.id);
+    assert.equal((store.db.prepare(`SELECT status FROM participant_contact_verifications WHERE id=?`)
+      .get(first.id) as { status: string }).status, 'expired');
+    const verified = verifyHumanContactPoint(store, 'participant:herbert', contact.id, second.code, 202);
+    assert.equal(verified.status, 'verified');
+    assert.equal(verified.verifiedAt, 202);
+    assert.throws(() => beginHumanContactVerification(store, 'participant:herbert', contact.id, 203),
+      /ya está verificado/);
+    const limited = addHumanContactPoint(store, 'participant:herbert', 'otro@example.cl', ['contact']);
+    const challenge = beginHumanContactVerification(store, 'participant:herbert', limited.id, 300);
+    const otherWrong = `${challenge.code[0] === '0' ? '1' : '0'}${challenge.code.slice(1)}`;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      assert.throws(() => verifyHumanContactPoint(
+        store, 'participant:herbert', limited.id, otherWrong, 301 + attempt,
+      ), attempt === 4 ? /solicita una verificación nueva/ : /no coincide/);
+    }
+    assert.throws(() => verifyHumanContactPoint(store, 'participant:herbert', limited.id, challenge.code, 306),
+      /no hay una verificación pendiente/);
+    store.close();
+  });
+
+  it('separa concesiones recibidas de credenciales emitidas sin volverlas identidad', () => {
+    const store = openStore({ path: ':memory:' });
+    saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });
+    saveParticipant(store, { id: 'participant:paul', name: 'Paul', kind: 'human' });
+    saveParticipant(store, { id: 'participant:cotito', name: 'Cotito', kind: 'agent' });
+    store.db.prepare(`INSERT INTO instances
+      (id,federation_id,graph_id,owner_id,library_name,profile)
+      VALUES ('instance:one','vera:one','graph:1','participant:paul','Vera de Paul','collective')`).run();
+    store.db.prepare(`INSERT INTO shared_spaces
+      (id,graph_id,owner_id,name,slug,selector_key,selector_value,criterion_combination,audience,status,created_at)
+      VALUES ('space:one','graph:1','participant:paul','Taller compartido','taller','tipo','Nota','any','restricted','active',1)`).run();
+    store.db.prepare(`INSERT INTO access_grants
+      (id,space_id,participant_id,permissions,status,granted_by,granted_at)
+      VALUES ('grant:space','space:one','participant:herbert','read,write','active','participant:paul',2)`).run();
+    store.db.prepare(`INSERT INTO instance_governance_grants
+      (id,instance_id,participant_id,role,status,granted_by,granted_at)
+      VALUES ('grant:role','instance:one','participant:herbert','editor','active','participant:paul',3)`).run();
+    store.db.prepare(`INSERT INTO agent_principals
+      (agent_id,human_id,established_by,established_at,status)
+      VALUES ('participant:cotito','participant:herbert','participant:herbert',1,'active')`).run();
+    const issued = issueCredential(store, {
+      participant: 'participant:cotito', scopes: ['read', 'write'], label: 'Cotito local',
+      issuedBy: 'participant:herbert', expiresAt: 1,
+    });
+
+    const grants = humanIdentityProfile(store, 'participant:herbert').grants;
+    assert.deepEqual(grants.incoming.map((grant) => ({
+      id: grant.id, kind: grant.kind, title: grant.title, counterpart: grant.counterpart,
+      permissions: grant.permissions, status: grant.status,
+    })), [
+      { id: 'grant:role', kind: 'instance_role', title: 'Vera de Paul',
+        counterpart: { id: 'participant:paul', name: 'Paul' }, permissions: ['editor'], status: 'active' },
+      { id: 'grant:space', kind: 'space_access', title: 'Taller compartido',
+        counterpart: { id: 'participant:paul', name: 'Paul' }, permissions: ['read', 'write'], status: 'active' },
+    ]);
+    assert.deepEqual(grants.outgoing.map((grant) => ({
+      id: grant.id, direction: grant.direction, counterpart: grant.counterpart,
+      permissions: grant.permissions, status: grant.status,
+    })), [{
+      id: issued.credential.id,
+      direction: 'outbound',
+      counterpart: { id: 'participant:cotito', name: 'Cotito' },
+      permissions: ['read', 'write'],
+      status: 'expired',
+    }]);
     store.close();
   });
 });

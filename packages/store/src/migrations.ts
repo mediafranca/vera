@@ -1747,6 +1747,30 @@ const addPortableHumanIdentity: Migration = {
   },
 };
 
+/** 49 — desafíos de verificación de contacto sin conservar el código. */
+const addHumanContactVerification: Migration = {
+  version: 49,
+  name: 'verificacion privada de contactos humanos',
+  apply(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS participant_contact_verifications (
+        id TEXT PRIMARY KEY,
+        contact_id TEXT NOT NULL REFERENCES participant_contact_points (id),
+        secret_digest TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','verified','expired','revoked')),
+        requested_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        decided_at INTEGER,
+        CHECK (status = 'pending' OR decided_at IS NOT NULL),
+        CHECK (attempts >= 0 AND attempts <= 5)
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS one_pending_contact_verification
+        ON participant_contact_verifications(contact_id) WHERE status='pending';
+    `);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1796,6 +1820,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addFederatedInstanceIdentity,
   addFederatedReadOnlySubscriptions,
   addPortableHumanIdentity,
+  addHumanContactVerification,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

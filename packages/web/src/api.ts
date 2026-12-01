@@ -782,6 +782,7 @@ export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export interface HumanIdentityProfileView {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
   access: { mode: 'human-session' | 'local-owner' };
+  contactVerification: { available: boolean };
   semanticPeople: { id: string; title: string }[];
   semanticCandidates: { id: string; title: string }[];
   authenticators: { active: number; revoked: number };
@@ -813,6 +814,10 @@ export interface HumanIdentityProfileView {
     createdAt: number;
     verifiedAt: number | null;
   }[];
+  grants: {
+    incoming: HumanGrantView[];
+    outgoing: HumanGrantView[];
+  };
   recoveryPackages: {
     id: string;
     fingerprint: string;
@@ -849,6 +854,19 @@ export interface HumanIdentityProfileView {
       lastUsedAt: number | null;
     }[] }[];
   transition: 'existing_identity_preserved';
+}
+
+export interface HumanGrantView {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  kind: 'space_access' | 'instance_role' | 'agent_credential';
+  title: string;
+  counterpart: { id: string; name: string };
+  permissions: string[];
+  status: 'active' | 'revoked' | 'expired';
+  grantedAt: number;
+  expiresAt: number | null;
+  revokedAt: number | null;
 }
 
 export interface ParticipantIdentityView {
@@ -1950,6 +1968,18 @@ export const api = {
     json<{ contact: HumanIdentityProfileView['contacts'][number] }>('/human-identity/contacts', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value, purposes }),
     }),
+
+  requestHumanContactVerification: (contact: string) =>
+    json<{ expiresAt: number }>(
+      `/human-identity/contacts/${encodeURIComponent(contact)}/verification`, { method: 'POST' },
+    ),
+
+  verifyHumanContact: (contact: string, code: string) =>
+    json<{ contact: HumanIdentityProfileView['contacts'][number] }>(
+      `/human-identity/contacts/${encodeURIComponent(contact)}/verify`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
+      },
+    ),
 
   revokeHumanContact: (contact: string) =>
     json<{ status: 'revoked' }>(`/human-identity/contacts/${encodeURIComponent(contact)}`, { method: 'DELETE' }),

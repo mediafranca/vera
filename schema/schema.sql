@@ -95,6 +95,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_participant_contact
     ON participant_contact_points(participant_id,kind,normalized_value)
     WHERE status <> 'revoked';
 
+-- Desafíos breves para probar control de un medio de contacto. El código viaja
+-- por un adaptador externo; Vera conserva sólo su digest y limita los intentos.
+CREATE TABLE IF NOT EXISTS participant_contact_verifications (
+    id              TEXT PRIMARY KEY,
+    contact_id      TEXT NOT NULL REFERENCES participant_contact_points (id),
+    secret_digest   TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('pending','verified','expired','revoked')),
+    requested_at    INTEGER NOT NULL,
+    expires_at      INTEGER NOT NULL,
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    decided_at      INTEGER,
+    CHECK (status = 'pending' OR decided_at IS NOT NULL),
+    CHECK (attempts >= 0 AND attempts <= 5)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_contact_verification
+    ON participant_contact_verifications(contact_id) WHERE status = 'pending';
+
 -- Una IA participa con identidad propia, pero su autoridad nace de una persona.
 -- La relación no se deriva de la credencial: una persona puede renovar o
 -- revocar muchas credenciales sin que el agente cambie de principal.
