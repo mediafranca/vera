@@ -23,4 +23,14 @@ describe('foco del mapa durante la lectura continua de la bitácora', () => {
     assert.equal(journalPageAtViewport('martes', 1300, 800, slices), 'sábado');
     assert.equal(journalPageAtViewport('martes', 0, 0, slices), 'martes');
   });
+
+  it('recupera un día más reciente preparado encima del ancla', () => {
+    const bidirectional = [
+      { page: 'miércoles', top: 0 },
+      { page: 'martes', top: 700 },
+      { page: 'lunes', top: 1300 },
+    ];
+    assert.equal(journalPageAtViewport('martes', 0, 600, bidirectional), 'miércoles');
+    assert.equal(journalPageAtViewport('martes', 650, 600, bidirectional), 'martes');
+  });
 });

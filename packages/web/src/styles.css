@@ -8722,6 +8722,14 @@ body.settings-open #text {
   border-top: 1px solid var(--rule);
 }
 
+/* El día pedido es el ancla, no una continuación: ocupa el primer cuadro sin
+   la línea ni el aire que separan a los días alcanzados por desplazamiento. */
+.day-slice-anchor {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* La fecha de un día no se pulsa —no se renombra— así que tampoco se ofrece:
    sin cursor de mano y sin el fondo que invita a editar los demás títulos. */
 .page-title.day {

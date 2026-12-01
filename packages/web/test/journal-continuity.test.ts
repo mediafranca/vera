@@ -10,11 +10,11 @@ describe('edición dentro de la bitácora continua', () => {
       main.indexOf('function drawUnstartedDay'),
       main.indexOf('/**\n * Hace nacer el día', main.indexOf('function drawUnstartedDay')),
     );
-    assert.match(provisional, /continueBackwards\(date, 0\)/);
+    assert.match(provisional, /continueJournal\(date, 0\)/);
 
     const continuation = main.slice(
-      main.indexOf('function continueBackwards'),
-      main.indexOf('/**\n * Un día anterior', main.indexOf('function continueBackwards')),
+      main.indexOf('function continueJournal'),
+      main.indexOf('/**\n * Un día alcanzado', main.indexOf('function continueJournal')),
     );
     assert.match(continuation, /days\.findIndex\(\(candidate\) => candidate\.title < from\)/);
     assert.doesNotMatch(continuation, /if \(here < 0/);
@@ -23,12 +23,12 @@ describe('edición dentro de la bitácora continua', () => {
   it('una carga anterior no puede insertar otra vez el mismo día tras un redibujado', () => {
     const continuation = main.slice(
       main.indexOf('let journalRun'),
-      main.indexOf('/**\n * Un día anterior', main.indexOf('let journalRun')),
+      main.indexOf('/**\n * Un día alcanzado', main.indexOf('let journalRun')),
     );
     assert.match(continuation, /journalRun \+= 1/);
     assert.match(continuation, /const run = journalRun/);
     assert.match(continuation, /if \(run !== journalRun\) return;/);
-    assert.match(continuation, /\.then\(\(older\) => \{\s*if \(run !== journalRun\) return;/);
+    assert.match(continuation, /const view = await api\.readablePage\(day\.id\);\s*if \(run !== journalRun\) return;/);
   });
 
   it('corta la lectura continua antes de entrar en cualquier superficie especial', () => {
@@ -50,15 +50,15 @@ describe('edición dentro de la bitácora continua', () => {
 
   it('los días anteriores se leen del corpus y nunca de la copia retenida', () => {
     const continuation = main.slice(
-      main.indexOf('function continueBackwards'),
-      main.indexOf('/**\n * Un día anterior', main.indexOf('function continueBackwards')),
+      main.indexOf('function continueJournal'),
+      main.indexOf('/**\n * Un día alcanzado', main.indexOf('function continueJournal')),
     );
     assert.match(continuation, /api\s*\.readablePage\(day\.id\)/);
     assert.doesNotMatch(continuation, /held\.page/);
   });
 
-  it('cada día anterior se redibuja por su propia identidad sin navegar al día activo', () => {
-    assert.match(main, /renderOutliner\(slice, older, callbacksForJournalSlice\(older, slice\)/);
+  it('cada día alcanzado se redibuja por su propia identidad sin navegar al ancla', () => {
+    assert.match(main, /renderOutliner\(slice, view, callbacksForJournalSlice\(view, slice\)/);
     const local = main.slice(
       main.indexOf('function callbacksForJournalSlice'),
       main.indexOf('/**\n * Lo que el outliner puede pedirle', main.indexOf('function callbacksForJournalSlice')),
@@ -69,21 +69,35 @@ describe('edición dentro de la bitácora continua', () => {
 
   it('monta un día anterior antes de iniciar su composición progresiva', () => {
     const continuation = main.slice(
-      main.indexOf('function continueBackwards'),
-      main.indexOf('/**\n * Un día anterior', main.indexOf('function continueBackwards')),
+      main.indexOf('function continueJournal'),
+      main.indexOf('/**\n * Un día alcanzado', main.indexOf('function continueJournal')),
     );
     const append = continuation.indexOf('text.append(slice)');
-    const render = continuation.indexOf('renderOutliner(slice, older');
+    const render = continuation.indexOf('renderOutliner(slice, view');
 
     assert.notEqual(append, -1);
     assert.notEqual(render, -1);
     assert.ok(append < render, 'el compositor progresivo necesita que su contenedor esté conectado');
   });
 
+  it('ancla el día pedido y prepara días en ambas direcciones sin duplicarlo', () => {
+    const continuation = main.slice(
+      main.indexOf('function wrapJournalAnchor'),
+      main.indexOf('/**\n * Un día alcanzado', main.indexOf('function continueJournal')),
+    );
+    assert.match(continuation, /anchor\.className = 'day-slice day-slice-anchor'/);
+    assert.match(continuation, /let older = here >= 0 \? here \+ 1/);
+    assert.match(continuation, /let newer = here > 0 \? here - 1 : -1/);
+    assert.match(continuation, /text\.prepend\(slice\)/);
+    assert.match(continuation, /text\.append\(slice\)/);
+    assert.match(continuation, /preserveJournalAnchor/);
+    assert.match(continuation, /pullNewer\(true\)/);
+  });
+
   it('el mapa acompaña el día central sin convertir el scroll en navegación', () => {
     const continuation = main.slice(
       main.indexOf('function syncJournalMapFocus'),
-      main.indexOf('function continueBackwards'),
+      main.indexOf('function continueJournal'),
     );
     assert.match(continuation, /journalPageAtViewport/);
     assert.match(continuation, /journalMapPage = next/);

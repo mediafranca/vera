@@ -326,15 +326,19 @@ surface DailyLogView {
         -- with it.
 
     @guarantee AContinuousJournalKeepsEachDaysEditingContext
-        -- When several days are read together, editing an earlier day redraws
-        -- that day in place. Saving never navigates to the leading day, changes
+        -- Opening a day anchors the first visible frame in that day alone. Older
+        -- existing days load below as the reader moves down; newer existing days
+        -- load above as the reader moves up. Inserting either direction preserves
+        -- the block and pixel position already under the reader. Editing any day
+        -- redraws that day in place. Saving never navigates to the anchor, changes
         -- the address, or discards the reader's position in the continuous log.
 
     @guarantee AContinuousJournalMovesTheMapWithReading
         -- When text and map are visible together, the day crossing the middle of
-        -- the reading column becomes the map's focus. The map centres that day's
-        -- neighbourhood without changing the leading page, address, browser
-        -- history or walked trace; scrolling back restores the earlier focus.
+        -- the reading column becomes the map's focus in either temporal direction.
+        -- The map centres that day's neighbourhood without changing the anchored
+        -- page, address, browser history or walked trace; scrolling back restores
+        -- the earlier focus.
 }
 
 ------------------------------------------------------------
