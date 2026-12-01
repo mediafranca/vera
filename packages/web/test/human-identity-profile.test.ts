@@ -11,7 +11,8 @@ describe('perfil personal de identidad', () => {
     assert.match(settings, /section: 'personas', label: 'Mi perfil'/);
     assert.doesNotMatch(settings, /section: 'conexiones', label: 'Agentes y clientes MCP'/);
     assert.match(profile, /Identidad existente preservada/);
-    assert.match(profile, /Mientras estén pendientes no pueden usarse/);
+    assert.match(profile, /mientras estén pendientes no pueden usarse/);
+    assert.match(profile, /Una Vera funciona sin servicio de correo/);
     assert.match(profile, /api\.requestHumanContactVerification/);
     assert.match(profile, /api\.verifyHumanContact/);
     assert.match(profile, /Código de 8 dígitos/);

@@ -340,7 +340,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);
 
-  const contacts = section('Contacto y recuperación', 'Los correos son medios privados del perfil. Mientras estén pendientes no pueden usarse para enviar avisos ni recuperar acceso.');
+  const contacts = section('Contacto y recuperación', 'Los correos son medios privados y optativos. Una Vera funciona sin servicio de correo; mientras estén pendientes no pueden usarse para avisos ni recuperación.');
   const list = document.createElement('ul'); list.className = 'participant-profile-links human-contact-list';
   for (const contact of view.contacts) {
     const item = document.createElement('li');
@@ -355,7 +355,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
       verify.textContent = 'Verificar';
       verify.disabled = !view.contactVerification.available || view.access.mode !== 'human-session';
       verify.title = !view.contactVerification.available
-        ? 'Esta Vera necesita un adaptador de entrega para verificar correos'
+        ? 'La verificación por correo es optativa y esta Vera no tiene un adaptador de entrega'
         : view.access.mode !== 'human-session'
           ? 'Abre una sesión humana protegida para verificar el contacto'
           : 'Enviar un código a este correo';
