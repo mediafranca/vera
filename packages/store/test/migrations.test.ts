@@ -500,10 +500,11 @@ describe('migraciones', () => {
 
     migrate(db, false);
 
-    const instance = db.prepare('SELECT owner_id,profile,library_name FROM instances').get() as any;
+    const instance = db.prepare('SELECT owner_id,profile,library_name,federation_id FROM instances').get() as any;
     assert.equal(instance.owner_id, 'participant:herbert');
     assert.equal(instance.profile, 'personal');
     assert.equal(instance.library_name, 'Biblioteca de Herbert');
+    assert.match(instance.federation_id, /^vera:[0-9a-f]{32}$/);
     assert.equal(count(db, 'instance_governance_grants'), 0);
     assert.equal(count(db, 'collective_invitations'), 0);
     assert.equal(count(db, 'owner_librarians'), 0);
@@ -517,7 +518,7 @@ describe('migraciones', () => {
     saveParticipant(store, { id: 'participant:owner', name: 'Dueña', kind: 'human' });
     saveParticipant(store, { id: 'participant:lucienne', name: 'Lucienne', kind: 'agent' });
     store.db.exec(`
-      INSERT INTO instances VALUES ('instance:1', '${store.graphId}', 'participant:owner', 'Biblioteca', 'personal');
+      INSERT INTO instances VALUES ('instance:1', 'vera:test-territories', '${store.graphId}', 'participant:owner', 'Biblioteca', 'personal');
       INSERT OR IGNORE INTO memberships VALUES ('${store.graphId}', 'participant:owner', 'active');
       INSERT OR IGNORE INTO memberships VALUES ('${store.graphId}', 'participant:lucienne', 'active');
       INSERT INTO owner_librarians VALUES (

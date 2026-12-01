@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Store } from '@vera/store';
 import { digestOf } from './credentials.ts';
 
@@ -54,8 +54,8 @@ export function ensureInstanceProfile(store: Store, owner: string, requested: In
   const now = Date.now();
   store.db.exec('BEGIN');
   try {
-    store.db.prepare('INSERT INTO instances (id,graph_id,owner_id,library_name,profile) VALUES (?,?,?,?,?)')
-      .run(INSTANCE_ID, store.graphId, owner, libraryName, profile);
+    store.db.prepare('INSERT INTO instances (id,federation_id,graph_id,owner_id,library_name,profile) VALUES (?,?,?,?,?,?)')
+      .run(INSTANCE_ID, `vera:${randomUUID()}`, store.graphId, owner, libraryName, profile);
     store.db.prepare(`INSERT INTO instance_governance_grants
       (id,instance_id,participant_id,role,status,granted_by,granted_at)
       VALUES (?,?,?,'root_custodian','active',?,?)`)

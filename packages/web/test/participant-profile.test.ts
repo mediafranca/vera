@@ -41,5 +41,12 @@ describe('perfil de participante', () => {
     assert.match(source, /participantProfilePath\(person\.id\)/);
     assert.match(source, /credentials\.active/);
     assert.match(source, /credentials\.revoked/);
+    assert.match(source, /Renombrar agente/);
+    assert.match(source, /Actualizar permisos/);
+    assert.match(source, /Renovar clave/);
+    assert.match(source, /Revocar/);
+    assert.match(source, /Emitir credencial/);
+    assert.match(source, /api\.rotateCredential/);
+    assert.match(source, /api\.rescopeCredential/);
   });
 });

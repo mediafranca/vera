@@ -771,7 +771,9 @@ export interface ParticipantProfileView {
       kind: 'human';
       status: 'active' | 'suspended';
     }[];
+    canManage: boolean;
     credentials: { active: number; revoked: number };
+    credentialList: CredentialView[];
   } | null;
 }
 
@@ -1400,6 +1402,13 @@ export const api = {
     json<CredentialView>(`/agents/credentials/${encodeURIComponent(id)}/revoke`, {
       method: 'POST',
     }),
+
+  rotateCredential: (id: string, said: { label?: string; scopes?: string[]; expiresAt?: number | null } = {}) =>
+    json<{ credential: CredentialView; secret: string; revoked: CredentialView }>(
+      `/agents/credentials/${encodeURIComponent(id)}/rotate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(said),
+      },
+    ),
 
   renameCredential: (id: string, label: string) =>
     json<CredentialView>(`/agents/credentials/${encodeURIComponent(id)}`, {

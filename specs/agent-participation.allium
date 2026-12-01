@@ -125,6 +125,11 @@ contract AgentCredentialing {
         -- llamada. No obliga a repartir otro secreto, pero sí exige una decisión
         -- explícita de la persona propietaria y nunca deja una credencial vacía.
 
+    @invariant RotationReplacesRatherThanReveals
+        -- Renovar una credencial emite un secreto nuevo y revoca el anterior en
+        -- un solo acto. Conserva la identidad del agente y los permisos elegidos,
+        -- pero nunca intenta recuperar ni volver a mostrar el secreto antiguo.
+
     @invariant CaptureCredentialsStaySpecialised
         -- Una credencial de captura no se convierte en una llave MCP ni mezcla
         -- capture con read, write o discard. Su identidad y su puerta reducida

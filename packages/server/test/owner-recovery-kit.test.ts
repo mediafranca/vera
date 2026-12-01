@@ -20,8 +20,8 @@ const OWNER = 'participant:herbert';
 function ownedStore(path = ':memory:'): Store {
   const store = openStore({ path, graphName: 'mind' });
   saveParticipant(store, { id: OWNER, name: 'Herbert', kind: 'human' });
-  store.db.prepare(`INSERT INTO instances (id,graph_id,owner_id,library_name,profile)
-    VALUES ('instance:test',?,?, 'Vera de prueba','personal')`).run(store.graphId, OWNER);
+  store.db.prepare(`INSERT INTO instances (id,federation_id,graph_id,owner_id,library_name,profile)
+    VALUES ('instance:test','vera:test-recovery',?,?, 'Vera de prueba','personal')`).run(store.graphId, OWNER);
   return store;
 }
 

@@ -121,6 +121,7 @@ import {
   revokeCredential,
   renameCredential,
   rescopeCredential,
+  rotateCredential,
   credentialById,
   scopeRefusal,
   type Credential,
@@ -347,6 +348,21 @@ import {
   type InvitationProofMode,
   type SharedPermission,
 } from './shared-spaces.ts';
+import { surfaceManifest } from './federated-surface.ts';
+import {
+  changesForSurface,
+  federationInvitations,
+  federationSubscription,
+  federationSubscriptions,
+  followFederatedSurface,
+  issueFederationInvitation,
+  refreshFederatedSurface,
+  replicaPages,
+  resolveFederationInvitation,
+  revokeFederationInvitation,
+  snapshotForSurface,
+  stopFederatedSurface,
+} from './federated-subscription.ts';
 import {
   authenticationOptions,
   authenticatorForSession,
@@ -3152,6 +3168,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         path === '/human-auth/me' ||
         /^\/invitations\/[^/]+$/.test(path) ||
         path.startsWith('/collective-invite/') ||
+        path.startsWith('/federation/surfaces/') ||
         /^\/collective-invitations\/[^/]+$/.test(path) ||
         publicAdmission ||
         publicSharedEdit ||
@@ -3168,6 +3185,49 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         send(response, 404, { error: 'not found' });
         return;
       }
+    }
+
+    /*
+     * Puerta federada estrecha. La capacidad sólo abre la superficie nombrada;
+     * nunca se convierte en participante, sesión humana ni credencial general.
+     * Se resuelve antes del lector ordinario precisamente para impedir esa
+     * escalada semántica y sólo admite GET.
+     */
+    if (request.method === 'GET' && /^\/federation\/surfaces\/[^/]+\/(?:snapshot|changes|media\/[^/]+)$/.test(path)) {
+      const parts = path.split('/');
+      const slug = decodeURIComponent(parts[3] ?? '');
+      const space = sharedSpaceBySlug(store, slug);
+      const secret = bearerOf(request.headers.authorization);
+      const invitation = space === null || secret === null
+        ? null : resolveFederationInvitation(store, secret, space.id);
+      if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
+      if (invitation === null) { send(response, 401, { error: 'la invitación federada no está vigente' }); return; }
+      try {
+        if (parts[4] === 'snapshot') {
+          send(response, 200, snapshotForSurface({ store, graph, space, invitation })); return;
+        }
+        if (parts[4] === 'changes') {
+          const after = Number(url.searchParams.get('after') ?? '');
+          send(response, 200, changesForSurface({ store, graph, space, invitation, after })); return;
+        }
+        const hash = decodeURIComponent(parts[5] ?? '');
+        const snapshot = snapshotForSurface({ store, graph, space, invitation });
+        const asset = snapshot.manifest.media.find((one) => one.hash === hash);
+        if (asset === undefined || objectsRoot === null || !existsSync(objectPath(objectsRoot, hash))) {
+          send(response, 404, { error: 'el medio no pertenece a esta superficie' }); return;
+        }
+        response.writeHead(200, {
+          'content-type': asset.mediaType,
+          'content-length': asset.byteSize,
+          'cache-control': 'private, max-age=31536000, immutable',
+          'x-content-type-options': 'nosniff',
+        });
+        createReadStream(objectPath(objectsRoot, hash)).pipe(response);
+      } catch (error) {
+        send(response, error instanceof RangeError ? 409 : 500,
+          { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
     }
 
     /*
@@ -5448,6 +5508,114 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return;
     }
 
+    if (request.method === 'GET' && /^\/shared-spaces\/[^/]+\/federation-invitations$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const space = sharedSpaceBySlug(store, decodeURIComponent(path.split('/')[2] ?? ''));
+      if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
+      send(response, 200, { invitations: federationInvitations(store, space.id) });
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/shared-spaces\/[^/]+\/federation-invitations$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const space = sharedSpaceBySlug(store, decodeURIComponent(path.split('/')[2] ?? ''));
+      if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
+      try {
+        const body = await readSmallJson();
+        const expiresAt = typeof body['expiresAt'] === 'number' ? body['expiresAt'] : undefined;
+        send(response, 201, issueFederationInvitation(store, space, who.participant, expiresAt));
+      } catch (error) {
+        send(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'DELETE' && /^\/federation-invitations\/[^/]+$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const invitation = revokeFederationInvitation(store, decodeURIComponent(path.split('/')[2] ?? ''));
+      send(response, invitation === null ? 409 : 200,
+        invitation ?? { error: 'la invitación ya no estaba vigente' });
+      return;
+    }
+
+    if (request.method === 'GET' && path === '/federation/subscriptions') {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      send(response, 200, { subscriptions: federationSubscriptions(store).map((subscription) => ({
+        ...subscription, pages: replicaPages(store, subscription.id).length,
+      })) });
+      return;
+    }
+
+    if (request.method === 'POST' && path === '/federation/subscriptions') {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      try {
+        const body = await readSmallJson();
+        const sourceOrigin = typeof body['sourceOrigin'] === 'string' ? body['sourceOrigin'] : '';
+        const slug = typeof body['slug'] === 'string' ? body['slug'] : '';
+        const secret = typeof body['secret'] === 'string' ? body['secret'] : '';
+        if (sourceOrigin === '' || slug === '' || secret === '') throw new Error('origen, superficie e invitación son obligatorios');
+        const subscription = await followFederatedSurface({ store, objectsRoot, sourceOrigin, slug, secret });
+        send(response, 201, { subscription, pages: replicaPages(store, subscription.id) });
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'GET' && /^\/federation\/subscriptions\/[^/]+$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      const subscription = federationSubscription(store, id);
+      if (subscription === null) { send(response, 404, { error: 'la suscripción no existe' }); return; }
+      send(response, 200, { subscription, pages: replicaPages(store, id) });
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/federation\/subscriptions\/[^/]+\/refresh$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      try {
+        const subscription = await refreshFederatedSurface({ store, objectsRoot, subscription: id });
+        send(response, 200, { subscription, pages: replicaPages(store, id) });
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error),
+          subscription: federationSubscription(store, id) });
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/federation\/subscriptions\/[^/]+\/stop$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      const subscription = stopFederatedSurface(store, id);
+      if (subscription === null) { send(response, 404, { error: 'la suscripción no existe' }); return; }
+      send(response, 200, { subscription, pages: replicaPages(store, id) });
+      return;
+    }
+
+    if (request.method === 'GET' && /^\/federation\/subscriptions\/[^/]+\/media\/[0-9a-f]{64}$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const parts = path.split('/'); const id = decodeURIComponent(parts[3] ?? ''); const hash = parts[5] ?? '';
+      const asset = store.db.prepare(`SELECT media_type,byte_size FROM federated_replica_media
+        WHERE subscription_id=? AND hash=?`).get(id, hash) as { media_type: string; byte_size: number } | undefined;
+      if (asset === undefined || objectsRoot === null || !existsSync(objectPath(objectsRoot, hash))) {
+        send(response, 404, { error: 'el medio no existe en esta réplica' }); return;
+      }
+      response.writeHead(200, { 'content-type': asset.media_type, 'content-length': asset.byte_size,
+        'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+      createReadStream(objectPath(objectsRoot, hash)).pipe(response);
+      return;
+    }
+
     if (request.method === 'POST' && path === '/shared-spaces') {
       const blocked = ownerOnly();
       if (blocked !== null) { send(response, 403, blocked); return; }
@@ -7057,6 +7225,42 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const revoked = revokeCredential(store, id);
       if (revoked === null) throw new Error(`la credencial ${id} desapareció durante la revocación`);
       send(response, 200, revoked);
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/agents\/credentials\/[^/]+\/rotate$/.test(path)) {
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      const credential = credentialById(store, id);
+      if (credential === null) {
+        send(response, 404, { error: `no existe la credencial ${id}` });
+        return;
+      }
+      if (!canGovernAgent(credential.participant)) {
+        send(response, 403, { error: 'sólo el principal humano gobierna esta credencial' });
+        return;
+      }
+      let body: { label?: unknown; scopes?: unknown; expiresAt?: unknown };
+      try { body = await readSmallJson(); }
+      catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'JSON inválido' }); return; }
+      const asked = body.scopes === undefined ? credential.scopes : Array.isArray(body.scopes) ? body.scopes : null;
+      if (asked === null) { send(response, 400, { error: 'scopes debe ser una lista' }); return; }
+      const scopes = asked.filter((scope): scope is Scope => SCOPES.includes(scope as Scope));
+      if (scopes.length !== asked.length || scopes.length === 0) {
+        send(response, 400, { error: `scopes debe ser un subconjunto de ${SCOPES.join(', ')}` });
+        return;
+      }
+      try {
+        const rotated = rotateCredential(store, id, who.participant, {
+          scopes,
+          ...(typeof body.label === 'string' ? { label: body.label } : {}),
+          ...(body.expiresAt === undefined
+            ? {}
+            : { expiresAt: typeof body.expiresAt === 'number' ? body.expiresAt : null }),
+        });
+        send(response, 201, rotated);
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
+      }
       return;
     }
 
@@ -10341,6 +10545,22 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         return;
       }
 
+      if (request.method === 'GET' && /^\/shared-spaces\/[^/]+\/manifest$/.test(path)) {
+        const slug = decodeURIComponent(path.split('/')[2] ?? '');
+        const space = sharedSpaceBySlug(store, slug);
+        if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
+        const pages = new Set(graph.pages()
+          .filter((page) => pageBelongsToSharedSpace(graph, space, page.id) && isReadablePage(page.id))
+          .map((page) => page.id));
+        const manifest = surfaceManifest({ store, graph, space, readablePages: pages });
+        deliver(manifest, {
+          surface: 'GET /shared-spaces/:slug/manifest',
+          subject: space.id,
+          delivered: [space.id, ...manifest.pages.flatMap((page) => [page.id, ...page.blocks.map((block) => block.id)])],
+        });
+        return;
+      }
+
       /* El rastro hecho librillo: cada `page` es una parada y conserva el orden. */
       if (path === '/booklet/paper' || path === '/booklet/pdf') {
         const asPdf = path.endsWith('/pdf');
@@ -11500,10 +11720,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           authorization: participant.kind === 'agent'
             ? {
                 authorizedBy,
+                canManage: canGovernAgent(participant.id),
                 credentials: {
                   active: credentials.filter((credential) => credential.status === 'active').length,
                   revoked: credentials.filter((credential) => credential.status === 'revoked').length,
                 },
+                credentialList: credentials,
               }
             : null,
         });

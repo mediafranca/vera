@@ -204,6 +204,104 @@ contract SovereignSubscription {
         -- Stopping a subscription ends future refreshes. It does not silently
         -- delete local annotations; retaining the source content itself requires
         -- an allowed cache, an explicit import or a declared continuation fork.
+
+    @invariant InvitationCapabilityDoesNotBecomeCorpusCredential
+        -- La capacidad federada sólo abre snapshot, cambios y medios de la
+        -- superficie nombrada. No se convierte en participante, sesión humana
+        -- ni credencial general de lectura sobre la biblioteca fuente.
+
+    @invariant ReplicaRemainsOutsideTheLocalGraph
+        -- Páginas y bloques recibidos viven en un almacén de réplica separado.
+        -- Sus identificadores siempre se interpretan junto con la instancia y
+        -- el grafo de origen, incluso si coinciden con identificadores locales.
+
+    @invariant ACapabilityIsNotAHumanIdentity
+        -- Una invitación de lectura puede constituir una suscripción sin fingir
+        -- que identifica a la persona que la porta. Vincular la misma persona
+        -- entre dos Veras es otro acto, explícito y revocable.
+
+    @invariant CachedReadingNeverPretendsToBeCurrent
+        -- Una copia retenida sigue siendo legible durante una desconexión sólo
+        -- con su última revisión comprobada y un estado de frescura visible. El
+        -- caché no convierte un intento fallido en una comprobación exitosa.
+
+    @invariant RetiredContentStopsBeingServed
+        -- Una página que sale de la selección o una superficie retirada deja de
+        -- aparecer en lectura, búsqueda e índices de la réplica. Puede quedar un
+        -- testigo mínimo del hecho y momento de la retirada, nunca su contenido.
+
+    @invariant RevocationAndWithdrawalAreNotSynonyms
+        -- Revocar una capacidad impide nuevas comprobaciones, pero no demuestra
+        -- que la fuente retiró la superficie. La interfaz conserva esa diferencia
+        -- en vez de convertir cualquier rechazo o caída de red en una retirada.
+
+    @invariant RestorePreservesObservedProgress
+        -- Reiniciar, respaldar o restaurar una Vera conserva la identidad de la
+        -- suscripción, su cursor, última revisión comprobada y estado. Reanudar
+        -- desde ese cursor no duplica operaciones ni mezcla la réplica con el
+        -- grafo local.
+
+    @invariant SubscriptionStatusIsNotOnlyColour
+        -- Frescura, desconexión, revocación, retirada y detención se nombran con
+        -- texto. Las acciones tienen rótulo y efecto explícitos; un icono sin
+        -- función no ocupa el lugar de una decisión de gobierno.
+}
+
+contract FederationCapabilityOrder {
+    @invariant InstallationAndIdentityPrecedeHumanFederation
+        -- Una instalación reproducible y una persona local recuperable existen
+        -- antes de vincular esa persona con otra Vera. El manifiesto y la lectura
+        -- por capacidad pueden probarse antes porque no afirman identidad humana.
+
+    @invariant InventoryPrecedesContent
+        -- Una fuente declara identidad de instancia, selección, custodia,
+        -- redistribución, retirada y digest antes de transportar contenido.
+
+    @invariant ReadOnlyPrecedesContribution
+        -- Seguir y anotar localmente se prueba antes de habilitar propuestas. La
+        -- capacidad de lectura nunca se eleva implícitamente a escritura.
+
+    @invariant ResiliencePrecedesThePhysicalPilot
+        -- Desconexión, reencuentro, retirada, revocación, reinicio y restauración
+        -- se prueban entre instancias controladas antes del recorrido Herbert–Paul.
+
+    @invariant HumanContinuityPrecedesAttributedContribution
+        -- Una propuesta remota nombra una identidad humana vinculada y revocable,
+        -- no sólo una instancia, dirección, correo o secreto de invitación.
+
+    @invariant ReviewPrecedesCollaborativeConvergence
+        -- Primero una contribución atribuida puede aceptarse, rechazarse o entrar
+        -- en conflicto sin escribir sola. Sólo después varias réplicas intercambian
+        -- operaciones con intención de converger.
+
+    @invariant ConvergenceDoesNotDecideAuthority
+        -- Aplicar una operación una sola vez y alcanzar el mismo estado no decide
+        -- quién podía cambiar cada territorio o propiedad. Esa autorización se
+        -- verifica aparte y los conflictos semánticos siguen visibles.
+
+    @invariant TransportIsTheLastReplaceableLayer
+        -- mDNS, conexión directa, rendezvous, relay o un adaptador posterior
+        -- transportan el mismo sobre autorizado. Ninguno redefine identidad,
+        -- procedencia, revisión, retirada ni autoridad.
+}
+
+contract SurfaceManifestProjection {
+    project_manifest: (selection: SharedSelection, reader: core/Participant) -> SurfaceManifest
+
+    @invariant AManifestIsAFilteredInventory
+        -- The manifest names only pages, blocks, media, operations and authors
+        -- inside both the selected surface and the reader's effective territory.
+        -- It carries no block content before a subscription accepts a snapshot.
+
+    @invariant AManifestIsDeterministicAndVersioned
+        -- The same authorised state produces the same canonical bytes and
+        -- SHA-256 digest. Volatile generation time, request order and storage
+        -- paths do not alter the result.
+
+    @invariant AManifestDeclaresCustodyBeforeTransport
+        -- The source instance, canonical revision, redistribution rule and
+        -- withdrawal rule travel before any page content. A digest proves byte
+        -- integrity; it does not by itself authenticate the source instance.
 }
 
 ------------------------------------------------------------
@@ -216,7 +314,9 @@ enum ContributionStatus { local | awaiting_review | partially_reviewed | accepte
 enum ReviewDecision { accept | reject }
 enum ReviewBoundary { whole_contribution | dependent_group | whole_block }
 enum WithdrawalDisposition { purged | continued_independently | unable_to_confirm }
-enum SubscriptionStatus { active | stopped }
+enum SubscriptionStatus { active | withdrawn | stopped }
+enum SubscriptionFreshness { current | stale | unreachable | revoked }
+enum ReplicaRetirementReason { left_selection | surface_withdrawn }
 
 ------------------------------------------------------------
 -- Entities and Values
@@ -255,8 +355,40 @@ entity SurfaceSubscription {
     selection: SharedSelection
     subscriber: SharingDestination
     status: SubscriptionStatus
+    freshness: SubscriptionFreshness
+    source_origin: String
+    source_instance: String
+    source_graph: String
+    source_surface: String
+    manifest_digest: String
+    observed_cursor: Integer
     observed_revision: String?
-    last_checked_at: Timestamp?
+    last_attempt_at: Timestamp?
+    last_success_at: Timestamp?
+    last_error: String?
+    retirements: ReplicaRetirement with subscription = this
+}
+
+entity ReplicaRetirement {
+    subscription: SurfaceSubscription
+    source_page: String?
+    reason: ReplicaRetirementReason
+    observed_at: Timestamp
+    source_revision: String?
+}
+
+value SurfaceManifest {
+    format_version: Integer
+    source_instance: String
+    selection: SharedSelection
+    revision: String?
+    digest: String
+    pages: List<core/Page>
+    authors: List<core/Participant>
+    media: List<String>
+    operations: List<String>
+    redistribution: String
+    withdrawal: String
 }
 
 entity Withdrawal {
@@ -371,6 +503,26 @@ invariant EverySubscriptionFollowsOneSovereignSelection {
         subscription.selection.pages.all(page => page in subscription.selection.source.pages)
 }
 
+invariant ACurrentSubscriptionHasSucceededAtLeastOnce {
+    for subscription in SurfaceSubscriptions:
+        subscription.freshness = current implies subscription.last_success_at != null
+}
+
+invariant AStoppedSubscriptionCannotPretendCurrent {
+    for subscription in SurfaceSubscriptions:
+        subscription.status = stopped implies subscription.freshness != current
+}
+
+invariant AWithdrawnSubscriptionCannotPretendCurrent {
+    for subscription in SurfaceSubscriptions:
+        subscription.status = withdrawn implies subscription.freshness != current
+}
+
+invariant APageRetirementNamesItsSubscription {
+    for retirement in ReplicaRetirements:
+        retirement.reason = left_selection implies retirement.source_page != null
+}
+
 ------------------------------------------------------------
 -- Open Questions
 ------------------------------------------------------------
@@ -389,7 +541,7 @@ open question "What bounded purge period applies to an acknowledged federated ca
 open question "Which authority decides whether a recipient's declared independent basis permits retention after a personal-data erasure request?"
 open question "Can a public destination synchronise canonical page identity, or does it receive only a publication projection?"
 open question "Does a Distribution to a federated peer travel as one peer-networking SharedScope per shared selection, and how does the selection's explicit page list correspond to SharedScope's opaque scope_id?"
-open question "What signed and versioned manifest lets a subscriber verify membership, revisions, attachments, provenance and retractions without learning anything outside the selected surface?"
+open question "Which signature ceremony binds a surface-manifest digest to the cryptographic peer identity before F2 accepts content from outside its authenticated HTTPS origin?"
 open question "May a subscriber pin an older source revision after a newer one appears, and how does the interface distinguish intentional pinning from accidental staleness?"
 open question "When local annotations cite a page that later leaves the source selection, what minimal tombstone may remain without leaking withdrawn content?"
 open question "Which institutional records may accept direct remote edits, which accept only attributed proposals, and which fields remain authoritative in a participant's personal Vera?"

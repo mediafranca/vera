@@ -19,6 +19,12 @@ grafo. El renderer sólo puede reemplazarla, retirarla o consultar si existe;
 nunca puede volver a leer su valor. Cuando el sistema sólo ofrece un backend de
 texto básico, Vera rechaza guardarla en vez de fingir custodia segura.
 
+Desktop empaqueta el mismo servidor y esquema federable que VERA Web. Cada
+instalación conserva una identidad federada propia y puede proyectar el
+manifiesto verificable de una superficie compartida sin instalar OpenClaw ni
+otro runtime agente. El manifiesto v1 es todavía la frontera F1: inventaría la
+superficie y su procedencia, pero no descarga ni replica contenido remoto.
+
 ## Dos niveles de confianza, formalizados en la spec
 
 `specs/desktop-distribution.allium` distingue dos categorías de release, cada

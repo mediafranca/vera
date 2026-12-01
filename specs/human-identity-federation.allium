@@ -177,6 +177,34 @@ contract StableHumanIdentity {
     @invariant FederationDoesNotTransferAuthority
         -- Vincular otra Vera o un proveedor demuestra continuidad de persona.
         -- No copia corpus, roles, permisos, agentes ni gobierno entre instancias.
+
+    @invariant ReadOnlyCapabilitiesDoNotIdentifyPeople
+        -- Recibir una invitación federada demuestra posesión de esa capacidad,
+        -- no continuidad de una persona. Vera puede compartir en sólo lectura
+        -- antes de la identidad portable sin fabricar un vínculo humano.
+
+    @invariant PortablePresentationIsPairwiseByDefault
+        -- La raíz estable no se publica como correlacionador universal. Cada
+        -- relación entre Veras presenta un identificador opaco propio y conserva
+        -- localmente la prueba que lo vincula con la misma raíz humana.
+}
+
+contract IdentityBeforeContribution {
+    bind_for_contribution: (person: core/Participant, remote_vera: String, proof: String) -> FederatedIdentityBinding
+
+    @invariant ContributionNeedsHumanContinuity
+        -- Una propuesta entre Veras nombra una vinculación humana activa además
+        -- de la identidad de instancia. Dirección, correo, nombre o capacidad de
+        -- lectura no bastan para atribuirla.
+
+    @invariant ContinuityDoesNotGrantWriting
+        -- Demostrar que dos participantes locales representan a la misma persona
+        -- no concede acceso. La superficie y sus permisos siguen decidiendo si
+        -- esa persona puede leer, proponer o editar.
+
+    @invariant UnlinkingStopsFutureAttribution
+        -- Revocar el vínculo impide atribuir nuevas propuestas mediante él sin
+        -- reescribir la autoría histórica ya comprobada.
 }
 
 contract RecoverableControl {
@@ -273,6 +301,7 @@ surface PersonalIdentityProfile {
 
     contracts:
         fulfils StableHumanIdentity
+        fulfils IdentityBeforeContribution
         fulfils RecoverableControl
         fulfils HumanAgentCustody
         fulfils OAuthBoundary
@@ -297,4 +326,7 @@ surface PersonalIdentityProfile {
 
 open question "El paquete offline local ya rota el acceso del dueño sin cambiar su identidad; ¿qué quórum humano o institucional adicional debe exigirse al trasladar esa recuperación entre máquinas o en una Vera colectiva?"
 open question "¿Qué Vera coordina la recuperación cuando una persona participa en varias, y cómo se reemplaza esa coordinadora sin cambiar el identificador portable?"
-open question "¿Qué formato público y portable debe tener la raíz para demostrar continuidad sin volver correlacionable toda la actividad de una persona entre Veras?"
+-- Answered for the first interoperable version: the stable root remains private
+-- and every Vera-to-Vera relationship receives a pairwise opaque presentation.
+-- A later public identifier format may be added only without turning activity
+-- across unrelated Veras into a correlatable directory.

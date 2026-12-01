@@ -55,6 +55,24 @@ describe('administración de invitaciones', () => {
   });
 });
 
+describe('suscripción entre VERAs', () => {
+  it('emite y acepta un sobre portable sin confundirlo con una invitación humana', () => {
+    assert.match(settings, /schema: 'vera\.follow-invitation', version: 1/);
+    assert.match(settings, /Compartir con otra VERA/);
+    assert.match(settings, /Seguir superficie/);
+    assert.match(settings, /parsed\['schema'\] !== 'vera\.follow-invitation'/);
+  });
+
+  it('hace visible origen, cursor, frescura y estado de la réplica', () => {
+    assert.match(settings, /Fuente \$\{subscription\.sourceOrigin\} · cursor \$\{subscription\.observedCursor\}/);
+    assert.match(settings, /Actualizar ahora/);
+    assert.match(settings, /Dejar de seguir/);
+    assert.match(settings, /replicaOutline\(page\)/);
+    assert.match(settings, /Anotar localmente/);
+    assert.match(settings, /Origen federado::/);
+  });
+});
+
 describe('destinos de una página', () => {
   it('reemplaza el interruptor binario por fichas y un signo más', () => {
     assert.match(outliner, /destinationsKey\.textContent = 'compartida en'/);
