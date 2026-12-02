@@ -65,5 +65,7 @@ Desktop, verificar también el paquete correspondiente.
 - Crear commits locales pequeños y legibles.
 - Informar: rama, SHA, archivos cambiados, pruebas ejecutadas y cualquier
   pendiente.
-- No empujar, abrir PR, fusionar ni desplegar sin autorización explícita de
-  Herbert.
+- Cotito tiene autorización permanente para empujar, abrir PR, fusionar y
+  desplegar cambios terminados y verificados de VERA; conserva snapshot y SHA
+  previo como rollback. Esta autoridad no permite forzar historia ni descartar
+  trabajo ajeno.

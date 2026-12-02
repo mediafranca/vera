@@ -15,11 +15,11 @@ describe('marca pública de Vera Clip', () => {
     assert.match(mark, /currentColor/);
   });
 
-  it('lo presenta pequeño, centrado y con el acento de la Vera conectada', () => {
+  it('lo presenta pequeño, centrado y con la tinta de la VERA conectada', () => {
     assert.match(styles, /p:has\(> img\[alt='Isotipo de VERA'\]\)\s*\{[^}]*width:\s*5rem;/s);
     assert.match(styles, /p:has\(> img\[alt='Isotipo de VERA'\]\)\s*\{[^}]*padding:\s*0\.5rem;/s);
     assert.match(styles, /p:has\(> img\[alt='Isotipo de VERA'\]\)\s*\{[^}]*margin:\s*1\.25rem auto 2rem;/s);
-    assert.match(styles, /p:has\(> img\[alt='Isotipo de VERA'\]\)\s*\{[^}]*background:\s*var\(--accent\);/s);
+    assert.match(styles, /p:has\(> img\[alt='Isotipo de VERA'\]\)\s*\{[^}]*background:\s*var\(--text\);/s);
     assert.match(styles, /mask:\s*url\('\/assets\/vera-vera-logo-adaptive\.svg'\)/);
   });
 });
