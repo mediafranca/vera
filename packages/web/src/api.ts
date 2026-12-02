@@ -83,6 +83,13 @@ export interface InstanceProfileView {
   profile: 'personal' | 'collective';
   libraryName: string;
   dataLocation: 'managed';
+  identityPolicy: {
+    enrollmentLifetimeMs: number;
+    contactVerificationLifetimeMs: number;
+    portableIntentLifetimeMs: number;
+    sessionLifetimeMs: number;
+    invitationLifetimeMs: number;
+  };
   participant?: string;
   roles?: string[];
 }
@@ -1309,6 +1316,11 @@ export const api = {
   renameLibrary: (libraryName: string) => json<InstanceProfileView>('/instance-profile', {
     method: 'PATCH', body: JSON.stringify({ libraryName }),
   }),
+
+  updateIdentityPolicy: (identityPolicy: InstanceProfileView['identityPolicy']) =>
+    json<{ identityPolicy: InstanceProfileView['identityPolicy'] }>('/instance-profile/identity-policy', {
+      method: 'PUT', body: JSON.stringify(identityPolicy),
+    }),
 
   /** Incorpora el estado y los objetos de otro archivo portable de Vera. */
   importVera: async (

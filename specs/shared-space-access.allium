@@ -564,10 +564,13 @@ entity FederatedIdentityBinding {
 ------------------------------------------------------------
 
 config {
+    -- These are the instance's effective defaults. The owner governs them from
+    -- Esta biblioteca within bounded ranges; one installation must not impose
+    -- its everyday tempo on every other Vera.
     default_invitation_lifetime: Duration = 7.days
     maximum_invitation_lifetime: Duration = 30.days
     session_lifetime: Duration = 30.days
-    enrollment_lifetime: Duration = 2.hours
+    enrollment_lifetime: Duration = 1.days
 }
 
 ------------------------------------------------------------

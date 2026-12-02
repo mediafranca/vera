@@ -183,7 +183,12 @@ CREATE TABLE IF NOT EXISTS instances (
     graph_id      TEXT NOT NULL UNIQUE REFERENCES graphs (id),
     owner_id      TEXT NOT NULL REFERENCES participants (id),
     library_name  TEXT NOT NULL,
-    profile       TEXT NOT NULL DEFAULT 'personal' CHECK (profile IN ('personal', 'collective'))
+    profile       TEXT NOT NULL DEFAULT 'personal' CHECK (profile IN ('personal', 'collective')),
+    enrollment_lifetime_ms           INTEGER NOT NULL DEFAULT 86400000,
+    contact_verification_lifetime_ms INTEGER NOT NULL DEFAULT 86400000,
+    portable_intent_lifetime_ms      INTEGER NOT NULL DEFAULT 86400000,
+    human_session_lifetime_ms        INTEGER NOT NULL DEFAULT 2592000000,
+    invitation_lifetime_ms           INTEGER NOT NULL DEFAULT 604800000
 ) STRICT;
 
 -- La bibliotecaria de una instalación pertenece a la persona dueña. Vera no

@@ -632,7 +632,8 @@ describe('migraciones', () => {
     saveParticipant(store, { id: 'participant:owner', name: 'Dueña', kind: 'human' });
     saveParticipant(store, { id: 'participant:lucienne', name: 'Lucienne', kind: 'agent' });
     store.db.exec(`
-      INSERT INTO instances VALUES ('instance:1', 'vera:test-territories', '${store.graphId}', 'participant:owner', 'Biblioteca', 'personal');
+      INSERT INTO instances (id,federation_id,graph_id,owner_id,library_name,profile)
+      VALUES ('instance:1', 'vera:test-territories', '${store.graphId}', 'participant:owner', 'Biblioteca', 'personal');
       INSERT OR IGNORE INTO memberships VALUES ('${store.graphId}', 'participant:owner', 'active');
       INSERT OR IGNORE INTO memberships VALUES ('${store.graphId}', 'participant:lucienne', 'active');
       INSERT INTO owner_librarians VALUES (
@@ -701,5 +702,39 @@ describe('migraciones', () => {
     const proposalColumns = store.db.prepare('PRAGMA table_info(agent_operation_proposals)').all() as Array<{ name: string }>;
     assert.ok(proposalColumns.some((column) => column.name === 'decided_changes_json'));
     store.close();
+  });
+
+  it('añade una política temporal habitable a una instancia de la versión 48', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE graphs (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;
+      CREATE TABLE instances (
+        id TEXT PRIMARY KEY, federation_id TEXT NOT NULL UNIQUE,
+        graph_id TEXT NOT NULL UNIQUE REFERENCES graphs(id),
+        owner_id TEXT NOT NULL REFERENCES participants(id), library_name TEXT NOT NULL,
+        profile TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE participant_contact_points (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO graphs VALUES ('graph:1','Vera');
+      INSERT INTO participants VALUES ('participant:owner','Dueña');
+      INSERT INTO instances VALUES ('instance:1','vera:one','graph:1','participant:owner','Vera','personal');
+      PRAGMA user_version = 48;
+    `);
+
+    migrate(db, false);
+
+    const policy = db.prepare(`SELECT enrollment_lifetime_ms,contact_verification_lifetime_ms,
+      portable_intent_lifetime_ms,human_session_lifetime_ms,invitation_lifetime_ms FROM instances`).get() as any;
+    assert.deepEqual({ ...policy }, {
+      enrollment_lifetime_ms: 86_400_000,
+      contact_verification_lifetime_ms: 86_400_000,
+      portable_intent_lifetime_ms: 86_400_000,
+      human_session_lifetime_ms: 2_592_000_000,
+      invitation_lifetime_ms: 604_800_000,
+    });
+    assert.equal(version(db), SCHEMA_VERSION);
+    db.close();
   });
 });

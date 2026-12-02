@@ -3,9 +3,9 @@ import { randomBytes } from 'node:crypto';
 import type { Store } from '@vera/store';
 
 import { digestOf } from './credentials.ts';
+import { identityPolicy } from './identity-policy.ts';
 
 const RECOVERY_PREFIX = 'vera_recovery_';
-const ENROLLMENT_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 export interface OwnerRecoveryKitFile {
   format: 'vera-owner-recovery-kit';
@@ -153,7 +153,7 @@ export function consumeOwnerRecoveryPackage(store: Store, kit: OwnerRecoveryKitF
   const enrollment = id('enrollment');
   const enrollmentSecret = `vera_enroll_${randomBytes(32).toString('base64url')}`;
   const now = Date.now();
-  const expiresAt = now + ENROLLMENT_LIFETIME_MS;
+  const expiresAt = now + identityPolicy(store).enrollmentLifetimeMs;
   store.db.exec('BEGIN IMMEDIATE');
   try {
     store.db.prepare(`UPDATE owner_recovery_packages SET status='consumed',consumed_at=?

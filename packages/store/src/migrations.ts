@@ -1750,8 +1750,26 @@ const addPortableHumanIdentity: Migration = {
 /** 49 — desafíos de verificación de contacto sin conservar el código. */
 const addHumanContactVerification: Migration = {
   version: 49,
-  name: 'verificacion privada de contactos humanos',
+  name: 'verificacion privada de contactos y politica temporal de identidad',
   apply(db) {
+    const instances = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='instances'",
+    ).get();
+    if (instances !== undefined) {
+      const instanceColumns = db.prepare('PRAGMA table_info(instances)').all() as Array<{ name: string }>;
+      const identityPolicyColumns = [
+        ['enrollment_lifetime_ms', 86_400_000],
+        ['contact_verification_lifetime_ms', 86_400_000],
+        ['portable_intent_lifetime_ms', 86_400_000],
+        ['human_session_lifetime_ms', 2_592_000_000],
+        ['invitation_lifetime_ms', 604_800_000],
+      ] as const;
+      for (const [column, fallback] of identityPolicyColumns) {
+        if (!instanceColumns.some((one) => one.name === column)) {
+          db.exec(`ALTER TABLE instances ADD COLUMN ${column} INTEGER NOT NULL DEFAULT ${fallback}`);
+        }
+      }
+    }
     db.exec(`
       CREATE TABLE IF NOT EXISTS participant_contact_verifications (
         id TEXT PRIMARY KEY,

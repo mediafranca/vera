@@ -9,9 +9,9 @@ import {
 } from 'node:crypto';
 
 import type { Store } from '@vera/store';
+import { identityPolicy } from './identity-policy.ts';
 
 const FORMAT = 'vera-portable-human-root';
-const INTENT_LIFETIME_MS = 15 * 60 * 1000;
 const PROOF_MESSAGE = Buffer.from('VERA portable human root v1', 'utf8');
 
 export interface PortableHumanRootPackage {
@@ -186,7 +186,7 @@ export function adoptPortableHumanRoot(
   const activeDevices = Number((store.db.prepare(`SELECT count(*) AS amount FROM human_authenticators
     WHERE participant_id=? AND status='active'`).get(participant) as { amount: number }).amount);
   const intentId = `portable-intent:${randomBytes(10).toString('hex')}`;
-  const expiresAt = now + INTENT_LIFETIME_MS;
+  const expiresAt = now + identityPolicy(store).portableIntentLifetimeMs;
 
   store.db.exec('BEGIN IMMEDIATE');
   try {

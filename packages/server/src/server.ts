@@ -232,6 +232,7 @@ import {
   type InstanceProfile,
   type InvitableCollectiveRole,
 } from './instance-governance.ts';
+import { identityPolicy, updateIdentityPolicy } from './identity-policy.ts';
 import {
   canonicalParticipant,
   declareParticipant,
@@ -6129,6 +6130,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       send(response, 200, {
         profile,
         libraryName: instanceLibraryName(store),
+        identityPolicy: identityPolicy(store),
         dataLocation: 'managed',
         participant: who.participant,
         roles: profile === 'collective' ? collectiveRoles(store, who.participant) : ['owner'],
@@ -6304,6 +6306,18 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const libraryName = renameInstanceLibrary(store,
           typeof body['libraryName'] === 'string' ? body['libraryName'] : '');
         send(response, 200, { profile, libraryName, dataLocation: 'managed' });
+      } catch (error) {
+        send(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'PUT' && path === '/instance-profile/identity-policy') {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      try {
+        const body = await readSmallJson();
+        send(response, 200, { identityPolicy: updateIdentityPolicy(store, body) });
       } catch (error) {
         send(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }

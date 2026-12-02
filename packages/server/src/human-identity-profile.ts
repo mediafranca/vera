@@ -7,6 +7,7 @@ import { listOwnerRecoveryPackages, type OwnerRecoveryPackageView } from './owne
 import { expireHumanSessions } from './human-auth.ts';
 import { portableHumanIdentityProfile } from './portable-human-identity.ts';
 import { pairwiseHumanLinks, portableHumanRecoveryEvents, recoveryCoordinator } from './pairwise-human-identity.ts';
+import { identityPolicy } from './identity-policy.ts';
 
 export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 export type ContactStatus = 'pending' | 'verified' | 'revoked';
@@ -92,7 +93,6 @@ export interface HumanIdentityProfile {
 const identifier = (): string => `contact:${randomBytes(10).toString('hex')}`;
 const verificationIdentifier = (): string => `contact-verification:${randomBytes(10).toString('hex')}`;
 const allowedPurposes = new Set<ContactPurpose>(['contact', 'notification', 'recovery']);
-const CONTACT_VERIFICATION_LIFETIME = 15 * 60 * 1000;
 
 const verificationDigest = (verification: string, code: string): Buffer =>
   createHash('sha256').update(`${verification}:${code}`).digest();
@@ -447,7 +447,7 @@ export function beginHumanContactVerification(
   if (point.status === 'verified') throw new Error('el contacto ya está verificado');
   const id = verificationIdentifier();
   const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
-  const expiresAt = now + CONTACT_VERIFICATION_LIFETIME;
+  const expiresAt = now + identityPolicy(store).contactVerificationLifetimeMs;
   store.db.exec('BEGIN IMMEDIATE');
   try {
     store.db.prepare(`UPDATE participant_contact_verifications SET status='expired',decided_at=?

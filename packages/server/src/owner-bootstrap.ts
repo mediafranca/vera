@@ -20,6 +20,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Store } from '@vera/store';
 import { digestOf } from './credentials.ts';
+import { identityPolicy } from './identity-policy.ts';
 
 const secret = (prefix: string): string => `${prefix}${randomBytes(32).toString('base64url')}`;
 const id = (prefix: string): string => `${prefix}:${randomBytes(8).toString('hex')}`;
@@ -29,7 +30,6 @@ const id = (prefix: string): string => `${prefix}:${randomBytes(8).toString('hex
 // minutos castigaban cualquier interrupción cotidiana antes de que WebAuthn
 // siquiera comenzara. Sigue siendo secreta, de un solo uso y acotada, pero deja
 // una ventana habitable para completar ese traslado.
-const OWNER_ENROLLMENT_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 export type BootstrapStatus = 'awaiting_first_passkey' | 'ready';
 
@@ -60,7 +60,7 @@ export function beginOwnerBootstrap(
 
   const enrollment = id('enrollment');
   const enrollmentSecret = secret('vera_enroll_');
-  const expiresAt = now + OWNER_ENROLLMENT_LIFETIME_MS;
+  const expiresAt = now + identityPolicy(store).enrollmentLifetimeMs;
   store.db
     .prepare(`INSERT INTO authenticator_enrollments
       (id, graph_id, participant_id, authorized_by, proof_digest, status, expires_at)
