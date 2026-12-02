@@ -140,6 +140,9 @@ describe('front matter habitable', () => {
     assert.doesNotMatch(source, /newSession|archiveSession|pauseRefresh/);
     assert.match(source, /onOpenLibrarianSettings/);
     assert.match(source, /article\.setAttribute\('role', 'status'\)/);
+    assert.match(conversation, /host\.replaceChildren\(opening\)/);
+    assert.match(conversation, /countInto\(openingLabel, 'Abriendo conversación…', 'librarian:open'\)/);
+    assert.match(conversation, /callbacks\.onCloseLibrarianConversation\?\.\(\)/);
     assert.match(conversation, /kind\.textContent = 'Conversación'/);
     assert.match(conversation, /back\.innerHTML = icon\('chevron-left'\)/);
     assert.match(conversation, /back\.addEventListener\('click', \(\) => leave\(\)\)/);
