@@ -9,7 +9,7 @@
 --   - Workflow among institutional surfaces inside one collective corpus
 --     (institutional-artifact-governance.allium)
 --   - Authentication and grant mechanics (identity-access.allium)
---   - Conflict resolution between divergent copies
+--   - Automatic semantic resolution between divergent copies
 --   - Storage implementation
 --   - Transport and instance identity between peers (peer-networking.allium)
 -- Dependencies: Graph, Page and Participant are governed by core.allium; a
@@ -219,10 +219,11 @@ contract SovereignSubscription {
         -- superficie nombrada. No se convierte en participante, sesión humana
         -- ni credencial general de lectura sobre la biblioteca fuente.
 
-    @invariant ReplicaRemainsOutsideTheLocalGraph
-        -- Páginas y bloques recibidos viven en un almacén de réplica separado.
-        -- Sus identificadores siempre se interpretan junto con la instancia y
-        -- el grafo de origen, incluso si coinciden con identificadores locales.
+    @invariant ReplicaStorageIsSeparateButItsPagesInhabitTheGraph
+        -- Páginas y bloques recibidos viven en un almacén de réplica separado,
+        -- pero aparecen en la búsqueda, navegación y mapa cotidianos. Sus
+        -- identificadores siempre se interpretan junto con la instancia y el
+        -- grafo de origen, incluso si coinciden con identificadores locales.
 
     @invariant ACapabilityIsNotAHumanIdentity
         -- Una invitación de lectura puede constituir una suscripción sin fingir
@@ -283,6 +284,24 @@ contract ReplicaConvergence {
         -- Reconciliar sólo incorpora operaciones que ya pertenecen a la historia
         -- canónica de la fuente. Una contribución remota pendiente sigue esperando
         -- revisión y nunca entra por el algoritmo de convergencia.
+
+    @invariant OfflineContributionsWaitDurably
+        -- Una edición autorizada se guarda con su revisión y contenido base
+        -- aunque la fuente esté desconectada. Reintentar conserva el mismo
+        -- origen idempotente y no crea dos propuestas remotas.
+
+    @invariant RefreshPrecedesOutboundDelivery
+        -- Al reconectarse, la suscriptora incorpora primero el estado nuevo de
+        -- la fuente y sólo entonces intenta entregar su salida pendiente.
+
+    @invariant DivergenceStopsBlindDelivery
+        -- Si cambió la revisión base, Vera conserva base, estado actual y
+        -- propuesta, marca conflicto y no envía ni descarta nada a ciegas.
+
+    @invariant ReconciliationUsesTwoWorkingViews
+        -- La persona compara el estado actual de la fuente a la izquierda y su
+        -- propuesta completa a la derecha. La base común queda disponible como
+        -- referencia secundaria para explicar y resolver la divergencia.
 }
 
 contract FederationCapabilityOrder {
@@ -356,6 +375,7 @@ enum SubscriptionStatus { active | withdrawn | stopped }
 enum SubscriptionFreshness { current | stale | unreachable | revoked }
 enum ReplicaRetirementReason { left_selection | surface_withdrawn }
 enum ConvergenceOutcome { converged | no_change | withdrawn }
+enum OutboundContributionStatus { queued | sent | conflicted }
 
 ------------------------------------------------------------
 -- Entities and Values
@@ -407,6 +427,21 @@ entity SurfaceSubscription {
     last_error: String?
     retirements: ReplicaRetirement with subscription = this
     convergence_rounds: ConvergenceRound with subscription = this
+    outbound_contributions: OutboundContribution with subscription = this
+}
+
+entity OutboundContribution {
+    subscription: SurfaceSubscription
+    origin_id: String
+    source_block: String
+    base_revision: String
+    base_content: String
+    proposed_content: String
+    purpose: String
+    status: OutboundContributionStatus
+    current_revision: String?
+    current_content: String?
+    remote_proposal: String?
 }
 
 entity ConvergenceRound {
@@ -582,6 +617,12 @@ invariant AConvergenceCursorNeverMovesBackwards {
 invariant ANoChangeRoundCarriesNoNewOperations {
     for round in ConvergenceRounds:
         round.outcome = no_change implies round.source_operations.length = 0
+}
+
+invariant AConflictPreservesAllThreeStates {
+    for contribution in OutboundContributions:
+        contribution.status = conflicted implies contribution.current_revision != null
+            and contribution.current_content != null
 }
 
 ------------------------------------------------------------

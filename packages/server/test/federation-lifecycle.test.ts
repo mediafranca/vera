@@ -428,6 +428,85 @@ describe('S8: ronda explícita de convergencia', () => {
   });
 });
 
+describe('S8b: salida durable y divergencia simultánea', () => {
+  async function prepared(label: string, slug: string) {
+    const made = await createSpaceWithPage(sourceBase, label, slug);
+    const block = await call(sourceBase, '/operations', 'POST', {
+      originId: `${slug}:block`,
+      change: { kind: 'create_block', page: made.pageId, parent: null, position: 0, content: 'Base común' },
+    });
+    const issued = await call(sourceBase, `/shared-spaces/${slug}/federation-invitations`, 'POST', {
+      permissions: ['read', 'contribute'],
+    });
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug, secret: issued.json.secret,
+    });
+    const replica = followed.json.pages[0].blocks.find((one: { id: string }) => one.id === block.json.subjectId);
+    return { subscription: followed.json.subscription.id as string, block: block.json.subjectId as string,
+      revision: replica.revision as string };
+  }
+
+  function sourceOf(subscription: string, origin: string): void {
+    servers[1]!.vera.store.db.prepare('UPDATE federation_subscriptions SET source_origin=? WHERE id=?')
+      .run(origin, subscription);
+  }
+
+  it('guarda sin red, reintenta después de refrescar y entrega una sola propuesta', async () => {
+    const setup = await prepared('Salida durable', 'durable-outbox');
+    sourceOf(setup.subscription, 'http://127.0.0.1:1');
+    const body = { originId: 'durable-outbox:edit', block: setup.block, revision: setup.revision,
+      content: 'Edición hecha sin red', purpose: 'Seguir trabajando desconectada' };
+    const queued = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/proposals`, 'POST', body);
+    assert.equal(queued.status, 202, JSON.stringify(queued.json));
+    assert.equal(queued.json.status, 'queued');
+    assert.equal(queued.json.outbox.baseContent, 'Base común');
+    assert.equal(queued.json.outbox.attempts, 1);
+
+    sourceOf(setup.subscription, sourceBase);
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200, JSON.stringify(refreshed.json));
+    assert.equal(refreshed.json.outbox[0].status, 'sent');
+    const retried = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/proposals`, 'POST', body);
+    assert.equal(retried.status, 201, JSON.stringify(retried.json));
+    assert.equal(retried.json.status, 'duplicate');
+    const spaces = await call(sourceBase, '/shared-spaces');
+    const proposals = spaces.json.spaces.find((one: { slug: string }) => one.slug === 'durable-outbox')
+      .proposals.filter((one: { originId: string }) => one.originId === body.originId);
+    assert.equal(proposals.length, 1);
+  });
+
+  it('refresca primero y detiene la entrega si ambas VERAS cambiaron el mismo bloque', async () => {
+    const setup = await prepared('Divergencia simultánea', 'simultaneous-divergence');
+    sourceOf(setup.subscription, 'http://127.0.0.1:1');
+    const body = { originId: 'simultaneous-divergence:edit', block: setup.block, revision: setup.revision,
+      content: 'Propuesta local divergente', purpose: 'Probar conciliación visible' };
+    assert.equal((await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/proposals`, 'POST', body)).status, 202);
+    const changed = await call(sourceBase, '/operations', 'POST', {
+      originId: 'simultaneous-divergence:source-edit',
+      change: { kind: 'edit_block', block: setup.block, content: 'Estado nuevo de la fuente' },
+    });
+    assert.equal(changed.status, 201, JSON.stringify(changed.json));
+
+    sourceOf(setup.subscription, sourceBase);
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200, JSON.stringify(refreshed.json));
+    const conflict = refreshed.json.outbox[0];
+    assert.equal(conflict.status, 'conflicted');
+    assert.equal(conflict.baseContent, 'Base común');
+    assert.equal(conflict.currentContent, 'Estado nuevo de la fuente');
+    assert.equal(conflict.proposedContent, 'Propuesta local divergente');
+    const spaces = await call(sourceBase, '/shared-spaces');
+    const proposals = spaces.json.spaces.find((one: { slug: string }) => one.slug === 'simultaneous-divergence')
+      .proposals.filter((one: { originId: string }) => one.originId === body.originId);
+    assert.equal(proposals.length, 0, 'una divergencia nunca se envía a ciegas');
+  });
+});
+
 describe('S5: migración — transforma active, stale y stopped via migrate()', () => {
   it('las tres filas antiguas migran correctamente al modelo de dos ejes', () => {
     const db = new DatabaseSync(':memory:');
@@ -480,7 +559,7 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
     assert.equal(tables.length, 1);
 
     const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    assert.equal(version, 54);
+    assert.equal(version, 55);
     db.close();
   });
 
@@ -491,13 +570,14 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
     assert.equal(tables.length, 1);
   });
 
-  it('las bases nuevas incluyen recibos de convergencia y operaciones aplicadas', () => {
+  it('las bases nuevas incluyen recibos de convergencia, operaciones aplicadas y salida durable', () => {
     const tables = servers[0]!.vera.store.db.prepare(
-      "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('federation_convergence_rounds','federation_applied_operations') ORDER BY name",
+      "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('federation_convergence_rounds','federation_applied_operations','federation_proposal_outbox') ORDER BY name",
     ).all() as { name: string }[];
     assert.deepEqual(tables.map((one) => one.name), [
       'federation_applied_operations',
       'federation_convergence_rounds',
+      'federation_proposal_outbox',
     ]);
   });
 });

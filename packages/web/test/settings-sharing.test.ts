@@ -106,6 +106,24 @@ describe('suscripción entre VERAs', () => {
     assert.match(main, /Enviar a revisión/);
     assert.match(styles, /\.federated-edit-panel/);
   });
+
+  it('integra las réplicas en el grafo y reserva Configuración para gobernarlas', () => {
+    assert.match(settings, /Sus páginas habitan el grafo y la búsqueda normales/);
+    assert.match(main, /refreshFederatedPageIndex/);
+    assert.match(main, /searchablePages\(\)/);
+    assert.match(main, /drawFederatedReplicaGraph\(view, sourcePage\)/);
+    assert.match(main, /Gobernar superficie/);
+    assert.match(main, /procedencia: view\.subscription\.sourceName/);
+  });
+
+  it('muestra la divergencia en dos vistas y deja la base común como referencia secundaria', () => {
+    assert.match(main, /federated-conflict-split/);
+    assert.match(main, /Estado actual de la fuente/);
+    assert.match(main, /Tu propuesta/);
+    assert.match(main, /Ver base común/);
+    assert.match(styles, /\.federated-conflict-split \{[\s\S]*grid-template-columns: repeat\(2/);
+    assert.doesNotMatch(main, /federated-conflict-versions/);
+  });
 });
 
 describe('destinos de una página', () => {

@@ -25,10 +25,12 @@ const readPermissions = (held: string | undefined): FederationPermission[] => {
 
 class FederationRemoteError extends Error {
   readonly httpStatus: number;
-  constructor(message: string, httpStatus: number) {
+  readonly body: Record<string, unknown>;
+  constructor(message: string, httpStatus: number, body: Record<string, unknown> = {}) {
     super(message);
     this.name = 'FederationRemoteError';
     this.httpStatus = httpStatus;
+    this.body = body;
   }
 }
 
@@ -355,7 +357,11 @@ async function remoteJson<T>(origin: string, path: string, secret: string,
   });
   const bytes = await bytesFrom(response, 64 * 1024 * 1024);
   const body = JSON.parse(new TextDecoder().decode(bytes)) as T & { error?: string };
-  if (!response.ok) throw new FederationRemoteError(body.error ?? `la fuente respondió HTTP ${response.status}`, response.status);
+  if (!response.ok) throw new FederationRemoteError(
+    body.error ?? `la fuente respondió HTTP ${response.status}`,
+    response.status,
+    body as Record<string, unknown>,
+  );
   return body;
 }
 
@@ -566,6 +572,177 @@ export function replicaMedia(store: Store, subscription: string): {
     .map((row) => ({ path: row.source_path, hash: row.hash, mediaType: row.media_type, byteSize: row.byte_size }));
 }
 
+export interface FederationProposalOutboxItem {
+  id: string;
+  subscription: string;
+  originId: string;
+  block: string;
+  baseRevision: string;
+  baseContent: string;
+  proposedContent: string;
+  purpose: string;
+  status: 'queued' | 'sent' | 'conflicted';
+  remoteProposal: string | null;
+  currentRevision: string | null;
+  currentContent: string | null;
+  attempts: number;
+  lastError: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface ProposalOutboxRow {
+  id: string; subscription_id: string; origin_id: string; source_block_id: string;
+  base_revision: string; base_content: string; proposed_content: string; purpose: string;
+  contributor_instance: string; contributor_id: string; contributor_name: string;
+  contributor_kind: 'human' | 'agent'; status: FederationProposalOutboxItem['status'];
+  remote_proposal_id: string | null; current_revision: string | null; current_content: string | null;
+  attempts: number; last_error: string | null; created_at: number; updated_at: number;
+}
+
+const outboxItem = (row: ProposalOutboxRow): FederationProposalOutboxItem => ({
+  id: row.id,
+  subscription: row.subscription_id,
+  originId: row.origin_id,
+  block: row.source_block_id,
+  baseRevision: row.base_revision,
+  baseContent: row.base_content,
+  proposedContent: row.proposed_content,
+  purpose: row.purpose,
+  status: row.status,
+  remoteProposal: row.remote_proposal_id,
+  currentRevision: row.current_revision,
+  currentContent: row.current_content,
+  attempts: row.attempts,
+  lastError: row.last_error,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+export function federationProposalOutbox(store: Store, subscription: string): FederationProposalOutboxItem[] {
+  return (store.db.prepare(`SELECT * FROM federation_proposal_outbox
+    WHERE subscription_id=? ORDER BY created_at,id`).all(subscription) as unknown as ProposalOutboxRow[])
+    .map(outboxItem);
+}
+
+export function queueFederatedProposal(input: {
+  store: Store;
+  subscription: string;
+  originId: string;
+  block: string;
+  revision: string;
+  content: string;
+  purpose: string;
+  contributor: { id: string; name: string; kind: 'human' | 'agent' };
+}): FederationProposalOutboxItem {
+  const subscription = federationSubscription(input.store, input.subscription);
+  if (subscription === null) throw new Error('la suscripción no existe');
+  if (subscription.status !== 'active') throw new Error('la suscripción ya no está activa');
+  if (!subscription.permissions.includes('contribute')) {
+    throw new Error('esta invitación federada no concede contribuciones');
+  }
+  const replica = input.store.db.prepare(`SELECT source_revision,content FROM federated_replica_blocks
+    WHERE subscription_id=? AND source_block_id=?`).get(subscription.id, input.block) as
+    { source_revision: string | null; content: string } | undefined;
+  if (replica === undefined) throw new Error('el bloque no pertenece a esta réplica');
+  if (replica.source_revision === null || replica.source_revision !== input.revision) {
+    throw new Error('la revisión propuesta no coincide con la réplica local');
+  }
+  const local = input.store.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?').get(
+    input.store.graphId,
+  ) as { federation_id: string } | undefined;
+  if (local === undefined) throw new Error('esta VERA no tiene identidad federada');
+  const existing = input.store.db.prepare(`SELECT * FROM federation_proposal_outbox
+    WHERE subscription_id=? AND origin_id=?`).get(subscription.id, input.originId) as ProposalOutboxRow | undefined;
+  if (existing !== undefined) {
+    if (existing.source_block_id !== input.block || existing.base_revision !== input.revision ||
+      existing.proposed_content !== input.content || existing.purpose !== input.purpose ||
+      existing.contributor_id !== input.contributor.id) {
+      throw new Error('ese origen de propuesta ya nombra otra edición');
+    }
+    return outboxItem(existing);
+  }
+  const now = Date.now();
+  const id = `federation-outbox:${randomUUID()}`;
+  input.store.db.prepare(`INSERT INTO federation_proposal_outbox
+    (id,subscription_id,origin_id,source_block_id,base_revision,base_content,proposed_content,purpose,
+     contributor_instance,contributor_id,contributor_name,contributor_kind,status,remote_proposal_id,
+     current_revision,current_content,attempts,last_error,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'queued',NULL,NULL,NULL,0,NULL,?,?)`).run(
+    id, subscription.id, input.originId, input.block, input.revision, replica.content, input.content, input.purpose,
+    local.federation_id, input.contributor.id, input.contributor.name, input.contributor.kind, now, now,
+  );
+  return federationProposalOutbox(input.store, subscription.id).find((one) => one.id === id)!;
+}
+
+export async function deliverFederatedProposalOutbox(input: {
+  store: Store; item: string;
+}): Promise<FederationProposalOutboxItem> {
+  const row = input.store.db.prepare('SELECT * FROM federation_proposal_outbox WHERE id=?')
+    .get(input.item) as ProposalOutboxRow | undefined;
+  if (row === undefined) throw new Error('la propuesta en salida no existe');
+  if (row.status !== 'queued') return outboxItem(row);
+  const subscription = federationSubscription(input.store, row.subscription_id);
+  if (subscription === null || subscription.status !== 'active') throw new Error('la suscripción ya no está activa');
+  const replica = input.store.db.prepare(`SELECT source_revision,content FROM federated_replica_blocks
+    WHERE subscription_id=? AND source_block_id=?`).get(row.subscription_id, row.source_block_id) as
+    { source_revision: string | null; content: string } | undefined;
+  if (replica === undefined || replica.source_revision !== row.base_revision) {
+    input.store.db.prepare(`UPDATE federation_proposal_outbox SET status='conflicted',current_revision=?,
+      current_content=?,last_error='la fuente cambió desde la revisión base',updated_at=? WHERE id=?`).run(
+      replica?.source_revision ?? null, replica?.content ?? null, Date.now(), row.id,
+    );
+    return federationProposalOutbox(input.store, row.subscription_id).find((one) => one.id === row.id)!;
+  }
+  const held = input.store.db.prepare('SELECT secret FROM federation_subscription_secrets WHERE subscription_id=?')
+    .get(subscription.id) as { secret: string } | undefined;
+  if (held === undefined) throw new Error('la suscripción perdió su credencial local');
+  try {
+    const result = await remoteJson<{ status: 'awaiting_review' | 'duplicate'; proposal: string; page: string }>(
+      subscription.sourceOrigin,
+      `/federation/surfaces/${encodeURIComponent(subscription.sourceSlug)}/proposals`,
+      held.secret,
+      {
+        method: 'POST',
+        body: {
+          originId: row.origin_id,
+          block: row.source_block_id,
+          revision: row.base_revision,
+          content: row.proposed_content,
+          purpose: row.purpose,
+          contributor: { instance: row.contributor_instance, participant: row.contributor_id,
+            name: row.contributor_name, kind: row.contributor_kind },
+        },
+      },
+    );
+    input.store.db.prepare(`UPDATE federation_proposal_outbox SET status='sent',remote_proposal_id=?,
+      attempts=attempts+1,last_error=NULL,updated_at=? WHERE id=?`).run(result.proposal, Date.now(), row.id);
+  } catch (error) {
+    const remoteCurrent = error instanceof FederationRemoteError && error.httpStatus === 409 &&
+      error.body['current'] !== null && typeof error.body['current'] === 'object'
+      ? error.body['current'] as Record<string, unknown> : null;
+    if (remoteCurrent !== null) {
+      input.store.db.prepare(`UPDATE federation_proposal_outbox SET status='conflicted',current_revision=?,
+        current_content=?,attempts=attempts+1,last_error=?,updated_at=? WHERE id=?`).run(
+        typeof remoteCurrent['revision'] === 'string' ? remoteCurrent['revision'] : null,
+        typeof remoteCurrent['content'] === 'string' ? remoteCurrent['content'] : null,
+        error instanceof Error ? error.message : String(error), Date.now(), row.id,
+      );
+    } else {
+      input.store.db.prepare(`UPDATE federation_proposal_outbox SET attempts=attempts+1,last_error=?,updated_at=?
+        WHERE id=?`).run(error instanceof Error ? error.message : String(error), Date.now(), row.id);
+    }
+  }
+  return federationProposalOutbox(input.store, row.subscription_id).find((one) => one.id === row.id)!;
+}
+
+export async function flushFederatedProposalOutbox(store: Store, subscription: string): Promise<FederationProposalOutboxItem[]> {
+  for (const item of federationProposalOutbox(store, subscription).filter((one) => one.status === 'queued')) {
+    await deliverFederatedProposalOutbox({ store, item: item.id });
+  }
+  return federationProposalOutbox(store, subscription);
+}
+
 export async function submitFederatedProposal(input: {
   store: Store;
   subscription: string;
@@ -576,40 +753,16 @@ export async function submitFederatedProposal(input: {
   purpose: string;
   contributor: { id: string; name: string; kind: 'human' | 'agent' };
 }): Promise<{ status: 'awaiting_review' | 'duplicate'; proposal: string; page: string }> {
-  const subscription = federationSubscription(input.store, input.subscription);
-  if (subscription === null) throw new Error('la suscripción no existe');
-  if (subscription.status !== 'active') throw new Error('la suscripción ya no está activa');
-  if (!subscription.permissions.includes('contribute')) {
-    throw new Error('esta invitación federada no concede contribuciones');
+  const queued = queueFederatedProposal(input);
+  const delivered = await deliverFederatedProposalOutbox({ store: input.store, item: queued.id });
+  if (delivered.status !== 'sent' || delivered.remoteProposal === null) {
+    throw new Error(delivered.lastError ?? 'la propuesta quedó pendiente de entrega');
   }
-  const replica = input.store.db.prepare(`SELECT source_page_id,source_revision,content
-    FROM federated_replica_blocks WHERE subscription_id=? AND source_block_id=?`).get(
-    subscription.id, input.block,
-  ) as { source_page_id: string; source_revision: string | null; content: string } | undefined;
-  if (replica === undefined) throw new Error('el bloque no pertenece a esta réplica');
-  if (replica.source_revision === null || replica.source_revision !== input.revision) {
-    throw new Error('la revisión propuesta no coincide con la réplica local');
-  }
-  const held = input.store.db.prepare('SELECT secret FROM federation_subscription_secrets WHERE subscription_id=?')
-    .get(subscription.id) as { secret: string } | undefined;
-  if (held === undefined) throw new Error('la suscripción perdió su credencial local');
-  const local = input.store.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?').get(
-    input.store.graphId,
-  ) as { federation_id: string } | undefined;
-  if (local === undefined) throw new Error('esta VERA no tiene identidad federada');
-  return remoteJson(subscription.sourceOrigin,
-    `/federation/surfaces/${encodeURIComponent(subscription.sourceSlug)}/proposals`, held.secret, {
-      method: 'POST',
-      body: {
-        originId: input.originId,
-        block: input.block,
-        revision: input.revision,
-        content: input.content,
-        purpose: input.purpose,
-        contributor: { instance: local.federation_id, participant: input.contributor.id,
-          name: input.contributor.name, kind: input.contributor.kind },
-      },
-    });
+  const page = input.store.db.prepare(`SELECT source_page_id FROM federated_replica_blocks
+    WHERE subscription_id=? AND source_block_id=?`).get(input.subscription, input.block) as
+    { source_page_id: string } | undefined;
+  return { status: queued.status === 'sent' ? 'duplicate' : 'awaiting_review',
+    proposal: delivered.remoteProposal, page: page?.source_page_id ?? '' };
 }
 
 export function admitFederatedParticipant(store: Store, graph: VeraGraph, input: {

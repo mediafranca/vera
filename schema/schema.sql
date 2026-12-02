@@ -613,6 +613,33 @@ CREATE TABLE IF NOT EXISTS federation_applied_operations (
     UNIQUE (subscription_id, source_sequence)
 ) STRICT;
 
+-- S8b: una contribución nacida sin red conserva base, intención y autoría. La
+-- réplica sólo la entrega después de reconciliar; una base desplazada queda
+-- como conflicto visible y nunca se reenvía a ciegas.
+CREATE TABLE IF NOT EXISTS federation_proposal_outbox (
+    id                   TEXT PRIMARY KEY,
+    subscription_id      TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    origin_id            TEXT NOT NULL,
+    source_block_id      TEXT NOT NULL,
+    base_revision        TEXT NOT NULL,
+    base_content         TEXT NOT NULL,
+    proposed_content     TEXT NOT NULL,
+    purpose              TEXT NOT NULL,
+    contributor_instance TEXT NOT NULL,
+    contributor_id       TEXT NOT NULL,
+    contributor_name     TEXT NOT NULL,
+    contributor_kind     TEXT NOT NULL CHECK (contributor_kind IN ('human', 'agent')),
+    status               TEXT NOT NULL CHECK (status IN ('queued', 'sent', 'conflicted')),
+    remote_proposal_id   TEXT,
+    current_revision     TEXT,
+    current_content      TEXT,
+    attempts             INTEGER NOT NULL DEFAULT 0,
+    last_error           TEXT,
+    created_at           INTEGER NOT NULL,
+    updated_at           INTEGER NOT NULL,
+    UNIQUE (subscription_id, origin_id)
+) STRICT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_space_grant
     ON access_grants(space_id, participant_id) WHERE status = 'active';
 

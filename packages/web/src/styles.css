@@ -13726,6 +13726,21 @@ html[data-working-slow='true']::after {
 .federated-edit-panel > input { width: min(100%, 42rem); }
 .federated-edit-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 .federated-proposal-sent { margin: .35rem 0; color: var(--accent); }
+.federated-outbox { margin-block: .6rem; padding: .6rem .75rem; border: 1px solid var(--rule); border-radius: .5rem; }
+.federated-outbox > summary { cursor: pointer; color: var(--accent); }
+.federated-outbox.conflicted { border-color: var(--danger); }
+.federated-outbox.conflicted > summary { color: var(--danger); }
+.federated-conflict-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .65rem; border: 1px solid var(--rule); border-radius: .45rem; overflow: clip; }
+.federated-conflict-split section { min-width: 0; padding: .7rem; background: var(--bg); }
+.federated-conflict-split section + section { border-inline-start: 1px solid var(--rule); }
+.federated-conflict-split pre,
+.federated-conflict-base pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
+.federated-conflict-base { margin-top: .5rem; color: var(--text-dim); }
+.federated-conflict-base > summary { cursor: pointer; font-size: .82em; }
+@media (max-width: 56rem) {
+  .federated-conflict-split { grid-template-columns: 1fr; }
+  .federated-conflict-split section + section { border-inline-start: 0; border-block-start: 1px solid var(--rule); }
+}
 @media (max-width: 640px) {
   .federated-page-custody { grid-template-columns: 1fr; }
   .federated-page-custody .settings-action { grid-column: 1; grid-row: auto; justify-self: start; }

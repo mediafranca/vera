@@ -1979,6 +1979,37 @@ const addFederationConvergenceReceipts: Migration = {
   },
 };
 
+/** 55 — bandeja durable de salida y detección de divergencia para S8b. */
+const addFederationProposalOutbox: Migration = {
+  version: 55,
+  name: 'bandeja de propuestas federadas',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS federation_proposal_outbox (
+      id TEXT PRIMARY KEY,
+      subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+      origin_id TEXT NOT NULL,
+      source_block_id TEXT NOT NULL,
+      base_revision TEXT NOT NULL,
+      base_content TEXT NOT NULL,
+      proposed_content TEXT NOT NULL,
+      purpose TEXT NOT NULL,
+      contributor_instance TEXT NOT NULL,
+      contributor_id TEXT NOT NULL,
+      contributor_name TEXT NOT NULL,
+      contributor_kind TEXT NOT NULL CHECK (contributor_kind IN ('human','agent')),
+      status TEXT NOT NULL CHECK (status IN ('queued','sent','conflicted')),
+      remote_proposal_id TEXT,
+      current_revision TEXT,
+      current_content TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (subscription_id,origin_id)
+    ) STRICT`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2034,6 +2065,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addFederationSubscriptionLifecycle,
   addFederatedContributions,
   addFederationConvergenceReceipts,
+  addFederationProposalOutbox,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

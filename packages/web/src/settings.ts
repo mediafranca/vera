@@ -574,6 +574,7 @@ interface FederationSubscriptionView {
   observedCursor: number; observedOperation: string | null; manifestDigest: string;
   lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
   createdAt: number; pages?: number;
+  outbox?: { queued: number; sent: number; conflicted: number };
   convergence?: null | {
     id: string; strategy: string; fromCursor: number; toCursor: number;
     manifestDigest: string; operationCount: number;
@@ -1257,7 +1258,7 @@ function federationSubscriptionsAdministration(
     `${subscriptions.length} ${subscriptions.length === 1 ? 'suscripción' : 'suscripciones'}`));
   const body = document.createElement('div'); body.className = 'sharing-space-body';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'Cada réplica conserva su origen, revisión y frescura. Vive separada de tus páginas: leerla o anotarla localmente nunca escribe en la VERA fuente.';
+  explanation.textContent = 'Aquí gobiernas la suscripción. Sus páginas habitan el grafo y la búsqueda normales con su procedencia visible; leerlas o anotarlas localmente nunca escribe en la VERA fuente.';
   body.append(explanation);
 
   const list = document.createElement('div'); list.className = 'federation-subscription-list';
@@ -1284,7 +1285,9 @@ function federationSubscriptionsAdministration(
     const facts = document.createElement('p'); facts.className = 'settings-note';
     const convergence = subscription.convergence == null ? ''
       : ` · ${subscription.convergence.strategy} · ${subscription.convergence.operationCount} operaciones · cursor ${subscription.convergence.fromCursor}→${subscription.convergence.toCursor}`;
-    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${convergence}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+    const outbox = subscription.outbox === undefined ? ''
+      : ` · salida ${subscription.outbox.queued} en espera / ${subscription.outbox.conflicted} en conflicto`;
+    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${convergence}${outbox}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {

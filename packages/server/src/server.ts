@@ -360,9 +360,11 @@ import {
   admitFederatedParticipant,
   federationConvergenceRounds,
   federationInvitations,
+  federationProposalOutbox,
   federationSubscription,
   federationSubscriptions,
   followFederatedSurface,
+  flushFederatedProposalOutbox,
   issueFederationInvitation,
   refreshFederatedSurface,
   replicaMedia,
@@ -370,9 +372,10 @@ import {
   replicaRetirements,
   resolveFederationInvitation,
   revokeFederationInvitation,
+  queueFederatedProposal,
+  deliverFederatedProposalOutbox,
   snapshotForSurface,
   stopFederatedSurface,
-  submitFederatedProposal,
   type FederationPermission,
 } from './federated-subscription.ts';
 import {
@@ -5629,7 +5632,31 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         ...subscription,
         pages: replicaPages(store, subscription.id).length,
         convergence: federationConvergenceRounds(store, subscription.id)[0] ?? null,
+        outbox: federationProposalOutbox(store, subscription.id).reduce((count, item) => ({
+          ...count, [item.status]: count[item.status] + 1,
+        }), { queued: 0, sent: 0, conflicted: 0 }),
       })) });
+      return;
+    }
+
+    if (request.method === 'GET' && path === '/federation/pages') {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const pages = store.db.prepare(`SELECT p.subscription_id AS subscriptionId,
+          p.source_page_id AS sourcePageId, p.title, p.visibility,
+          s.source_name AS sourceName, s.source_instance AS sourceInstance,
+          count(b.source_block_id) AS blockCount
+        FROM federated_replica_pages p
+        JOIN federation_subscriptions s ON s.id=p.subscription_id
+        LEFT JOIN federated_replica_blocks b
+          ON b.subscription_id=p.subscription_id AND b.source_page_id=p.source_page_id
+        WHERE s.status='active'
+        GROUP BY p.subscription_id,p.source_page_id,p.title,p.visibility,s.source_name,s.source_instance
+        ORDER BY p.title COLLATE NOCASE, p.source_page_id`).all() as Array<{
+          subscriptionId: string; sourcePageId: string; title: string;
+          visibility: 'private' | 'public'; sourceName: string; sourceInstance: string; blockCount: number;
+        }>;
+      send(response, 200, { pages });
       return;
     }
 
@@ -5664,6 +5691,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         })),
         retirements: replicaRetirements(store, id),
         convergence: federationConvergenceRounds(store, id),
+        outbox: federationProposalOutbox(store, id),
       });
       return;
     }
@@ -5684,9 +5712,19 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         }
         const contributor = graph.owner === null ? undefined : graph.participant(graph.owner);
         if (contributor === undefined) throw new Error('esta VERA no tiene una persona dueña que pueda firmar la propuesta');
-        const result = await submitFederatedProposal({ store, subscription: id, originId, block, revision,
+        const queued = queueFederatedProposal({ store, subscription: id, originId, block, revision,
           content, purpose, contributor: { id: contributor.id, name: contributor.name, kind: contributor.kind } });
-        send(response, 201, result);
+        const delivered = await deliverFederatedProposalOutbox({ store, item: queued.id });
+        const page = replicaPages(store, id).find((one) => one.blocks.some((oneBlock) => oneBlock.id === block))?.id ?? '';
+        if (delivered.status === 'sent') {
+          send(response, 201, { status: queued.status === 'sent' ? 'duplicate' : 'awaiting_review',
+            proposal: delivered.remoteProposal, page, outbox: delivered });
+        } else if (delivered.status === 'conflicted') {
+          send(response, 409, { error: 'la fuente cambió; concilia su estado actual con tu propuesta',
+            status: 'conflicted', page, outbox: delivered });
+        } else {
+          send(response, 202, { status: 'queued', page, outbox: delivered });
+        }
       } catch (error) {
         send(response, error instanceof Error && /atrás|revisión/.test(error.message) ? 409 : 400,
           { error: error instanceof Error ? error.message : String(error) });
@@ -5700,7 +5738,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const id = decodeURIComponent(path.split('/')[3] ?? '');
       try {
         const subscription = await refreshFederatedSurface({ store, objectsRoot, subscription: id });
-        send(response, 200, { subscription, pages: replicaPages(store, id) });
+        const outbox = await flushFederatedProposalOutbox(store, id);
+        send(response, 200, { subscription, pages: replicaPages(store, id), outbox });
       } catch (error) {
         send(response, 409, { error: error instanceof Error ? error.message : String(error),
           subscription: federationSubscription(store, id) });

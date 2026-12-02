@@ -87,6 +87,7 @@ import {
 } from './graph/render3d.ts';
 import { cleanupGraphD4, graphD4Camera, renderGraphD4 } from './graph/renderD4.ts';
 import { journalsInMap } from './graph/journals.ts';
+import type { GraphData } from './graph/types.ts';
 import { journalPageAtViewport } from './journal-focus.ts';
 import { mapEmbeddingSource } from './map-embedding.ts';
 import { activatePageShareFromLocation, isPageShareRoute } from './page-share.ts';
@@ -192,6 +193,23 @@ let mapPanelOpen = false;
 
 let tokens = loadTokens();
 let pages: PageSummary[] = [];
+const federatedPageRoutes = new Map<string, {
+  subscription: string; sourcePage: string; title: string; sourceName: string; sourceInstance: string; blockCount: number;
+}>();
+let federatedGraphContext: {
+  view: FederatedReplicaView; current: FederatedReplicaView['pages'][number];
+} | null = null;
+
+const searchablePages = (): PageSummary[] => [
+  ...pages,
+  ...[...federatedPageRoutes.entries()].map(([id, route]) => ({
+    id,
+    title: route.title,
+    visibility: 'private' as const,
+    blockCount: route.blockCount,
+    linkCount: 0,
+  })),
+];
 
 /** La apertura vigente; una respuesta tardía de la anterior no puede tocarla. */
 let opening = 0;
@@ -1102,6 +1120,17 @@ async function openPage(
     delivered?: PageView;
   } = {},
 ): Promise<void> {
+  const federated = federatedPageRoutes.get(id);
+  if (federated !== undefined) {
+    const route = `/replicas/${encodeURIComponent(federated.subscription)}/pages/${encodeURIComponent(federated.sourcePage)}`;
+    if (!options.fromUrl && window.location.pathname !== route) {
+      if (options.replaceRoute) window.history.replaceState({}, '', route);
+      else window.history.pushState({}, '', route);
+    }
+    await openFederatedReplica(federated.subscription, federated.sourcePage);
+    return;
+  }
+  federatedGraphContext = null;
   const thisOpening = ++opening;
   pageDelivery?.abort();
   const delivery = new AbortController();
@@ -2256,7 +2285,7 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
   pageDelivery?.abort(); pageDelivery = null;
   graphDelivery?.abort();
   workspace.activePage = null; workspace.focusRoot = null; openView = null; replica = null;
-  closeSettings(); setSpecialSurface(true);
+  closeSettings(); setSpecialSurface(false);
   const host = $('#text');
   const loading = document.createElement('p'); loading.className = 'settings-note';
   loading.textContent = 'Leyendo la réplica local…'; host.replaceChildren(loading);
@@ -2265,6 +2294,9 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     const sourcePage = view.pages.find((page) => page.id === sourcePageId);
     if (sourcePage === undefined) throw new Error('la página ya no está en esta réplica');
     const page = replicaAsPage(view, sourcePage);
+    federatedGraphContext = { view, current: sourcePage };
+    workspace.activePage = page.id;
+    openView = page;
     nameWindow(`${sourcePage.title} · réplica`);
     renderOutliner(host, page, callbacksFor(page), null, null, true, false);
     if (view.subscription.permissions.includes('contribute')) {
@@ -2278,13 +2310,71 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     const facts = document.createElement('span');
     facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${view.subscription.freshness}`;
     const back = document.createElement('a'); back.className = 'settings-action'; back.href = '/compartir';
-    back.textContent = 'Volver a superficies';
+    back.textContent = 'Gobernar superficie';
     custody.append(label, facts, back); host.prepend(custody);
+    drawFederatedReplicaGraph(view, sourcePage);
   } catch (error) {
     const failure = document.createElement('p'); failure.className = 'participant-profile-error';
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.';
     host.replaceChildren(failure);
   }
+}
+
+function drawFederatedReplicaGraph(
+  view: FederatedReplicaView,
+  current: FederatedReplicaView['pages'][number],
+): void {
+  if (workspace.layout === 'text_only') return;
+  const container = document.querySelector<HTMLElement>('#graph');
+  if (container === null) return;
+  const identity = (page: string): string => `federated:${view.subscription.id}:${page}`;
+  const byTitle = new Map(view.pages.map((page) => [page.title.toLocaleLowerCase('es'), page]));
+  const pairs = new Set<string>();
+  const links: GraphData['links'] = [];
+  const degree = new Map(view.pages.map((page) => [page.id, 0]));
+  for (const page of view.pages) {
+    for (const block of page.blocks) {
+      for (const match of block.content.matchAll(/\[\[([^\]]+)\]\]/g)) {
+        const target = byTitle.get((match[1] ?? '').trim().toLocaleLowerCase('es'));
+        if (target === undefined || target.id === page.id) continue;
+        const ordered = [page.id, target.id].sort();
+        const key = `${ordered[0]}\u0000${ordered[1]}`;
+        if (pairs.has(key)) continue;
+        pairs.add(key);
+        links.push({ source: identity(page.id), target: identity(target.id), block: block.id, kind: 'reference' });
+        degree.set(page.id, (degree.get(page.id) ?? 0) + 1);
+        degree.set(target.id, (degree.get(target.id) ?? 0) + 1);
+      }
+    }
+  }
+  const data: GraphData = {
+    nodes: view.pages.map((page) => ({
+      id: identity(page.id), name: page.title, central: page.id === current.id,
+      degree: degree.get(page.id) ?? 0, blockCount: page.blocks.length,
+      properties: { procedencia: view.subscription.sourceName, instancia: view.subscription.sourceInstance },
+    })),
+    links,
+  };
+  const controls = container.querySelector<HTMLElement>('#map-controls');
+  const trail = container.querySelector<HTMLElement>('#map-trail');
+  controls?.remove(); trail?.remove();
+  cleanupGraph3D(); cleanupGraphD4();
+  selectNode(identity(current.id));
+  renderGraph(container, data, (title) => {
+    const target = byTitle.get(title.toLocaleLowerCase('es'));
+    if (target === undefined) return;
+    const route = `/replicas/${encodeURIComponent(view.subscription.id)}/pages/${encodeURIComponent(target.id)}`;
+    window.history.pushState({}, '', route);
+    void openFederatedReplica(view.subscription.id, target.id).then(() => {
+      if (isPhone()) setLayout('text_only');
+    });
+  }, {
+    dark: workspace.scheme === 'dark', history: [], showEdges: true, showTitles: true,
+    graphBalance: workspace.graphBalance,
+    fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() || 'system-ui, sans-serif',
+  });
+  if (controls !== null) container.append(controls);
+  if (trail !== null) container.append(trail);
 }
 
 function decorateFederatedContributions(host: HTMLElement, view: FederatedReplicaView,
@@ -2294,6 +2384,35 @@ function decorateFederatedContributions(host: HTMLElement, view: FederatedReplic
     const row = host.querySelector<HTMLElement>(`.block[data-id="${CSS.escape(block.id)}"]`);
     const body = row?.querySelector<HTMLElement>('.body');
     if (body === null || body === undefined) continue;
+    const pending = view.outbox.findLast((item) => item.block === block.id && item.status !== 'sent');
+    if (pending !== undefined) {
+      const state = document.createElement('details'); state.className = `federated-outbox ${pending.status}`;
+      const summary = document.createElement('summary');
+      summary.textContent = pending.status === 'queued'
+        ? 'Cambio guardado localmente · pendiente de conexión'
+        : 'La fuente cambió · conciliación pendiente';
+      const purpose = document.createElement('p'); purpose.textContent = pending.purpose;
+      state.append(summary, purpose);
+      if (pending.status === 'conflicted') {
+        const comparison = document.createElement('div'); comparison.className = 'federated-conflict-split';
+        for (const [label, content] of [
+          ['Estado actual de la fuente', pending.currentContent ?? 'La página ya no está disponible'],
+          ['Tu propuesta', pending.proposedContent],
+        ] as const) {
+          const version = document.createElement('section');
+          const heading = document.createElement('strong'); heading.textContent = label;
+          const text = document.createElement('pre'); text.textContent = content;
+          version.append(heading, text); comparison.append(version);
+        }
+        state.append(comparison);
+        const base = document.createElement('details'); base.className = 'federated-conflict-base';
+        const baseSummary = document.createElement('summary'); baseSummary.textContent = 'Ver base común';
+        const baseText = document.createElement('pre'); baseText.textContent = pending.baseContent;
+        base.append(baseSummary, baseText); state.append(base);
+      }
+      body.append(state);
+      continue;
+    }
     const propose = document.createElement('button'); propose.type = 'button';
     propose.className = 'federated-propose'; propose.textContent = 'Proponer cambio';
     propose.onclick = () => {
@@ -2321,7 +2440,9 @@ function decorateFederatedContributions(host: HTMLElement, view: FederatedReplic
           });
           panel.replaceChildren();
           const notice = document.createElement('p'); notice.className = 'federated-proposal-sent';
-          notice.textContent = `Propuesta enviada a ${view.subscription.sourceName}; espera revisión en la VERA fuente.`;
+          notice.textContent = made.status === 'queued'
+            ? 'Cambio guardado en esta VERA; se enviará después de reconciliar la fuente.'
+            : `Propuesta enviada a ${view.subscription.sourceName}; espera revisión en la VERA fuente.`;
           panel.append(notice);
         } catch (error) {
           send.disabled = false; cancel.disabled = false;
@@ -2612,6 +2733,7 @@ function reconcileTrace(all: readonly PageSummary[]): void {
 }
 
 async function loadPages(): Promise<void> {
+  if (!isAnybody()) void refreshFederatedPageIndex();
   /*
    * El índice de la última vez, y sin esperar a nadie.
    *
@@ -2692,9 +2814,29 @@ async function loadPages(): Promise<void> {
   }
 }
 
+async function refreshFederatedPageIndex(): Promise<void> {
+  try {
+    const index = await api.federationPages();
+    federatedPageRoutes.clear();
+    for (const page of index.pages) {
+      const id = `federated:${page.subscriptionId}:${page.sourcePageId}`;
+      federatedPageRoutes.set(id, {
+        subscription: page.subscriptionId,
+        sourcePage: page.sourcePageId,
+        title: page.title,
+        sourceName: page.sourceName,
+        sourceInstance: page.sourceInstance,
+        blockCount: page.blockCount,
+      });
+    }
+  } catch {
+    // El índice local sigue siendo utilizable si la administración federada no responde.
+  }
+}
+
 /** Abrir por título es lo que hace un [[enlace]]. */
 async function openTitle(title: string, gesture: NavigationGesture): Promise<void> {
-  const found = pages.find((page) => page.title.toLowerCase() === title.toLowerCase());
+  const found = searchablePages().find((page) => page.title.toLowerCase() === title.toLowerCase());
   if (found !== undefined) {
     await openPage(found.id, null, { gesture });
     return;
@@ -3396,6 +3538,10 @@ function setMapBusy(working: boolean): void {
 }
 
 async function drawGraph(reach = 1): Promise<void> {
+  if (federatedGraphContext !== null) {
+    drawFederatedReplicaGraph(federatedGraphContext.view, federatedGraphContext.current);
+    return;
+  }
   const graphFocus = journalMapPage ?? workspace.activePage;
   if (graphFocus === null) return;
   const container = $('#graph');
@@ -4124,7 +4270,7 @@ async function openSearchResults(text: string, push = true): Promise<void> {
   // Otra búsqueda pudo reemplazar ésta mientras llegaba la red.
   if (new URL(window.location.href).searchParams.get('q')?.trim() !== query) return;
 
-  const found = pageSearchResults(query, pages, hits);
+  const found = pageSearchResults(query, searchablePages(), hits);
   status.textContent = found.length === 0
     ? `No hay resultados para “${query}”.`
     : `${found.length} ${found.length === 1 ? 'página' : 'páginas'} para “${query}”.`;
@@ -4142,7 +4288,10 @@ async function openSearchResults(text: string, push = true): Promise<void> {
     const evidence = document.createElement('span');
     evidence.className = 'search-page-excerpt';
     const count = result.matches === 1 ? '1 coincidencia interna' : `${result.matches} coincidencias internas`;
-    evidence.innerHTML = renderMarkdown(result.excerpt === null ? count : `${result.excerpt} · ${count}`);
+    const federated = federatedPageRoutes.get(result.page.id);
+    evidence.innerHTML = renderMarkdown(federated !== undefined
+      ? `Réplica de ${federated.sourceName} · ${federated.sourceInstance}`
+      : result.excerpt === null ? count : `${result.excerpt} · ${count}`);
     link.append(heading, evidence);
     link.addEventListener('click', () => {
       barInput.value = '';
@@ -4211,7 +4360,7 @@ function wireSearch(): void {
    * más larga a la lista.
    */
   const suggest = (text: string, hits: readonly Hit[] = []): void => {
-    const suggestions = pageSearchResults(text, pages, hits).slice(0, 24);
+    const suggestions = pageSearchResults(text, searchablePages(), hits).slice(0, 24);
     results.innerHTML = '';
     for (const suggestion of suggestions) {
       const page = suggestion.page;
@@ -4224,7 +4373,9 @@ function wireSearch(): void {
       const count = suggestion.matches === 1 ? '1 coincidencia' : `${suggestion.matches} coincidencias`;
       const excerpt =
         suggestion.excerpt === null
-          ? isDay(page.title)
+          ? federatedPageRoutes.has(page.id)
+            ? `réplica de ${federatedPageRoutes.get(page.id)?.sourceName ?? 'otra VERA'}`
+            : isDay(page.title)
             ? 'un día de la bitácora'
             : 'página'
           : `${suggestion.excerpt} · ${count}`;
@@ -4298,7 +4449,7 @@ function wireSearch(): void {
       }
       if (turn !== searchTurn || input.value.trim() !== text) return;
 
-      const complete = pageSearchResults(text, pages, hits);
+      const complete = pageSearchResults(text, searchablePages(), hits);
       if (complete.length === 0) {
         // Mientras se escribe, una consulta todavía incompleta no es una
         // decisión. Cambiar aquí a la página de resultados vaciaba este campo

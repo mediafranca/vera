@@ -251,6 +251,15 @@ export interface FederatedReplicaView {
   media: { path: string; hash: string; mediaType: string; byteSize: number; url: string }[];
   retirements: { id: string; sourcePageId: string | null; reason: string; observedAt: number;
     sourceRevision: string | null }[];
+  outbox: FederationProposalOutboxItem[];
+}
+
+export interface FederationProposalOutboxItem {
+  id: string; subscription: string; originId: string; block: string;
+  baseRevision: string; baseContent: string; proposedContent: string; purpose: string;
+  status: 'queued' | 'sent' | 'conflicted'; remoteProposal: string | null;
+  currentRevision: string | null; currentContent: string | null;
+  attempts: number; lastError: string | null; createdAt: number; updatedAt: number;
 }
 
 export interface LibrarianSelectionReceipt {
@@ -1328,12 +1337,19 @@ export interface CorpusHealth {
 }
 
 export const api = {
+  federationPages: () => json<{ pages: Array<{
+    subscriptionId: string; sourcePageId: string; title: string; visibility: 'private' | 'public';
+    sourceName: string; sourceInstance: string; blockCount: number;
+  }> }>('/federation/pages'),
   federationReplica: (subscription: string) => json<FederatedReplicaView>(
     `/federation/subscriptions/${encodeURIComponent(subscription)}`,
   ),
   proposeFederatedEdit: (subscription: string, said: {
     originId: string; block: string; revision: string; content: string; purpose: string;
-  }) => json<{ status: 'awaiting_review' | 'duplicate'; proposal: string; page: string }>(
+  }) => json<{
+    status: 'awaiting_review' | 'duplicate' | 'queued'; proposal?: string; page: string;
+    outbox: FederationProposalOutboxItem;
+  }>(
     `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`,
     { method: 'POST', body: JSON.stringify(said) },
   ),
