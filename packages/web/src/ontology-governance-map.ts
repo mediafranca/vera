@@ -245,11 +245,11 @@ export function governanceNodeSize(
 ): { width: number; height: number } {
   const detail = node.details.join(' · ');
   const longest = Math.max(node.title.length, detail.length);
-  const width = Math.min(304, Math.max(190, 58 + longest * 6.2));
-  const innerWidth = width - 30;
+  const width = Math.min(248, Math.max(156, 42 + longest * 5.6));
+  const innerWidth = width - 22;
   const titleLines = wrappedLines(node.title, Math.max(12, Math.floor(innerWidth / 7.2)));
   const detailLines = wrappedLines(detail, Math.max(14, Math.floor(innerWidth / 6.2)));
-  const height = 34 + titleLines * 18 + detailLines * 16 + (editable ? 31 * interfaceScale + 10 : 0);
+  const height = 25 + titleLines * 17 + detailLines * 14 + (editable ? 28 * interfaceScale + 7 : 0);
   return { width, height };
 }
 
@@ -272,14 +272,15 @@ export async function renderOntologyGovernanceMap(
   const graph: ElkNode = {
     id: 'ontology-government',
     layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': 'RIGHT',
+      'elk.algorithm': diagram.edges.length === 0 ? 'box' : 'layered',
+      'elk.direction': 'DOWN',
+      'elk.aspectRatio': '0.68',
       'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.spacing.nodeNode': '48',
-      'elk.spacing.edgeEdge': '14',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '112',
-      'elk.layered.spacing.edgeEdgeBetweenLayers': '14',
-      'elk.padding': '[top=48,left=48,bottom=48,right=48]',
+      'elk.spacing.nodeNode': '20',
+      'elk.spacing.edgeEdge': '10',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '48',
+      'elk.layered.spacing.edgeEdgeBetweenLayers': '10',
+      'elk.padding': '[top=20,left=20,bottom=20,right=20]',
     },
     children: diagram.nodes.map((node) => ({
       id: node.id,

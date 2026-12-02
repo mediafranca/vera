@@ -6329,6 +6329,21 @@ export function renderOutliner(
       );
       rows[0]?.before(made.element);
       for (const row of rows) row.remove();
+      // Un bloque rector recién creado se vuelve fila de la tabla. Si no
+      // trasladamos también el foco, parece desaparecer justo cuando se quiere
+      // seguir completando. En Relaciones, continuar significa declarar la
+      // inversa; desde ahí Tab recorre dominio, rango y los demás atributos.
+      if (focus !== null && made.declaring.has(focus.block)) {
+        const governed = made.element.querySelector<HTMLElement>(
+          `[data-block="${CSS.escape(focus.block)}"]`,
+        );
+        governed?.classList.add('governing-row-revealed');
+        governed?.scrollIntoView({ block: 'center', inline: 'nearest' });
+        if (governing === 'relations') {
+          governed?.querySelector<HTMLElement>('td.governing-col-2[tabindex="0"]')
+            ?.focus({ preventScroll: true });
+        }
+      }
     });
   }
 

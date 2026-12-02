@@ -60,8 +60,10 @@ describe('gobierno ontológico facetado', () => {
   it('edita rótulos multilingües sin cambiar la identidad del bloque', () => {
     assert.match(governing, /function labelsSays/);
     assert.match(governing, /function labelsEdits/);
+    assert.match(governing, /function labelsDisplayFromInput/);
     assert.match(governing, /shows: labelsSays\((?:object|property|relation)\.labels\)/);
     assert.match(governing, /edits: labelsEdits\((?:object|property|relation)\.labels\)/);
+    assert.match(governing, /reflects: labelsDisplayFromInput/);
     assert.match(governing, /es: nombre; en: name/);
     assert.match(governing, /currentKeys\[language\] \?\? `rótulo \$\{language\}`/);
     assert.match(governing, /api\.submitCanonicalBatch\(changes\.map/);
@@ -121,7 +123,7 @@ describe('gobierno ontológico facetado', () => {
       id: 'phone', block: 'phone', kind: 'relations', title: 'dialoga con', details: ['aprobada'],
     }, true, 1.4);
     assert.ok(long.width >= short.width);
-    assert.ok(long.width <= 304);
+    assert.ok(long.width <= 248);
     assert.ok(long.height > short.height);
     assert.ok(phone.height > governanceNodeSize({
       id: 'desktop', block: 'desktop', kind: 'relations', title: 'dialoga con', details: ['aprobada'],
@@ -185,6 +187,21 @@ describe('gobierno ontológico facetado', () => {
     assert.match(styles, /ontology-government-node[\s\S]*?box-sizing: border-box/);
     assert.match(styles, /ontology-government-node[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
     assert.match(styles, /ontology-government-node strong,[\s\S]*?white-space: normal/);
+    assert.match(map, /'elk\.direction': 'DOWN'/);
+    assert.match(map, /'elk\.aspectRatio': '0\.68'/);
+    assert.match(styles, /ontology-government-node[\s\S]*?padding: \.4rem \.5rem/);
+  });
+
+  it('traslada a la tabla el foco de una relación recién declarada', () => {
+    assert.match(outliner, /made\.declaring\.has\(focus\.block\)/);
+    assert.match(outliner, /td\.governing-col-2\[tabindex="0"\]/);
+    assert.match(outliner, /governing-row-revealed/);
+  });
+
+  it('deja quebrar los rótulos en tipografía de interfaz', () => {
+    assert.match(styles, /governing-properties td\.governing-labels[\s\S]*?font-family: var\(--font-ui\)/);
+    assert.match(styles, /governing-properties td\.governing-labels[\s\S]*?white-space: normal/);
+    assert.doesNotMatch(styles, /governing-cols-4 td\.governing-col-1/);
   });
 
   it('conserva el espejo en móvil como alternancia explícita y reversible', () => {

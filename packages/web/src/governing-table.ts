@@ -145,6 +145,11 @@ function labelsEdits(labels: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
+/** Conserva el punto medio en lectura aunque el campo se escriba con punto y coma. */
+function labelsDisplayFromInput(value: string): string {
+  return value.split(/[·;]/u).map((one) => one.trim()).filter(Boolean).join(' · ');
+}
+
 /**
  * Dibuja la tabla de una página que gobierna.
  *
@@ -244,6 +249,12 @@ export async function renderGoverning(
   const rowFor = (table: TableBody, block: string): HTMLTableRowElement => {
     declaring.add(block);
     return rowIn(table, block);
+  };
+
+  const markedCell = (row: HTMLTableRowElement, at: number, className: string): HTMLTableCellElement => {
+    const cell = cellIn(row, at);
+    cell.classList.add(className);
+    return cell;
   };
 
   /** Escribir una propiedad del bloque que declara, o quitarla si queda vacía. */
@@ -377,10 +388,11 @@ export async function renderGoverning(
       ));
 
       editableCell(
-        cellIn(row, at++),
+        markedCell(row, at++, 'governing-labels'),
         {
           shows: labelsSays(object.labels),
           edits: labelsEdits(object.labels),
+          reflects: labelsDisplayFromInput,
           label: 'los rótulos por idioma',
           placeholder: 'sin rótulos',
         },
@@ -395,8 +407,10 @@ export async function renderGoverning(
       );
 
       if (withRole) {
+        const roleCell = cellIn(row, at++);
+        roleCell.classList.add('governing-structural');
         editableCell(
-          cellIn(row, at++),
+          roleCell,
           { shows: object.role ?? '', label: 'qué papel del código cumple', placeholder: '—' },
           put(object.block, 'papel'),
           roles,
@@ -446,18 +460,21 @@ export async function renderGoverning(
       ));
 
       editableCell(
-        cellIn(row, at++),
+        markedCell(row, at++, 'governing-labels'),
         {
           shows: labelsSays(property.labels),
           edits: labelsEdits(property.labels),
+          reflects: labelsDisplayFromInput,
           label: 'los rótulos por idioma',
           placeholder: 'sin rótulos',
         },
         editLabels(property.block, property.labels, property.labelKeys),
       );
 
+      const subjectCell = cellIn(row, at++);
+      subjectCell.classList.add('governing-structural');
       editableCell(
-        cellIn(row, at++),
+        subjectCell,
         { shows: property.subject, label: 'de qué cuelga', placeholder: 'página' },
         put(property.block, 'sujeto'),
         subjects,
@@ -512,8 +529,10 @@ export async function renderGoverning(
       // estaría vacía en las veinticinco filas, y una columna vacía se lee como
       // si faltara algo.
       if (withRole) {
+        const roleCell = cellIn(row, at++);
+        roleCell.classList.add('governing-structural');
         editableCell(
-          cellIn(row, at++),
+          roleCell,
           { shows: property.role ?? '', label: 'qué papel del código cumple', placeholder: '—' },
           put(property.block, 'papel'),
           roles,
@@ -641,10 +660,11 @@ export async function renderGoverning(
         (next) => write({ kind: 'edit_block', block: relation.block, content: next.trim() }),
       ));
       editableCell(
-        cellIn(row, at++),
+        markedCell(row, at++, 'governing-labels'),
         {
           shows: labelsSays(relation.labels),
           edits: labelsEdits(relation.labels),
+          reflects: labelsDisplayFromInput,
           label: 'los rótulos por idioma',
           placeholder: 'sin rótulos',
         },

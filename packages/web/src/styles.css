@@ -6341,9 +6341,9 @@ body.settings-open #text {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: .35rem;
+  gap: .2rem;
   margin: 0;
-  padding: .65rem .75rem;
+  padding: .4rem .5rem;
   border: 1px solid var(--rule);
   border-radius: .45rem;
   border-inline-start: .28rem solid var(--ontology-kind);
@@ -6392,8 +6392,8 @@ body.settings-open #text {
   white-space: normal;
 }
 
-.ontology-government-node strong { font-size: .84rem; line-height: 1.12rem; }
-.ontology-government-node span { color: var(--text-dim); font-size: .7rem; line-height: 1rem; }
+.ontology-government-node strong { font-size: .8rem; line-height: 1.05rem; }
+.ontology-government-node span { color: var(--text-dim); font-size: .68rem; line-height: .9rem; }
 
 .ontology-government-node:hover,
 .ontology-government-node:focus-visible,
@@ -11765,12 +11765,10 @@ html[data-working-slow='true']::after {
  *
  * Se leen en la mono y atenuadas, como se lee el papel, para que no compitan con
  * el nombre ni con la descripción, que son lo que se busca al recorrer la tabla.
- * Sólo en las de propiedades: en la de objetos, la segunda columna lleva las
- * propiedades que constituyen la clase, que sí son contenido.
+ * La clase explícita evita inferir significado desde el número de columna: las
+ * tres facetas tienen hoy anchuras distintas y seguirán evolucionando.
  */
-.governing-properties.governing-cols-4 td.governing-col-1:not(.governing-empty),
-.governing-properties.governing-cols-5 td.governing-col-1:not(.governing-empty),
-.governing-properties.governing-cols-5 td.governing-col-3:not(.governing-empty) {
+.governing-properties td.governing-structural:not(.governing-empty) {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--text-dim);
@@ -11778,6 +11776,16 @@ html[data-working-slow='true']::after {
      como un error. Son palabras cortas y sin espacios; caben enteras o la
      columna está mal repartida, que se arregla arriba y no aquí. */
   white-space: nowrap;
+}
+
+/* Los rótulos son lenguaje humano, no identificadores técnicos. Pueden crecer,
+   quebrarse entre idiomas y conservar el punto medio como pausa visual. */
+.governing-properties td.governing-labels {
+  min-width: 9rem;
+  font-family: var(--font-ui);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /*
