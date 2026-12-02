@@ -177,6 +177,13 @@ describe('credenciales', () => {
   });
 
   it('capture deposita por su puerta pero no abre páginas ni operaciones', async () => {
+    const designs = JSON.stringify({
+      format: 'vera.designs', version: 3, active: 'design:clip', common: [],
+      designs: [{ id: 'design:clip', name: 'Clip', tokens: [
+        { name: '--bg', light: '#f4f1ec', dark: '#181614' },
+      ] }],
+    });
+    assert.equal((await call('/workspace', { method: 'PUT', body: { designTokens: designs } })).status, 200);
     const issued = await call('/agents/credentials', {
       method: 'POST',
       body: { participant: COTITO, scopes: ['capture'], label: 'clipper' },
@@ -191,6 +198,9 @@ describe('credenciales', () => {
       },
     });
     assert.equal(captured.status, 202, JSON.stringify(captured.json));
+    const appearance = await call('/public-designs', { secret });
+    assert.equal(appearance.status, 200, JSON.stringify(appearance.json));
+    assert.deepEqual(JSON.parse(String(appearance.json['designTokens'])), JSON.parse(designs));
     assert.equal((await call('/pages', { secret })).status, 403);
     assert.equal((await submit(
       { kind: 'create_page', title: 'No autorizada por capture', visibility: 'private' },
