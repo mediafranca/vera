@@ -5284,6 +5284,14 @@ pre.copyable-code {
   margin: 0.5em 0;
 }
 
+/* La portada pública de Vera Clip comienza con la marca, no con una captura.
+   El texto alternativo la distingue sin introducir HTML propio en el corpus. */
+.body img[alt='Isotipo de VERA'] {
+  width: 3rem;
+  margin: 0.75rem auto 1.5rem;
+  border-radius: 0;
+}
+
 /* Diagramas Mermaid. Se dibujan dentro de un iframe aislado, y las dos medidas
    del marco las pone `fitFrame` ajustando el dibujo al ancho de la columna: aquí
    sólo se le da sitio y un margen por donde alcanzar el bloque.
