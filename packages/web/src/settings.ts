@@ -1380,7 +1380,8 @@ function federationSubscriptionsAdministration(
   body.append(list, follow); card.append(body); return card;
 }
 
-function federationInvitationAdministration(host: HTMLElement, space: SharedAdministration): HTMLElement {
+function federationInvitationAdministration(host: HTMLElement, space: SharedAdministration,
+  publicOrigin: string): HTMLElement {
   const box = document.createElement('div'); box.className = 'sharing-group federation-invitation';
   const heading = document.createElement('h4'); heading.textContent = 'Compartir con otra VERA';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
@@ -1413,7 +1414,7 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
     try {
       const made = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`, 'POST', {});
       const envelope = JSON.stringify({
-        schema: 'vera.follow-invitation', version: 1, sourceOrigin: location.origin, slug: space.slug,
+        schema: 'vera.follow-invitation', version: 1, sourceOrigin: new URL(publicOrigin).origin, slug: space.slug,
         invitation: made.invitation.id, secret: made.secret, expiresAt: made.invitation.expiresAt,
       }, null, 2);
       const output = document.createElement('textarea'); output.readOnly = true; output.rows = 8; output.value = envelope;
@@ -1483,7 +1484,7 @@ function spaceAdministration(host: HTMLElement, space: SharedAdministration, pag
   })());
   body.append(count, visit, form);
   if (!isPublic) body.append(proposals(host, space, pages), participants(host, space), invitations(host, space), invitationForm(host, space));
-  if (space.status === 'active') body.append(federationInvitationAdministration(host, space));
+  if (space.status === 'active') body.append(federationInvitationAdministration(host, space, publicOrigin));
   else {
     const withdrawn = document.createElement('p'); withdrawn.className = 'settings-note';
     withdrawn.textContent = 'Esta superficie fue retirada de la federación. No puede emitir invitaciones nuevas; las suscripciones existentes purgan su réplica al actualizar.';

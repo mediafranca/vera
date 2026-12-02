@@ -58,6 +58,10 @@ describe('administración de invitaciones', () => {
 describe('suscripción entre VERAs', () => {
   it('emite y acepta un sobre portable sin confundirlo con una invitación humana', () => {
     assert.match(settings, /schema: 'vera\.follow-invitation', version: 1/);
+    assert.match(settings, /sourceOrigin: new URL\(publicOrigin\)\.origin/);
+    assert.match(settings, /federationInvitationAdministration\(host, space, publicOrigin\)/);
+    assert.doesNotMatch(settings,
+      /schema: 'vera\.follow-invitation',[\s\S]{0,120}sourceOrigin: location\.origin/);
     assert.match(settings, /Compartir con otra VERA/);
     assert.match(settings, /Seguir superficie/);
     assert.match(settings, /parsed\['schema'\] !== 'vera\.follow-invitation'/);
