@@ -134,6 +134,14 @@ function labelsSays(labels: Readonly<Record<string, string>>): string {
   return Object.entries(labels)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([language, label]) => `${language}: ${label}`)
+    .join(' · ');
+}
+
+/** La misma lista en la sintaxis cómoda que recibe el campo editable. */
+function labelsEdits(labels: Readonly<Record<string, string>>): string {
+  return Object.entries(labels)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([language, label]) => `${language}: ${label}`)
     .join('; ');
 }
 
@@ -372,6 +380,7 @@ export async function renderGoverning(
         cellIn(row, at++),
         {
           shows: labelsSays(object.labels),
+          edits: labelsEdits(object.labels),
           label: 'los rótulos por idioma',
           placeholder: 'sin rótulos',
         },
@@ -440,6 +449,7 @@ export async function renderGoverning(
         cellIn(row, at++),
         {
           shows: labelsSays(property.labels),
+          edits: labelsEdits(property.labels),
           label: 'los rótulos por idioma',
           placeholder: 'sin rótulos',
         },
@@ -634,6 +644,7 @@ export async function renderGoverning(
         cellIn(row, at++),
         {
           shows: labelsSays(relation.labels),
+          edits: labelsEdits(relation.labels),
           label: 'los rótulos por idioma',
           placeholder: 'sin rótulos',
         },
