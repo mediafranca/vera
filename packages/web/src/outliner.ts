@@ -101,7 +101,7 @@ import {
   withoutTypedOrdinal,
 } from '@vera/core';
 import { renderTrailBand, trailMarks, type TrailMark } from './trail-page.ts';
-import { pendingLine, saySeconds } from './waiting.ts';
+import { countInto, pendingLine, saySeconds } from './waiting.ts';
 import { speechParts, speechText, stopReading, wireReadingButton } from './read-aloud.ts';
 import { createPage } from './pages.ts';
 import { presentPage } from './presentation.ts';
@@ -933,14 +933,26 @@ export async function openLibrarianConversation(
   callbacks: OutlinerCallbacks,
   initialScope: { kind: 'library' | 'page' | 'block'; pageId?: string; blockId?: string } = { kind: 'library' },
 ): Promise<void> {
+  const opening = document.createElement('article');
+  opening.className = 'librarian-conversation-opening';
+  opening.setAttribute('role', 'status');
+  opening.setAttribute('aria-live', 'polite');
+  const openingLabel = document.createElement('p');
+  opening.append(openingLabel);
+  host.replaceChildren(opening);
+  const openingCount = countInto(openingLabel, 'Abriendo conversación…', 'librarian:open');
+
   let view: LibrarianConversationView;
   let conversations: LibrarianConversationSummary[];
   try {
     [view, conversations] = await Promise.all([
       api.librarianConversation(undefined, initialScope), api.librarianConversations(),
     ]);
+    openingCount.close();
   }
   catch {
+    openingCount.close('failed');
+    callbacks.onCloseLibrarianConversation?.();
     toast('no se pudo abrir la conversación');
     return;
   }

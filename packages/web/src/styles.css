@@ -216,6 +216,17 @@
  * solicitud. La cabecera ocupa una sola línea, el historial crece hacia arriba
  * y el compositor permanece abajo, como en una conversación ordinaria.
  */
+.librarian-conversation-opening {
+  width: min(calc(100% - 2rem), var(--administration-width, 80rem));
+  min-height: 10rem;
+  margin: 1rem auto;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  font: .82rem/1.4 var(--font-ui);
+}
+.librarian-conversation-opening p { margin: 0; font-variant-numeric: tabular-nums; }
+
 .librarian-conversation-surface {
   box-sizing: border-box;
   display: grid;
