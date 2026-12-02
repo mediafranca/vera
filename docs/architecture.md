@@ -445,9 +445,11 @@ La que existe:
 
 ```text
 packages/
+  agent-plugin/ skill bibliotecario y manifiestos portables para catálogos de agentes
   core/         tipos, reglas e invariantes derivados de las specs
   store/        SQLite canónico, registro de operaciones y proyección Markdown
   importer/     ingesta de un grafo Logseq con reporte de pérdida
+  mcp/          puerta canónica para agentes locales y remotos
   server/       API HTTP local
   web/          el espacio de trabajo: outliner, grafo 2D y 3D, búsqueda, PWA
 schema/         schema.sql, el esquema canónico

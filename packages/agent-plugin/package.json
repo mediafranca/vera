@@ -1,0 +1,13 @@
+{
+  "name": "@vera/agent-plugin",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "El oficio bibliotecario de VERA como skill portable para agentes conectados por MCP",
+  "files": [
+    "plugin.json",
+    "mcp.json",
+    "skills"
+  ]
+}

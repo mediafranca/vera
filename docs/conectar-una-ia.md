@@ -33,6 +33,30 @@ la bibliotecaria.
 Ambos pueden estar instalados durante una transición. Cada solicitud tiene una
 reclamación atómica: responde quien la reclama primero, nunca los dos.
 
+## El plugin instalable
+
+La fuente canónica vive en `packages/agent-plugin`. El paquete reúne dos piezas
+que no se sustituyen entre sí:
+
+- `skills/vera/SKILL.md` lleva al agente el método bibliotecario: investigar,
+  distinguir autoría, escribir por bloques, usar revisiones y comprobar el
+  resultado;
+- `mcp.json` declara la puerta universal
+  `https://conecta.mediafranca.net/mcp`; esa puerta anuncia OAuth y solicita
+  alcances iniciales de lectura y escritura mediante el descubrimiento estándar.
+
+El recorrido buscado es de un clic: la persona encuentra VERA en el catálogo,
+instala, el cliente abre la autorización de VERA, la persona elige su instancia
+y acepta los alcances. El cliente recibe su token sin que nadie copie un bearer
+ni edite JSON. Instalar el skill no concede acceso por sí solo y autorizar la
+conexión no convierte al agente en la bibliotecaria residente.
+
+El paquete ya expresa ese contrato, pero todavía no es instalable de extremo a
+extremo: VERA Conecta debe implementar el endpoint universal, el descubrimiento
+OAuth 2.1, autorización con PKCE, consentimiento y tokens revocables. La ruta
+piloto `/v/<instalación>/mcp` con bearer manual permanece separada mientras se
+construye esa puerta.
+
 ## La idea de la puerta externa, en una frase
 
 **Vera no tiene una integración por proveedor.** Tiene una sola puerta —un

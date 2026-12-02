@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "vera",
+  "version": "0.1.0",
+  "description": "Conecta un agente a la biblioteca soberana VERA para investigar, organizar y escribir con identidad, procedencia e historia.",
+  "author": {
+    "name": "Mediafranca",
+    "url": "https://mediafranca.net"
+  },
+  "homepage": "https://vera.mediafranca.net/vera/",
+  "repository": "https://github.com/mediafranca/vera",
+  "license": "AGPL-3.0-only",
+  "keywords": ["biblioteca", "memoria", "conocimiento", "mcp"],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/vera/SKILL.md",
+      "interface": {
+        "displayName": "VERA",
+        "shortDescription": "Investiga y escribe en tu biblioteca soberana.",
+        "longDescription": "Conecta VERA a un agente para buscar, leer, organizar y escribir conocimiento durable con identidad, revisiones, procedencia y permisos gobernados.",
+        "developerName": "Mediafranca",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://vera.mediafranca.net/vera/",
+        "defaultPrompt": [
+          "Busca en mi VERA lo que ya sé sobre este tema y cita las páginas pertinentes.",
+          "Organiza estas notas en mi VERA, preservando autoría y procedencia."
+        ],
+        "brandColor": "#A84A0B"
+      }
+    }
+  }
+}
