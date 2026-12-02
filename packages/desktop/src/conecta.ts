@@ -38,6 +38,13 @@ export interface ConectaInvitation {
   expiresAt: string;
 }
 
+export interface ConectaOAuthRequest {
+  requestId: string;
+  label: string;
+  scopes: string[];
+  expiresAt: string;
+}
+
 type LiveSocket = WebSocket;
 
 const keyFor = (principal: string, scopes: readonly string[]): string =>
@@ -224,6 +231,46 @@ export class DesktopConecta {
       },
     );
     if (!response.ok) throw new Error(`Vera Conecta no pudo revocar el acceso (${response.status})`);
+  }
+
+  async oauthRequest(requestId: string): Promise<ConectaOAuthRequest> {
+    const saved = this.requireLink();
+    const response = await fetch(
+      new URL(
+        `/v/${encodeURIComponent(saved.installationId)}/oauth/requests/${encodeURIComponent(requestId)}`,
+        saved.relayUrl,
+      ),
+      { headers: { authorization: `Bearer ${saved.linkSecret}` } },
+    );
+    if (!response.ok) throw new Error(`Vera Conecta no pudo abrir esta solicitud (${response.status})`);
+    const body = (await response.json()) as Record<string, unknown>;
+    if (
+      typeof body.etiqueta_de_aplicacion !== 'string' ||
+      !Array.isArray(body.alcances) ||
+      typeof body.expira_en !== 'string'
+    ) throw new Error('Vera Conecta devolvió una solicitud incompleta');
+    return {
+      requestId,
+      label: body.etiqueta_de_aplicacion,
+      scopes: body.alcances.filter((scope): scope is string => typeof scope === 'string'),
+      expiresAt: body.expira_en,
+    };
+  }
+
+  async decideOAuth(requestId: string, decision: 'aprobar' | 'denegar'): Promise<void> {
+    const saved = this.requireLink();
+    const response = await fetch(
+      new URL(
+        `/v/${encodeURIComponent(saved.installationId)}/oauth/requests/${encodeURIComponent(requestId)}/decision`,
+        saved.relayUrl,
+      ),
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prueba_de_secreto: saved.linkSecret, decision }),
+      },
+    );
+    if (!response.ok) throw new Error(`Vera Conecta no pudo registrar la decisión (${response.status})`);
   }
 
   private requireLink(): ConectaState {

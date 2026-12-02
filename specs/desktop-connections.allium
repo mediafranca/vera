@@ -11,6 +11,13 @@ external entity ClienteRemoto {
     alcances: Set<AlcanceRemoto>
 }
 
+external entity SolicitudOAuthRemota {
+    request_id: String
+    etiqueta: String
+    alcances: Set<AlcanceRemoto>
+    estado: pendiente | aprobada | denegada | caducada
+}
+
 enum EstadoDelEnlace { desactivado | conectando | conectado | esperando | bloqueado }
 enum AlcanceRemoto { read | write | delete }
 
@@ -75,6 +82,25 @@ contract GobiernoDeClientesRemotos {
         -- demás identidades remotas permanecen activos.
 }
 
+contract ConsentimientoOAuthEnDesktop {
+    inspeccionar_solicitud: (conexion: ConexionDeDesktop, request_id: String) -> SolicitudOAuthRemota
+    decidir_solicitud: (conexion: ConexionDeDesktop, solicitud: SolicitudOAuthRemota, decision: aprobar | denegar) -> SolicitudOAuthRemota
+
+    @invariant ElEnlaceProfundoNoAutoriza
+        -- `vera://conecta/authorize` sólo transporta un identificador opaco.
+        -- Desktop relee cliente y alcances desde el relay demostrando posesión
+        -- del secreto custodiado; parámetros del navegador nunca gobiernan.
+
+    @invariant LaPersonaDecideDentroDeVera
+        -- El proveedor OAuth no completa autorización hasta que Vera Desktop
+        -- registra aprobación explícita. Cerrar el diálogo o elegir «Ahora no»
+        -- no concede ni deniega por accidente.
+
+    @invariant OAuthAutorizaPeroNoIdentificaALaPersona
+        -- La concesión describe cliente y alcances. La identidad humana durable
+        -- continúa en participantes, passkeys y vínculos pairwise.
+}
+
 rule EmparejarDesktop {
     when: PropietarioEmpareja(conexion)
     requires: conexion.estado = desactivado
@@ -117,6 +143,7 @@ surface GobiernoDeConexiones {
     contracts:
         fulfils CustodiaDelEnlace
         demands GobiernoDeClientesRemotos
+        demands ConsentimientoOAuthEnDesktop
 }
 
 open question "¿Qué ceremonia permite trasladar una instalación a otro equipo sin exportar el secreto de enlace?"

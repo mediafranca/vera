@@ -127,6 +127,34 @@ describe('Vera Conecta dentro de Desktop', () => {
     assert.match(String(calls[3]?.init?.body), /"prueba_de_secreto":"secreto-enlace"/);
   });
 
+  it('abre una solicitud OAuth y registra la decisión usando sólo la custodia de Desktop', async () => {
+    const store = new MemoryStore();
+    store.state = {
+      relayUrl: 'https://conecta.example', installationId: 'instalacion-1',
+      linkSecret: 'secreto-enlace', credentials: {},
+    };
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      if (init?.method === 'POST') return Response.json({ estado: 'aprobada' });
+      return Response.json({
+        request_id: 'solicitud-1', etiqueta_de_aplicacion: 'ChatGPT',
+        alcances: ['read', 'write'], expira_en: '2027-01-03T00:00:00.000Z',
+      });
+    }) as typeof fetch;
+
+    const conecta = new DesktopConecta(store, 'http://127.0.0.1:4173');
+    assert.deepEqual(await conecta.oauthRequest('solicitud-1'), {
+      requestId: 'solicitud-1', label: 'ChatGPT', scopes: ['read', 'write'],
+      expiresAt: '2027-01-03T00:00:00.000Z',
+    });
+    assert.equal((calls[0]?.init?.headers as Record<string, string>).authorization, 'Bearer secreto-enlace');
+
+    await conecta.decideOAuth('solicitud-1', 'aprobar');
+    assert.match(String(calls[1]?.init?.body), /"decision":"aprobar"/);
+    assert.match(String(calls[1]?.init?.body), /"prueba_de_secreto":"secreto-enlace"/);
+  });
+
   it('entrega una captura del relay a la puerta estrecha local', async () => {
     const store = new MemoryStore();
     store.state = {

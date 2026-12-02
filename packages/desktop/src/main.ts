@@ -162,6 +162,7 @@ let installOnQuit = false;
 let preparingQuit = false;
 let downloadingUpdate = false;
 let conecta: DesktopConecta | null = null;
+const pendingDeepLinks: string[] = [];
 const externalEditing = new DesktopExternalEditing(
   externalEditsRoot,
   launchConfiguredEditor,
@@ -751,6 +752,55 @@ function createWindow(): void {
   else void window.loadFile(setupPage);
 }
 
+async function handleVeraLink(raw: string): Promise<void> {
+  let url: URL;
+  try { url = new URL(raw); } catch { return; }
+  if (url.protocol !== 'vera:' || url.hostname !== 'conecta' || url.pathname !== '/authorize') return;
+  const requestId = url.searchParams.get('request');
+  if (requestId === null || !/^[A-Za-z0-9_-]{32,128}$/.test(requestId)) return;
+  if (!databaseExists()) {
+    await dialog.showMessageBox(window ?? undefined, {
+      type: 'warning', title: 'VERA todavía no está preparada',
+      message: 'Termina la instalación de VERA antes de autorizar una aplicación.',
+    });
+    return;
+  }
+  await startVera();
+  window?.show();
+  window?.focus();
+  if (conecta === null || conecta.status().installationId === null) {
+    await dialog.showMessageBox(window ?? undefined, {
+      type: 'warning', title: 'Activa VERA Conecta',
+      message: 'Activa VERA Conecta en Conexiones y vuelve a intentarlo.',
+    });
+    return;
+  }
+  try {
+    const pending = await conecta.oauthRequest(requestId);
+    const readableScopes = pending.scopes.map((scope) =>
+      scope === 'read' ? 'leer tu biblioteca' : scope === 'write' ? 'escribir con identidad y procedencia'
+        : scope === 'delete' ? 'descartar contenido autorizado' : scope
+    ).join('\n• ');
+    const choice = await dialog.showMessageBox(window ?? undefined, {
+      type: 'question',
+      title: 'Autorizar acceso a VERA',
+      message: `${pending.label} solicita acceso a esta VERA`,
+      detail: `• ${readableScopes}\n\nPodrás revocarlo desde VERA: Conexiones.`,
+      buttons: ['Permitir', 'Denegar', 'Ahora no'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    });
+    if (choice.response === 2) return;
+    await conecta.decideOAuth(requestId, choice.response === 0 ? 'aprobar' : 'denegar');
+  } catch (error) {
+    await dialog.showMessageBox(window ?? undefined, {
+      type: 'error', title: 'No pudimos autorizar la aplicación',
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 const windowsLibraryCandidates = () => uniqueLibraries([
   systemDataRoot,
   join(app.getPath('downloads'), 'VeraData'),
@@ -1102,9 +1152,29 @@ ipcMain.handle('vera-voice:choose-path', async (_event, kind: unknown) => {
   return chosen.canceled ? null : chosen.filePaths[0] ?? null;
 });
 
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  if (app.isReady()) void handleVeraLink(url);
+  else pendingDeepLinks.push(url);
+});
+
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) app.quit();
+else app.on('second-instance', (_event, argv) => {
+  const link = argv.find((argument) => argument.startsWith('vera://'));
+  if (link !== undefined) void handleVeraLink(link);
+  window?.show();
+  window?.focus();
+});
+
 app.whenReady().then(async () => {
+  if (!singleInstance) return;
+  if (app.isPackaged) app.setAsDefaultProtocolClient('vera');
   if (!await chooseWindowsLibraryAtStartup()) return;
   createWindow();
+  const initialLink = process.argv.find((argument) => argument.startsWith('vera://'));
+  if (initialLink !== undefined) pendingDeepLinks.push(initialLink);
+  for (const link of pendingDeepLinks.splice(0)) await handleVeraLink(link);
   void enableAutomaticUpdates();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

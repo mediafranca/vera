@@ -51,11 +51,11 @@ y acepta los alcances. El cliente recibe su token sin que nadie copie un bearer
 ni edite JSON. Instalar el skill no concede acceso por sí solo y autorizar la
 conexión no convierte al agente en la bibliotecaria residente.
 
-El paquete ya expresa ese contrato, pero todavía no es instalable de extremo a
-extremo: VERA Conecta debe implementar el endpoint universal, el descubrimiento
-OAuth 2.1, autorización con PKCE, consentimiento y tokens revocables. La ruta
-piloto `/v/<instalación>/mcp` con bearer manual permanece separada mientras se
-construye esa puerta.
+El paquete y VERA Conecta ya implementan ese contrato: endpoint universal,
+discovery OAuth 2.1, PKCE, consentimiento dentro de Vera Desktop y tokens
+renovables. Todavía faltan el despliegue productivo y las pruebas físicas
+separadas en ChatGPT y Claude. La ruta `/v/<instalación>/mcp` con bearer manual
+permanece como fallback de migración deprecado, no como recorrido principal.
 
 ## La idea de la puerta externa, en una frase
 
@@ -394,7 +394,7 @@ En Alexei también puede declararse la puerta local `stdio` con `command`,
 más rápida y evita guardar el bearer en `mcp.json`; la pública corresponde a un
 LM Studio remoto.
 
-### ChatGPT: todavía no por la puerta bearer de Vera
+### ChatGPT: OAuth universal pendiente de despliegue y prueba física
 
 La URL `https://vera.mediafranca.net/mcp` está públicamente alcanzable y habla
 Streamable HTTP, pero protege un grafo privado con una credencial bearer fija.
@@ -403,20 +403,21 @@ MCP actual.** Crear un plugin con «sin autenticación» y pegar la URL no sirve
 el escaneo llega sin credencial —o no llega— y Vera lo rechaza antes de mostrar
 sus herramientas.
 
-ChatGPT requiere una de estas dos rutas, ninguna implementada aún en Vera:
+ChatGPT requiere una de estas dos rutas:
 
-1. **OAuth 2.1 conforme al contrato MCP**, con metadatos del recurso protegido,
-   autorización con PKCE y tokens verificables; o
+1. **OAuth 2.1 conforme al contrato MCP**, ya implementado en VERA Conecta y
+   pendiente de despliegue y validación en el producto real; o
 2. **Secure MCP Tunnel de OpenAI**, distinto de Vera Conecta.
 
-Vera Conecta tampoco resuelve esta incompatibilidad por sí sola: entrega una URL
-por instalación y un bearer revocable, mientras que ChatGPT sigue sin poder
-presentar ese bearer. El dominio `conecta.mediafranca.net` sin la ruta
-`/v/<instalación>/mcp` nunca es una dirección MCP.
+El bearer por instalación sigue sirviendo a clientes compatibles, pero no es la
+incorporación de ChatGPT. La dirección de catálogo es
+`https://conecta.mediafranca.net/mcp`; antes del despliegue productivo continúa
+respondiendo la versión anterior y no debe presentarse como disponible.
 
-Cuando exista una de esas rutas, el cierre correcto será instalar el plugin,
+El cierre correcto será instalar el plugin, autorizar dentro de Vera Desktop,
 abrir una conversación nueva, invocarlo mediante `@Vera` y ejecutar
-`vera_quien_soy`. Hasta entonces, usa Codex u otro cliente que sí acepte bearer.
+`vera_quien_soy`. Hasta verificar ese recorrido, usa un cliente que acepte el
+bearer legado.
 Véase la documentación oficial de [autenticación de plugins](https://developers.openai.com/plugins/build/auth)
 y de [conexiones MCP en ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
