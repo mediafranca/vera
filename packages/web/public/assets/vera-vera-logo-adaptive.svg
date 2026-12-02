@@ -1,13 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <style>
-    .mark { stroke: #20231f; }
-    @media (prefers-color-scheme: dark) { .mark { stroke: #f0f1ec; } }
-  </style>
-  <g class="mark" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="18" cy="20" r="6"/>
-    <circle cx="32" cy="44" r="6"/>
-    <circle cx="46" cy="20" r="6"/>
-    <line x1="21" y1="25.2" x2="29" y2="38.8"/>
-    <line x1="35" y1="38.8" x2="43" y2="25.2"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <path d="M5.88 6.48 12 17.52 18.12 6.48" fill="none" stroke="currentColor" stroke-width="0.84" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="5.88" cy="6.48" r="1.92"/>
+  <circle cx="12" cy="17.52" r="1.92"/>
+  <circle cx="18.12" cy="6.48" r="1.92"/>
 </svg>
