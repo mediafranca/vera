@@ -76,7 +76,9 @@ describe('suscripción entre VERAs', () => {
 
   it('hace visible origen, cursor, frescura y estado de la réplica', () => {
     assert.match(settings, /Fuente \$\{subscription\.sourceOrigin\} · cursor \$\{subscription\.observedCursor\}/);
-    assert.match(settings, /Actualizar ahora/);
+    assert.match(settings, /Reconciliar ahora/);
+    assert.match(settings, /subscription\.convergence\.strategy/);
+    assert.match(settings, /operationCount/);
     assert.match(settings, /Dejar de seguir/);
     assert.match(settings, /read\.textContent = 'Leer réplica'/);
     assert.match(settings, /\/replicas\/\$\{encodeURIComponent\(subscription\.id\)\}\/pages\//);

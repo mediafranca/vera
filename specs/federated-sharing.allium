@@ -256,6 +256,35 @@ contract SovereignSubscription {
         -- función no ocupa el lugar de una decisión de gobierno.
 }
 
+contract ReplicaConvergence {
+    reconcile: (subscription: SurfaceSubscription, source_manifest: SurfaceManifest) -> ConvergenceRound
+
+    @invariant ASourceSummaryPrecedesReplicaReplacement
+        -- La VERA suscriptora recibe primero cursor, digest y operaciones de la
+        -- superficie. Sólo pide y reemplaza las páginas afectadas después de
+        -- comprobar que el resumen continúa la revisión que ya observó.
+
+    @invariant EachSourceOperationIsObservedOnce
+        -- Una operación de la fuente deja un único recibo por suscripción. Un
+        -- reintento con el mismo identificador y secuencia es inocuo; reutilizar
+        -- uno de ellos para otra operación se rechaza como divergencia.
+
+    @invariant ConvergenceHasAReplaceableNamedStrategy
+        -- Cada ronda declara la estrategia que produjo la réplica. Cambiar el
+        -- algoritmo no altera la identidad de la suscripción, su procedencia,
+        -- los permisos ni los recibos de operaciones ya observadas.
+
+    @invariant EqualDigestMeansEqualDeliveredSelection
+        -- Una ronda convergida termina con el mismo digest de manifiesto que la
+        -- fuente entregó para esa selección. Esto prueba igualdad de la réplica
+        -- distribuida, no igualdad de todo el corpus de ambas VERAs.
+
+    @invariant ConvergenceDoesNotAcceptContributions
+        -- Reconciliar sólo incorpora operaciones que ya pertenecen a la historia
+        -- canónica de la fuente. Una contribución remota pendiente sigue esperando
+        -- revisión y nunca entra por el algoritmo de convergencia.
+}
+
 contract FederationCapabilityOrder {
     @invariant InstallationAndIdentityPrecedeHumanFederation
         -- Una instalación reproducible y una persona local recuperable existen
@@ -326,6 +355,7 @@ enum WithdrawalDisposition { purged | continued_independently | unable_to_confir
 enum SubscriptionStatus { active | withdrawn | stopped }
 enum SubscriptionFreshness { current | stale | unreachable | revoked }
 enum ReplicaRetirementReason { left_selection | surface_withdrawn }
+enum ConvergenceOutcome { converged | no_change | withdrawn }
 
 ------------------------------------------------------------
 -- Entities and Values
@@ -376,6 +406,18 @@ entity SurfaceSubscription {
     last_success_at: Timestamp?
     last_error: String?
     retirements: ReplicaRetirement with subscription = this
+    convergence_rounds: ConvergenceRound with subscription = this
+}
+
+entity ConvergenceRound {
+    subscription: SurfaceSubscription
+    strategy: String
+    from_cursor: Integer
+    to_cursor: Integer
+    source_operations: List<String>
+    manifest_digest: String
+    outcome: ConvergenceOutcome
+    checked_at: Timestamp
 }
 
 entity ReplicaRetirement {
@@ -530,6 +572,16 @@ invariant AWithdrawnSubscriptionCannotPretendCurrent {
 invariant APageRetirementNamesItsSubscription {
     for retirement in ReplicaRetirements:
         retirement.reason = left_selection implies retirement.source_page != null
+}
+
+invariant AConvergenceCursorNeverMovesBackwards {
+    for round in ConvergenceRounds:
+        round.to_cursor >= round.from_cursor
+}
+
+invariant ANoChangeRoundCarriesNoNewOperations {
+    for round in ConvergenceRounds:
+        round.outcome = no_change implies round.source_operations.length = 0
 }
 
 ------------------------------------------------------------

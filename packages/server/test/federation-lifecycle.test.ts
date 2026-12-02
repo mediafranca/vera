@@ -368,6 +368,66 @@ describe('S7: contribución atribuida Vera→Vera', () => {
   });
 });
 
+describe('S8: ronda explícita de convergencia', () => {
+  it('registra cada operación remota una vez y un reintento converge sin duplicarla', async () => {
+    const made = await createSpaceWithPage(sourceBase, 'Convergencia', 'convergence');
+    const block = await call(sourceBase, '/operations', 'POST', {
+      originId: 'convergence:block',
+      change: { kind: 'create_block', page: made.pageId, parent: null, position: 0, content: 'Estado inicial' },
+    });
+    assert.equal(block.status, 201, JSON.stringify(block.json));
+    const issued = await call(sourceBase, '/shared-spaces/convergence/federation-invitations', 'POST', {
+      permissions: ['read', 'contribute'],
+    });
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'convergence', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201, JSON.stringify(followed.json));
+    const subscription = followed.json.subscription.id as string;
+    const initial = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscription)}`);
+    assert.equal(initial.json.convergence[0].strategy, 'manifest-replace-v1');
+    assert.equal(initial.json.convergence[0].outcome, 'converged');
+
+    const replica = initial.json.pages[0].blocks.find((one: { id: string }) => one.id === block.json.subjectId);
+    const proposed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`, 'POST', {
+        originId: 'convergence:remote-edit', block: block.json.subjectId, revision: replica.revision,
+        content: 'Estado convergido', purpose: 'Probar una ronda colaborativa completa',
+      });
+    assert.equal(proposed.status, 201, JSON.stringify(proposed.json));
+    const accepted = await call(sourceBase,
+      `/shared-spaces/convergence/proposals/${encodeURIComponent(proposed.json.proposal)}/accept`, 'POST', {});
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200, JSON.stringify(refreshed.json));
+    const converged = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}`);
+    assert.equal(converged.json.convergence[0].strategy, 'manifest-replace-v1');
+    assert.equal(converged.json.convergence[0].outcome, 'converged');
+    assert.equal(converged.json.convergence[0].operationCount, 1);
+    assert.ok(converged.json.convergence[0].toCursor > converged.json.convergence[0].fromCursor);
+    assert.equal(converged.json.pages[0].blocks.find(
+      (one: { id: string }) => one.id === block.json.subjectId).content, 'Estado convergido');
+
+    const sub = servers[1]!.vera.store;
+    const appliedBefore = (sub.db.prepare(`SELECT count(*) AS n FROM federation_applied_operations
+      WHERE subscription_id=?`).get(subscription) as { n: number }).n;
+    const repeated = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/refresh`, 'POST', {});
+    assert.equal(repeated.status, 200, JSON.stringify(repeated.json));
+    const stable = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}`);
+    assert.equal(stable.json.convergence[0].outcome, 'no_change');
+    assert.equal(stable.json.convergence[0].operationCount, 0);
+    assert.equal(stable.json.convergence[0].fromCursor, stable.json.convergence[0].toCursor);
+    const appliedAfter = (sub.db.prepare(`SELECT count(*) AS n FROM federation_applied_operations
+      WHERE subscription_id=?`).get(subscription) as { n: number }).n;
+    assert.equal(appliedAfter, appliedBefore, 'el reintento no vuelve a aplicar operaciones observadas');
+  });
+});
+
 describe('S5: migración — transforma active, stale y stopped via migrate()', () => {
   it('las tres filas antiguas migran correctamente al modelo de dos ejes', () => {
     const db = new DatabaseSync(':memory:');
@@ -420,7 +480,7 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
     assert.equal(tables.length, 1);
 
     const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    assert.equal(version, 53);
+    assert.equal(version, 54);
     db.close();
   });
 
@@ -429,5 +489,15 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
       "SELECT name FROM sqlite_schema WHERE type='table' AND name='federated_replica_retirements'",
     ).all() as { name: string }[]);
     assert.equal(tables.length, 1);
+  });
+
+  it('las bases nuevas incluyen recibos de convergencia y operaciones aplicadas', () => {
+    const tables = servers[0]!.vera.store.db.prepare(
+      "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('federation_convergence_rounds','federation_applied_operations') ORDER BY name",
+    ).all() as { name: string }[];
+    assert.deepEqual(tables.map((one) => one.name), [
+      'federation_applied_operations',
+      'federation_convergence_rounds',
+    ]);
   });
 });

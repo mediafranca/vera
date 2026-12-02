@@ -574,6 +574,11 @@ interface FederationSubscriptionView {
   observedCursor: number; observedOperation: string | null; manifestDigest: string;
   lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
   createdAt: number; pages?: number;
+  convergence?: null | {
+    id: string; strategy: string; fromCursor: number; toCursor: number;
+    manifestDigest: string; operationCount: number;
+    outcome: 'converged' | 'no_change' | 'withdrawn'; checkedAt: number;
+  };
 }
 
 /**
@@ -1261,12 +1266,12 @@ function federationSubscriptionsAdministration(
     const summary = document.createElement('summary');
     summary.textContent = `${subscription.sourceName} · ${subscriptionLabel(subscription)} · ${subscription.pages ?? 0} páginas`;
     const controls = document.createElement('div'); controls.className = 'participant-credential-actions';
-    const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'Actualizar ahora';
+    const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'Reconciliar ahora';
     refresh.disabled = subscription.status !== 'active';
     refresh.onclick = (event) => void (async () => {
-      event.preventDefault(); refresh.disabled = true; refresh.textContent = 'Actualizando…';
+      event.preventDefault(); refresh.disabled = true; refresh.textContent = 'Reconciliando…';
       try { await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/refresh`, 'POST'); await drawSharing(host); }
-      catch (error) { refresh.disabled = false; refresh.textContent = 'Actualizar ahora'; await veraAlert(error instanceof Error ? error.message : 'No se pudo actualizar.'); }
+      catch (error) { refresh.disabled = false; refresh.textContent = 'Reconciliar ahora'; await veraAlert(error instanceof Error ? error.message : 'No se pudo reconciliar.'); }
     })();
     const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'danger'; stop.textContent = 'Dejar de seguir';
     stop.disabled = subscription.status !== 'active';
@@ -1277,7 +1282,9 @@ function federationSubscriptionsAdministration(
     })();
     controls.append(refresh, stop);
     const facts = document.createElement('p'); facts.className = 'settings-note';
-    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+    const convergence = subscription.convergence == null ? ''
+      : ` · ${subscription.convergence.strategy} · ${subscription.convergence.operationCount} operaciones · cursor ${subscription.convergence.fromCursor}→${subscription.convergence.toCursor}`;
+    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${convergence}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {

@@ -15,6 +15,7 @@ import {
 export const SURFACE_SNAPSHOT_FORMAT = 'vera.surface-snapshot';
 export const SURFACE_CHANGES_FORMAT = 'vera.surface-changes';
 export const FEDERATION_WIRE_VERSION = 1;
+export const FEDERATION_CONVERGENCE_STRATEGY = 'manifest-replace-v1';
 export type FederationPermission = 'read' | 'contribute';
 
 const readPermissions = (held: string | undefined): FederationPermission[] => {
@@ -291,6 +292,18 @@ export interface FederationSubscription {
   createdAt: number;
 }
 
+export interface FederationConvergenceRound {
+  id: string;
+  subscription: string;
+  strategy: typeof FEDERATION_CONVERGENCE_STRATEGY | string;
+  fromCursor: number;
+  toCursor: number;
+  manifestDigest: string;
+  operationCount: number;
+  outcome: 'converged' | 'no_change' | 'withdrawn';
+  checkedAt: number;
+}
+
 const subscriptionOf = (row: SubscriptionRow): FederationSubscription => ({
   id: row.id,
   sourceOrigin: row.source_origin,
@@ -440,6 +453,15 @@ export async function followFederatedSurface(input: {
     input.store.db.prepare(`INSERT INTO federation_subscription_secrets (subscription_id,secret,saved_at,last_used_at)
       VALUES (?,?,?,?)`).run(id, input.secret, now, now);
     replaceReplica(input.store, id, manifest, snapshot.pages);
+    recordConvergenceRound(input.store, {
+      subscription: id,
+      fromCursor: 0,
+      toCursor: manifest.revision.cursor,
+      manifestDigest: manifest.digest.value,
+      operations: manifest.operations,
+      outcome: 'converged',
+      checkedAt: now,
+    });
     input.store.db.exec('COMMIT');
   } catch (error) { input.store.db.exec('ROLLBACK'); throw error; }
   return federationSubscription(input.store, id)!;
@@ -453,6 +475,67 @@ export function federationSubscriptions(store: Store): FederationSubscription[] 
 export function federationSubscription(store: Store, id: string): FederationSubscription | null {
   const row = store.db.prepare('SELECT * FROM federation_subscriptions WHERE id=?').get(id) as SubscriptionRow | undefined;
   return row === undefined ? null : subscriptionOf(row);
+}
+
+export function federationConvergenceRounds(store: Store, subscription: string): FederationConvergenceRound[] {
+  return (store.db.prepare(`SELECT id,subscription_id,strategy,from_cursor,to_cursor,manifest_digest,
+    operation_count,outcome,checked_at FROM federation_convergence_rounds
+    WHERE subscription_id=? ORDER BY checked_at DESC,id DESC`).all(subscription) as Array<{
+      id: string; subscription_id: string; strategy: string; from_cursor: number; to_cursor: number;
+      manifest_digest: string; operation_count: number;
+      outcome: FederationConvergenceRound['outcome']; checked_at: number;
+    }>).map((row) => ({
+      id: row.id,
+      subscription: row.subscription_id,
+      strategy: row.strategy,
+      fromCursor: row.from_cursor,
+      toCursor: row.to_cursor,
+      manifestDigest: row.manifest_digest,
+      operationCount: row.operation_count,
+      outcome: row.outcome,
+      checkedAt: row.checked_at,
+    }));
+}
+
+function recordConvergenceRound(store: Store, input: {
+  subscription: string;
+  fromCursor: number;
+  toCursor: number;
+  manifestDigest: string;
+  operations: SurfaceManifest['operations'];
+  outcome: FederationConvergenceRound['outcome'];
+  checkedAt: number;
+}): FederationConvergenceRound {
+  if (input.toCursor < input.fromCursor) throw new Error('la convergencia no puede retroceder el cursor');
+  const byId = store.db.prepare(`SELECT source_sequence FROM federation_applied_operations
+    WHERE subscription_id=? AND source_operation_id=?`);
+  const bySequence = store.db.prepare(`SELECT source_operation_id FROM federation_applied_operations
+    WHERE subscription_id=? AND source_sequence=?`);
+  for (const operation of input.operations) {
+    const sameId = byId.get(input.subscription, operation.id) as { source_sequence: number } | undefined;
+    if (sameId !== undefined && sameId.source_sequence !== operation.sequence) {
+      throw new Error(`la operación ${operation.id} reapareció con otra secuencia`);
+    }
+    const sameSequence = bySequence.get(input.subscription, operation.sequence) as
+      { source_operation_id: string } | undefined;
+    if (sameSequence !== undefined && sameSequence.source_operation_id !== operation.id) {
+      throw new Error(`la secuencia ${operation.sequence} reapareció con otra operación`);
+    }
+  }
+  const id = `convergence:${randomUUID()}`;
+  store.db.prepare(`INSERT INTO federation_convergence_rounds
+    (id,subscription_id,strategy,from_cursor,to_cursor,manifest_digest,operation_count,outcome,checked_at)
+    VALUES (?,?,?,?,?,?,?,?,?)`).run(
+    id, input.subscription, FEDERATION_CONVERGENCE_STRATEGY, input.fromCursor, input.toCursor,
+    input.manifestDigest, input.operations.length, input.outcome, input.checkedAt,
+  );
+  const remember = store.db.prepare(`INSERT OR IGNORE INTO federation_applied_operations
+    (subscription_id,source_operation_id,source_sequence,manifest_digest,first_round_id,applied_at)
+    VALUES (?,?,?,?,?,?)`);
+  for (const operation of input.operations) remember.run(
+    input.subscription, operation.id, operation.sequence, input.manifestDigest, id, input.checkedAt,
+  );
+  return federationConvergenceRounds(store, input.subscription)[0]!;
 }
 
 export function replicaPages(store: Store, subscription: string): ReplicaPage[] {
@@ -598,6 +681,15 @@ export async function refreshFederatedSurface(input: {
           changes.toCursor, changes.manifest.revision.operation, changes.manifest.digest.value,
           changes.checkedAt, current.id,
         );
+        recordConvergenceRound(input.store, {
+          subscription: current.id,
+          fromCursor: current.observedCursor,
+          toCursor: changes.toCursor,
+          manifestDigest: changes.manifest.digest.value,
+          operations: changes.operations,
+          outcome: 'withdrawn',
+          checkedAt: changes.checkedAt,
+        });
         input.store.db.exec('COMMIT');
       } catch (error) { input.store.db.exec('ROLLBACK'); throw error; }
     } else {
@@ -620,6 +712,16 @@ export async function refreshFederatedSurface(input: {
         );
         input.store.db.prepare('UPDATE federation_subscription_secrets SET last_used_at=? WHERE subscription_id=?')
           .run(changes.checkedAt, current.id);
+        recordConvergenceRound(input.store, {
+          subscription: current.id,
+          fromCursor: current.observedCursor,
+          toCursor: advancedCursor,
+          manifestDigest: changes.manifest.digest.value,
+          operations: changes.operations,
+          outcome: advancedCursor === current.observedCursor &&
+            changes.manifest.digest.value === current.manifestDigest ? 'no_change' : 'converged',
+          checkedAt: changes.checkedAt,
+        });
         input.store.db.exec('COMMIT');
       } catch (error) { input.store.db.exec('ROLLBACK'); throw error; }
     }

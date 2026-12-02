@@ -1948,6 +1948,37 @@ const addFederatedContributions: Migration = {
   },
 };
 
+/** 54 — recibos durables de convergencia federada. */
+const addFederationConvergenceReceipts: Migration = {
+  version: 54,
+  name: 'recibos de convergencia federada',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS federation_convergence_rounds (
+      id TEXT PRIMARY KEY,
+      subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+      strategy TEXT NOT NULL,
+      from_cursor INTEGER NOT NULL,
+      to_cursor INTEGER NOT NULL,
+      manifest_digest TEXT NOT NULL,
+      operation_count INTEGER NOT NULL,
+      outcome TEXT NOT NULL CHECK (outcome IN ('converged','no_change','withdrawn')),
+      checked_at INTEGER NOT NULL,
+      CHECK (to_cursor >= from_cursor),
+      CHECK (operation_count >= 0)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS federation_applied_operations (
+      subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+      source_operation_id TEXT NOT NULL,
+      source_sequence INTEGER NOT NULL,
+      manifest_digest TEXT NOT NULL,
+      first_round_id TEXT NOT NULL REFERENCES federation_convergence_rounds (id) ON DELETE CASCADE,
+      applied_at INTEGER NOT NULL,
+      PRIMARY KEY (subscription_id, source_operation_id),
+      UNIQUE (subscription_id, source_sequence)
+    ) STRICT`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2002,6 +2033,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addPortableHumanRecoveryEvents,
   addFederationSubscriptionLifecycle,
   addFederatedContributions,
+  addFederationConvergenceReceipts,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */
