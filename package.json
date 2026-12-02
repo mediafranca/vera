@@ -1,6 +1,6 @@
 {
   "name": "vera",
-  "version": "0.10.19",
+  "version": "0.10.20",
   "private": true,
   "type": "module",
   "description": "Biblioteca soberana: corpus versionado, editable, replicable y auditable",
@@ -73,6 +73,14 @@
   "build": {
     "appId": "net.mediafranca.vera",
     "productName": "Vera",
+    "protocols": [
+      {
+        "name": "VERA",
+        "schemes": [
+          "vera"
+        ]
+      }
+    ],
     "asar": {
       "unpack": [
         "node_modules/@napi-rs/canvas*/**/*"
