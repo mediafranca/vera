@@ -70,6 +70,10 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /replicaOutline\(page\)/);
     assert.match(settings, /Anotar localmente/);
     assert.match(settings, /Origen federado::/);
+    assert.match(settings, /Retiros comprobados/);
+    assert.match(settings, /el contenido de la réplica fue purgado/);
+    assert.match(settings, /Retirar de otras VERAs/);
+    assert.match(settings, /shared-spaces\/\$\{encodeURIComponent\(space\.slug\)\}\/withdraw/);
   });
 });
 

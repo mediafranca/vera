@@ -103,6 +103,7 @@ export function issueFederationInvitation(
   issuedBy: string,
   expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000,
 ): { invitation: FederationInvitation; secret: string } {
+  if (space.status === 'withdrawn') throw new Error('la superficie fue retirada de la federación');
   const now = Date.now();
   if (expiresAt <= now) throw new Error('la invitación debe vencer en el futuro');
   const id = `federation-invitation:${randomUUID()}`;

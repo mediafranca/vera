@@ -576,6 +576,43 @@ interface FederationSubscriptionView {
   createdAt: number; pages?: number;
 }
 
+/**
+ * El catálogo completo de páginas no cambia al administrar una superficie.
+ * Conservarlo durante la vida de esta vista evita volver a leer todo el corpus
+ * después de cada criterio, persona o permiso modificado.
+ */
+const sharingPageCatalogues = new WeakMap<HTMLElement, PageSummary[]>();
+
+interface SharingViewState {
+  scrollContainer: HTMLElement;
+  scrollTop: number;
+  open: Set<string>;
+  restoreOpen: boolean;
+}
+
+function sharingViewState(host: HTMLElement): SharingViewState {
+  const scrollContainer = host.closest<HTMLElement>('#text') ?? host;
+  const keyed = Array.from(host.querySelectorAll<HTMLDetailsElement>('details[data-sharing-key]'));
+  const open = new Set(keyed
+    .filter((details) => details.open)
+    .map((details) => details.dataset['sharingKey'])
+    .filter((key): key is string => key !== undefined));
+  return { scrollContainer, scrollTop: scrollContainer.scrollTop, open, restoreOpen: keyed.length > 0 };
+}
+
+function restoreSharingViewState(host: HTMLElement, state: SharingViewState): void {
+  if (state.restoreOpen) {
+    for (const details of host.querySelectorAll<HTMLDetailsElement>('details[data-sharing-key]')) {
+      const key = details.dataset['sharingKey'];
+      if (key !== undefined) details.open = state.open.has(key);
+    }
+  }
+  // `replaceChildren` evita el colapso intermedio; restaurar también en el
+  // siguiente frame absorbe cualquier ajuste de geometría hecho por el motor.
+  state.scrollContainer.scrollTop = state.scrollTop;
+  requestAnimationFrame(() => { state.scrollContainer.scrollTop = state.scrollTop; });
+}
+
 function subscriptionLabel(s: FederationSubscriptionView): string {
   if (s.status === 'withdrawn') return 'retirada';
   if (s.status === 'stopped') return 'detenida';
@@ -589,6 +626,11 @@ interface FederatedReplicaPage {
   id: string; title: string; visibility: 'private' | 'public'; revision: string | null;
   blocks: { id: string; parent: string | null; position: number; content: string;
     revision: string | null; authoredBy: string | null }[];
+}
+
+interface FederatedReplicaRetirement {
+  id: string; sourcePageId: string; reason: 'left_selection' | 'surface_withdrawn';
+  observedAt: number; sourceRevision: string | null;
 }
 
 type CollectiveRole = 'root_custodian' | 'administrator' | 'editor' | 'contributor' | 'reader' | 'publisher';
@@ -624,11 +666,14 @@ const field = (label: string, value: string, placeholder = ''): { label: HTMLLab
  * que permitió que la página especial siguiera enseñando sólo el sitio público.
  */
 export async function drawSharing(host: HTMLElement): Promise<void> {
-  host.innerHTML = '';
+  const state = sharingViewState(host);
+  const previousStatus = host.querySelector<HTMLElement>('.sharing-refresh-status');
+  if (previousStatus !== null) previousStatus.textContent = 'Actualizando espacios compartidos…';
+  host.setAttribute('aria-busy', 'true');
   const intro = document.createElement('p'); intro.className = 'settings-note';
   intro.textContent = 'Cada espacio comparte exactamente las páginas que cumplen un criterio de propiedad. Las invitaciones son de un solo uso, tienen duración elegible y pueden revocarse mientras estén pendientes.';
-  const status = document.createElement('p'); status.className = 'settings-note'; status.textContent = 'Leyendo espacios compartidos…';
-  host.append(intro, status);
+  const status = document.createElement('p'); status.className = 'settings-note sharing-refresh-status';
+  status.setAttribute('aria-live', 'polite'); status.textContent = 'Leyendo espacios compartidos…';
   let spaces: SharedAdministration[];
   let publicSite: PublicationSiteView;
   let pages: PageSummary[];
@@ -638,18 +683,29 @@ export async function drawSharing(host: HTMLElement): Promise<void> {
     [spaces, publicSite, pages, participants, subscriptions] = await Promise.all([
       sharingRequest('/shared-spaces').then((value) => value.spaces as SharedAdministration[]),
       api.publicationSite(),
-      api.pages(),
+      sharingPageCatalogues.has(host)
+        ? Promise.resolve(sharingPageCatalogues.get(host) as PageSummary[])
+        : api.pages().then((catalogue) => { sharingPageCatalogues.set(host, catalogue); return catalogue; }),
       sharingRequest('/participants').then((value) => value.participants as ParticipantIdentity[]),
       sharingRequest('/federation/subscriptions').then((value) => value.subscriptions as FederationSubscriptionView[]),
     ]);
   }
-  catch (error) { status.textContent = error instanceof Error ? error.message : 'No se pudo leer la configuración.'; return; }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'No se pudo leer la configuración.';
+    host.removeAttribute('aria-busy');
+    if (previousStatus !== null) previousStatus.textContent = message;
+    else { status.textContent = message; host.replaceChildren(intro, status); }
+    restoreSharingViewState(host, state);
+    return;
+  }
   status.textContent = `${spaces.length + 1} ${spaces.length === 0 ? 'forma' : 'formas'} de compartir: una pública y ${spaces.length} con acceso autenticado.`;
-  host.append(participantDirectory(host, participants));
-  host.append(publicSiteAdministration(host, publicSite, pages));
-  host.append(federationSubscriptionsAdministration(host, subscriptions));
+  const next = document.createDocumentFragment();
+  next.append(intro, status);
+  next.append(participantDirectory(host, participants));
+  next.append(publicSiteAdministration(host, publicSite, pages));
+  next.append(federationSubscriptionsAdministration(host, subscriptions));
   for (const space of spaces) {
-    host.append(spaceAdministration(host, space, pages, publicSite.canonicalDomain));
+    next.append(spaceAdministration(host, space, pages, publicSite.canonicalDomain));
   }
   const add = document.createElement('button'); add.type = 'button'; add.className = 'sharing-add';
   add.textContent = 'Agregar espacio compartido'; add.setAttribute('aria-expanded', 'false');
@@ -661,7 +717,10 @@ export async function drawSharing(host: HTMLElement): Promise<void> {
     add.textContent = creation.hidden ? 'Agregar espacio compartido' : 'Cerrar nuevo espacio';
     if (!creation.hidden) creation.querySelector<HTMLInputElement>('input')?.focus();
   };
-  host.append(add, creation);
+  next.append(add, creation);
+  host.replaceChildren(next);
+  host.removeAttribute('aria-busy');
+  restoreSharingViewState(host, state);
 }
 
 /** Compartir tiene suficiente profundidad para ser una página, no una pestaña. */
@@ -1090,6 +1149,7 @@ function newSpaceForm(host: HTMLElement, veraDefaults = true): HTMLElement {
 
 function publicSiteAdministration(host: HTMLElement, site: PublicationSiteView, pages: PageSummary[]): HTMLElement {
   const details = document.createElement('details'); details.className = 'sharing-space sharing-public';
+  details.dataset['sharingKey'] = 'public-site';
   details.append(sharingSummary('public', site.title || 'Sitio público', 'Público', '✓ Acceso libre',
     `${site.publications.length} ${site.publications.length === 1 ? 'página' : 'páginas'}`));
   const body = document.createElement('div'); body.className = 'sharing-space-body';
@@ -1209,6 +1269,7 @@ function federationSubscriptionsAdministration(
   subscriptions: FederationSubscriptionView[],
 ): HTMLElement {
   const card = document.createElement('details'); card.className = 'sharing-space federation-subscriptions'; card.open = true;
+  card.dataset['sharingKey'] = 'federation-subscriptions';
   card.append(sharingSummary('authenticated', 'Superficies de otras VERAs', 'Sólo lectura',
     `${subscriptions.length} ${subscriptions.length === 1 ? 'suscripción' : 'suscripciones'}`));
   const body = document.createElement('div'); body.className = 'sharing-space-body';
@@ -1244,7 +1305,9 @@ function federationSubscriptionsAdministration(
     one.ontoggle = () => void (async () => {
       if (!one.open || loaded) return; loaded = true; pages.textContent = 'Leyendo la réplica local…';
       try {
-        const view = await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}`) as { pages: FederatedReplicaPage[] };
+        const view = await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}`) as {
+          pages: FederatedReplicaPage[]; retirements: FederatedReplicaRetirement[];
+        };
         pages.replaceChildren();
         for (const page of view.pages) {
           const held = document.createElement('details'); held.className = 'federated-replica-page';
@@ -1264,6 +1327,25 @@ function federationSubscriptionsAdministration(
             location.assign(`/p/${encodeURIComponent(made.subjectId)}`);
           })();
           held.append(title, origin, annotate, replicaOutline(page)); pages.append(held);
+        }
+        if (view.pages.length === 0) {
+          const empty = document.createElement('p'); empty.className = 'settings-note';
+          empty.textContent = subscription.status === 'withdrawn'
+            ? 'La fuente retiró la superficie; el contenido de la réplica fue purgado.'
+            : 'La réplica local no contiene páginas vigentes.';
+          pages.append(empty);
+        }
+        if (view.retirements.length > 0) {
+          const retired = document.createElement('details'); retired.className = 'federated-replica-retirements';
+          const retiredSummary = document.createElement('summary');
+          retiredSummary.textContent = `Retiros comprobados · ${view.retirements.length}`;
+          const witnesses = document.createElement('ul'); witnesses.className = 'sharing-list';
+          for (const retirement of view.retirements) {
+            const witness = document.createElement('li');
+            witness.textContent = `${retirement.sourcePageId} · ${retirement.reason === 'surface_withdrawn' ? 'superficie retirada' : 'fuera de la selección'} · ${new Date(retirement.observedAt).toLocaleString()} · ${retirement.sourceRevision ?? 'sin revisión'}`;
+            witnesses.append(witness);
+          }
+          retired.append(retiredSummary, witnesses); pages.append(retired);
         }
       } catch (error) { pages.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.'; }
     })();
@@ -1348,10 +1430,12 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
 function spaceAdministration(host: HTMLElement, space: SharedAdministration, pages: PageSummary[],
   publicOrigin: string): HTMLElement {
   const card = document.createElement('details'); card.className = 'sharing-space';
+  card.dataset['sharingKey'] = `space:${space.id}`;
   const activeParticipants = space.participants.filter((one) => one.status === 'active').length;
   const isPublic = space.audience === 'anybody';
   const title = sharingSummary(isPublic ? 'public' : 'authenticated', space.name,
     isPublic ? 'Público' : 'Autenticado',
+    ...(space.status === 'withdrawn' ? ['Retirada de la federación'] : []),
     `${space.pageCount} ${space.pageCount === 1 ? 'página' : 'páginas'}`,
     `${activeParticipants} ${activeParticipants === 1 ? 'participante' : 'participantes'}`);
   const body = document.createElement('div'); body.className = 'sharing-space-body';
@@ -1399,12 +1483,35 @@ function spaceAdministration(host: HTMLElement, space: SharedAdministration, pag
   })());
   body.append(count, visit, form);
   if (!isPublic) body.append(proposals(host, space, pages), participants(host, space), invitations(host, space), invitationForm(host, space));
-  body.append(federationInvitationAdministration(host, space));
+  if (space.status === 'active') body.append(federationInvitationAdministration(host, space));
+  else {
+    const withdrawn = document.createElement('p'); withdrawn.className = 'settings-note';
+    withdrawn.textContent = 'Esta superficie fue retirada de la federación. No puede emitir invitaciones nuevas; las suscripciones existentes purgan su réplica al actualizar.';
+    body.append(withdrawn);
+  }
   body.append(effectivePages(space, pages), criteriaAdministration(host, space), manualPagesAdministration(host, space, pages));
   const danger = document.createElement('div'); danger.className = 'sharing-group sharing-danger-zone';
-  const dangerHeading = document.createElement('h4'); dangerHeading.textContent = 'Retirar superficie compartida';
+  const dangerHeading = document.createElement('h4'); dangerHeading.textContent = 'Acciones irreversibles';
   const dangerNote = document.createElement('p'); dangerNote.className = 'settings-note';
   dangerNote.textContent = 'Elimina esta superficie, sus invitaciones, accesos y propuestas. No elimina ninguna página de VERA.';
+  if (space.status === 'active') {
+    const federationNote = document.createElement('p'); federationNote.className = 'settings-note';
+    federationNote.textContent = 'Retirarla de otras VERAs conserva esta superficie local, pero hace que las instalaciones suscritas purguen el contenido recibido al actualizar.';
+    const withdrawFederation = document.createElement('button'); withdrawFederation.type = 'button';
+    withdrawFederation.className = 'danger'; withdrawFederation.textContent = 'Retirar de otras VERAs';
+    withdrawFederation.onclick = async () => {
+      if (!await veraConfirm(`¿Retirar «${space.name}» de todas las VERAs suscritas? Al actualizar, purgarán el contenido recibido y conservarán sólo un testigo mínimo. Esta acción no se puede deshacer.`, true)) return;
+      withdrawFederation.disabled = true;
+      try {
+        await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/withdraw`, 'POST');
+        await drawSharing(host);
+      } catch (error) {
+        withdrawFederation.disabled = false;
+        await veraAlert(error instanceof Error ? error.message : 'No se pudo retirar la superficie de la federación.');
+      }
+    };
+    danger.append(federationNote, withdrawFederation);
+  }
   const removeSpace = document.createElement('button'); removeSpace.type = 'button'; removeSpace.className = 'danger';
   removeSpace.textContent = 'Eliminar superficie compartida';
   removeSpace.onclick = async () => {
@@ -1414,7 +1521,8 @@ function spaceAdministration(host: HTMLElement, space: SharedAdministration, pag
       .then(() => drawSharing(host))
       .catch(async (error: unknown) => { removeSpace.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo eliminar.'); });
   };
-  danger.append(dangerHeading, dangerNote, removeSpace); body.append(danger);
+  danger.prepend(dangerHeading);
+  danger.append(dangerNote, removeSpace); body.append(danger);
   card.append(title, body);
   return card;
 }
@@ -1445,6 +1553,7 @@ function proposals(host: HTMLElement, space: SharedAdministration, pages: PageSu
 
 function effectivePages(space: SharedAdministration, pages: PageSummary[]): HTMLElement {
   const box = document.createElement('details'); box.className = 'sharing-group sharing-effective-membership';
+  box.dataset['sharingKey'] = `space:${space.id}:effective-pages`;
   const heading = document.createElement('summary');
   heading.textContent = `Pertenencia efectiva · ${space.effectivePages.length}`;
   box.append(heading);

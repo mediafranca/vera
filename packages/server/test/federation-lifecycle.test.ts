@@ -166,11 +166,13 @@ describe('S5: retiro de páginas (left_selection)', () => {
 
 describe('S5: retiro de superficie (withdrawal)', () => {
   let subscriptionId: string;
+  let invitationSecret: string;
 
   it('retirar la superficie marca status=withdrawn y purga autores, medios y credencial', async () => {
     // @invariant SurfaceWithdrawalPurgesBodyKeepsWitness
     const { pageId } = await createSpaceWithPage(sourceBase, 'Withdrawal', 'withdrawal');
     const issued = await call(sourceBase, '/shared-spaces/withdrawal/federation-invitations', 'POST', {});
+    invitationSecret = issued.json.secret;
     const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
       sourceOrigin: sourceBase, slug: 'withdrawal', secret: issued.json.secret,
     });
@@ -230,6 +232,17 @@ describe('S5: retiro de superficie (withdrawal)', () => {
       `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
     assert.equal(refreshed.status, 409);
     assert.match(refreshed.json.error, /retirada/);
+  });
+
+  it('una superficie retirada no emite invitaciones ni admite suscripciones nuevas', async () => {
+    const invitation = await call(sourceBase, '/shared-spaces/withdrawal/federation-invitations', 'POST', {});
+    assert.equal(invitation.status, 400);
+    assert.match(invitation.json.error, /retirada/);
+
+    const snapshot = await call(sourceBase, '/federation/surfaces/withdrawal/snapshot', 'GET', undefined,
+      invitationSecret);
+    assert.equal(snapshot.status, 410);
+    assert.match(snapshot.json.error, /retirada/);
   });
 });
 
