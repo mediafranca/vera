@@ -187,6 +187,12 @@ Gemini CLI, LM Studio and others— can also connect through the same door with
 its own identity and credential. The full guide is in
 [Connecting an AI](docs/conectar-una-ia.md).
 
+The canonical source for the installable agent plugin lives in
+[`packages/agent-plugin`](packages/agent-plugin). It bundles the librarian skill
+with the remote MCP declaration. Its one-click cloud installation remains
+blocked until VERA Conecta serves the universal OAuth endpoint declared by the
+package; the current per-installation bearer route remains the pilot path.
+
 - **Local client:** connect over `stdio` or loopback; data does not need to go
   through a relay.
 - **Remote client with a bearer token:** enable
