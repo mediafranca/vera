@@ -1881,7 +1881,14 @@ export async function renderFilesAdministration(host: HTMLElement): Promise<void
   const search = document.createElement('input');
   search.type = 'search';
   search.className = 'media-search';
-  search.placeholder = 'Buscar archivos…';
+  search.placeholder = 'Buscar por archivo, descripción o página enlazada…';
+  const filter = document.createElement('select');
+  filter.className = 'media-filter';
+  filter.setAttribute('aria-label', 'Filtrar archivos por uso');
+  filter.innerHTML = '<option value="all">Todos los archivos</option><option value="orphans-first">Huérfanos primero</option><option value="orphans">Sólo huérfanos</option><option value="used">Sólo enlazados</option>';
+  const tools = document.createElement('div');
+  tools.className = 'media-table-tools';
+  tools.append(search, filter);
   const status = document.createElement('p');
   status.className = 'settings-note';
   status.textContent = 'Buscando en el almacén…';
@@ -1889,11 +1896,13 @@ export async function renderFilesAdministration(host: HTMLElement): Promise<void
   scroll.className = 'media-table-scroll';
   const table = document.createElement('table');
   table.className = 'media-table';
-  table.innerHTML = '<thead><tr><th>Archivo</th><th>Descripción</th><th>Enlazado desde</th><th>Acciones</th></tr></thead>';
+  table.innerHTML = '<thead><tr><th>Archivo</th><th class="media-created-heading" aria-sort="descending"><button type="button">Fecha de creación ↓</button></th><th>Descripción</th><th>Enlazado desde</th><th>Acciones</th></tr></thead>';
+  const createdHeading = table.querySelector<HTMLTableCellElement>('.media-created-heading')!;
+  const createdSort = createdHeading.querySelector<HTMLButtonElement>('button')!;
   const list = document.createElement('tbody');
   table.append(list);
   scroll.append(table);
-  body.append(search, status, scroll);
+  body.append(tools, status, scroll);
 
   let files: CatalogAsset[];
   try {
@@ -1906,14 +1915,30 @@ export async function renderFilesAdministration(host: HTMLElement): Promise<void
   const draw = (): void => {
     list.innerHTML = '';
     const asked = search.value.trim().toLocaleLowerCase('es');
+    const mode = filter.value;
     const shown = files.filter((file) =>
-      [file.originalName, file.path, file.description, file.alternativeText]
+      [file.originalName, file.path, file.description, file.alternativeText, ...file.usages.map((usage) => usage.pageTitle)]
         .some((value) => value?.toLocaleLowerCase('es').includes(asked)),
-    );
+    ).filter((file) => mode !== 'orphans' || file.usages.length === 0)
+      .filter((file) => mode !== 'used' || file.usages.length > 0)
+      .sort((left, right) => {
+        if (mode === 'orphans-first' && (left.usages.length === 0) !== (right.usages.length === 0)) {
+          return left.usages.length === 0 ? -1 : 1;
+        }
+        return createdAscending ? left.createdAt - right.createdAt : right.createdAt - left.createdAt;
+      });
     status.textContent = `${shown.length} ${shown.length === 1 ? 'archivo' : 'archivos'}`;
     for (const file of shown) list.append(mediaRow(file));
   };
+  let createdAscending = false;
   search.addEventListener('input', draw);
+  filter.addEventListener('change', draw);
+  createdSort.addEventListener('click', () => {
+    createdAscending = !createdAscending;
+    createdHeading.setAttribute('aria-sort', createdAscending ? 'ascending' : 'descending');
+    createdSort.textContent = `Fecha de creación ${createdAscending ? '↑' : '↓'}`;
+    draw();
+  });
   draw();
 }
 
@@ -1952,6 +1977,12 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
   facts.textContent = `${file.mediaType} · ${readableSize(file.byteSize)}`;
   identity.append(name, facts);
   fileCell.append(preview, identity);
+
+  const createdCell = document.createElement('td');
+  createdCell.className = 'media-created';
+  const created = new Date(file.createdAt);
+  createdCell.textContent = new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium' }).format(created);
+  createdCell.title = created.toLocaleString('es-CL');
 
   const metadata = document.createElement('td');
   const description = document.createElement('textarea');
@@ -2033,7 +2064,7 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
   });
   actions.append(inspect, save, copy, remove, actionState);
   actionCell.append(actions);
-  row.append(fileCell, metadata, usageCell, actionCell);
+  row.append(fileCell, createdCell, metadata, usageCell, actionCell);
   return row;
 }
 

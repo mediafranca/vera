@@ -4,6 +4,8 @@
 // por ello, no muestran un mapa sin ancla. Sí comparten una estructura legible
 // y nombran la relación de cada campo con el estado operativo.
 
+import { icon } from './icons.ts';
+
 export type ConfigurationFieldState = 'effective' | 'derived' | 'pending';
 
 const STATE_LABELS: Record<ConfigurationFieldState, string> = {
@@ -91,13 +93,17 @@ export function createConfigurationSurface(
   root.className = ['configuration-surface', options.className].filter(Boolean).join(' ');
   const header = document.createElement('header'); header.className = 'configuration-surface-header';
   const heading = document.createElement('div');
+  heading.className = 'configuration-surface-heading';
   const kind = document.createElement('p'); kind.className = 'configuration-surface-kind';
   kind.textContent = 'Administración operativa';
+  const titleLine = document.createElement('div'); titleLine.className = 'surface-title-line';
+  const back = document.createElement('button'); back.type = 'button'; back.className = 'surface-back configuration-surface-back';
+  back.innerHTML = icon('chevron-left'); back.title = 'Volver'; back.setAttribute('aria-label', back.title);
+  back.addEventListener('click', () => window.history.back());
   const title = document.createElement('h1'); title.className = 'page-title'; title.textContent = options.title;
-  heading.append(kind, title);
-  const back = document.createElement('button'); back.type = 'button'; back.className = 'configuration-surface-back';
-  back.textContent = '← Volver'; back.addEventListener('click', () => window.history.back());
-  header.append(heading, back);
+  titleLine.append(back, title);
+  heading.append(kind, titleLine);
+  header.append(heading);
   const introduction = document.createElement('p'); introduction.className = 'configuration-surface-introduction';
   introduction.textContent = options.introduction;
   const boundary = document.createElement('p'); boundary.className = 'configuration-surface-boundary';

@@ -43,6 +43,10 @@ describe('superficies especiales', () => {
     assert.match(settings, /configurationField\('Descripción', description, 'effective'\)/);
     assert.match(settings, /configurationField\(label, input, 'effective'\)/);
     assert.match(agents, /configurationField\(label, input, 'effective'\)/);
+    assert.match(configuration, /surface-title-line/);
+    assert.match(configuration, /surface-back configuration-surface-back/);
+    assert.doesNotMatch(configuration, /back\.textContent = '← Volver'/);
+    assert.match(outliner, /surface-back librarian-conversation-back/);
   });
 
   it('usa el ancho para información operativa y convierte los listados en fichas', () => {
@@ -50,7 +54,14 @@ describe('superficies especiales', () => {
     assert.match(styles, /\.participant-directory-card[\s\S]*?border: 1px solid var\(--rule\)[\s\S]*?border-radius: \.65rem/);
     assert.match(styles, /\.sharing-list \{[\s\S]*?display: grid[\s\S]*?gap: \.45rem/);
     assert.match(styles, /\.sharing-list li \{[\s\S]*?border: 1px solid var\(--rule\)[\s\S]*?border-radius: \.5rem/);
-    assert.match(styles, /\.media-table \{[^}]*min-width: 70rem/);
+    assert.match(styles, /\.media-table \{[^}]*min-width: 78rem/);
+    assert.match(settings, /Buscar por archivo, descripción o página enlazada/);
+    assert.match(settings, /\.\.\.file\.usages\.map\(\(usage\) => usage\.pageTitle\)/);
+    assert.match(settings, /Huérfanos primero/);
+    assert.match(settings, /Fecha de creación/);
+    assert.match(settings, /createdAscending/);
+    assert.match(styles, /\.media-table td:nth-child\(3\)[^}]*min-width: 22rem/);
+    assert.match(styles, /\.media-card-actions \.administration-icon-action[^}]*width: 2\.1rem/);
   });
 
   it('administra los espacios compartidos en una ruta completa desde configuración', () => {
