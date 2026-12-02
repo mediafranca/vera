@@ -155,6 +155,8 @@ describe('arquitectura de configuración', () => {
   it('busca una release nueva desde Vera Desktop sin fingir firma de plataforma', () => {
     assert.match(settings, /check\.textContent = 'Buscar actualizaciones'/);
     assert.match(settings, /download\.textContent = 'Descargar actualización'/);
+    assert.match(settings, /check\.className = 'settings-action'/);
+    assert.match(settings, /download\.className = 'settings-action'/);
     assert.match(settings, /bridge\.check\(\)/);
     assert.match(settings, /bridge\.openRelease\(result\.releaseUrl\)/);
     assert.match(styles, /\.desktop-updates\s*\{/);

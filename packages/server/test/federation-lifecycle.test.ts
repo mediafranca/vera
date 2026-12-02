@@ -81,6 +81,15 @@ describe('S5: freshness, revocación y detención', () => {
     assert.equal(followed.json.subscription.status, 'active');
     assert.equal(followed.json.subscription.freshness, 'current');
     assert.ok(followed.json.subscription.lastSuccessAt > 0);
+
+    const retried = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'lifecycle', secret: issued.json.secret,
+    });
+    assert.equal(retried.status, 201, JSON.stringify(retried.json));
+    assert.equal(retried.json.subscription.id, subscriptionId,
+      'reintentar el mismo sobre devuelve la suscripción ya materializada');
+    const subscriptions = await call(subscriberBase, '/federation/subscriptions');
+    assert.equal(subscriptions.json.subscriptions.filter((one: { id: string }) => one.id === subscriptionId).length, 1);
   });
 
   it('un refresh exitoso mantiene freshness=current y avanza lastSuccessAt', async () => {

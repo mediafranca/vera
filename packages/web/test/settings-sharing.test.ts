@@ -56,6 +56,12 @@ describe('administración de invitaciones', () => {
 });
 
 describe('suscripción entre VERAs', () => {
+  it('mantiene identidades, superficies y suscripciones colapsadas al entrar', () => {
+    assert.doesNotMatch(settings, /querySelectorAll<HTMLDetailsElement>\('\.sharing-space'\)[^;]*open = true/);
+    assert.doesNotMatch(settings, /federation-subscriptions'; card\.open = true/);
+    assert.doesNotMatch(settings, /sharing-people';\s*details\.open = true/);
+  });
+
   it('emite y acepta un sobre portable sin confundirlo con una invitación humana', () => {
     assert.match(settings, /schema: 'vera\.follow-invitation', version: 1/);
     assert.match(settings, /sourceOrigin: new URL\(publicOrigin\)\.origin/);
@@ -76,6 +82,9 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /Origen federado::/);
     assert.match(settings, /Retiros comprobados/);
     assert.match(settings, /el contenido de la réplica fue purgado/);
+    assert.match(settings, /réplica de \$\{subscription\.sourceName\}/);
+    assert.match(settings, /Existe una página local con el mismo título\. Son objetos distintos/);
+    assert.match(settings, /Copia federada de sólo lectura; no es una página local/);
     assert.match(settings, /Retirar de otras VERAs/);
     assert.match(settings, /shared-spaces\/\$\{encodeURIComponent\(space\.slug\)\}\/withdraw/);
   });
