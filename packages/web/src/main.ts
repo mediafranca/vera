@@ -2267,9 +2267,14 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     const page = replicaAsPage(view, sourcePage);
     nameWindow(`${sourcePage.title} · réplica`);
     renderOutliner(host, page, callbacksFor(page), null, null, true, false);
+    if (view.subscription.permissions.includes('contribute')) {
+      decorateFederatedContributions(host, view, sourcePage);
+    }
     const custody = document.createElement('aside'); custody.className = 'federated-page-custody';
     const label = document.createElement('strong');
-    label.textContent = `Sólo lectura · réplica de ${view.subscription.sourceName}`;
+    label.textContent = view.subscription.permissions.includes('contribute')
+      ? `Réplica de ${view.subscription.sourceName} · contribuciones sujetas a revisión`
+      : `Sólo lectura · réplica de ${view.subscription.sourceName}`;
     const facts = document.createElement('span');
     facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${view.subscription.freshness}`;
     const back = document.createElement('a'); back.className = 'settings-action'; back.href = '/compartir';
@@ -2279,6 +2284,52 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     const failure = document.createElement('p'); failure.className = 'participant-profile-error';
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.';
     host.replaceChildren(failure);
+  }
+}
+
+function decorateFederatedContributions(host: HTMLElement, view: FederatedReplicaView,
+  sourcePage: FederatedReplicaView['pages'][number]): void {
+  for (const block of sourcePage.blocks) {
+    if (block.revision === null) continue;
+    const row = host.querySelector<HTMLElement>(`.block[data-id="${CSS.escape(block.id)}"]`);
+    const body = row?.querySelector<HTMLElement>('.body');
+    if (body === null || body === undefined) continue;
+    const propose = document.createElement('button'); propose.type = 'button';
+    propose.className = 'federated-propose'; propose.textContent = 'Proponer cambio';
+    propose.onclick = () => {
+      if (body.querySelector('.federated-edit-panel') !== null) return;
+      propose.hidden = true;
+      const panel = document.createElement('form'); panel.className = 'federated-edit-panel';
+      const editor = document.createElement('textarea'); editor.className = 'editor';
+      editor.value = block.content; editor.rows = Math.min(18, Math.max(3, block.content.split('\n').length + 1));
+      const purpose = document.createElement('input'); purpose.type = 'text';
+      purpose.placeholder = 'Qué cambia y por qué'; purpose.required = true;
+      const status = document.createElement('span'); status.className = 'settings-note';
+      const send = document.createElement('button'); send.type = 'submit'; send.textContent = 'Enviar a revisión';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar';
+      cancel.onclick = () => { panel.remove(); propose.hidden = false; };
+      const actions = document.createElement('div'); actions.className = 'federated-edit-actions';
+      actions.append(send, cancel, status); panel.append(editor, purpose, actions); body.append(panel); editor.focus();
+      panel.onsubmit = (event) => void (async () => {
+        event.preventDefault();
+        if (editor.value === block.content) { status.textContent = 'No hay cambios que proponer.'; return; }
+        send.disabled = true; cancel.disabled = true; status.textContent = 'Enviando…';
+        try {
+          const made = await api.proposeFederatedEdit(view.subscription.id, {
+            originId: `federated-edit:${crypto.randomUUID()}`,
+            block: block.id, revision: block.revision!, content: editor.value, purpose: purpose.value.trim(),
+          });
+          panel.replaceChildren();
+          const notice = document.createElement('p'); notice.className = 'federated-proposal-sent';
+          notice.textContent = `Propuesta enviada a ${view.subscription.sourceName}; espera revisión en la VERA fuente.`;
+          panel.append(notice);
+        } catch (error) {
+          send.disabled = false; cancel.disabled = false;
+          status.textContent = error instanceof Error ? error.message : 'No se pudo enviar la propuesta.';
+        }
+      })();
+    };
+    body.append(propose);
   }
 }
 

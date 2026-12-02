@@ -569,6 +569,7 @@ interface ParticipantIdentity {
 interface FederationSubscriptionView {
   id: string; sourceOrigin: string; sourceInstance: string; sourceGraph: string; sourceSurface: string;
   sourceSlug: string; sourceName: string; status: 'active' | 'stopped' | 'withdrawn';
+  permissions: Array<'read' | 'contribute'>;
   freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
   observedCursor: number; observedOperation: string | null; manifestDigest: string;
   lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
@@ -1291,9 +1292,11 @@ function federationSubscriptionsAdministration(
           const title = document.createElement('summary');
           title.textContent = `${page.title} · réplica de ${subscription.sourceName}`;
           const custody = document.createElement('p'); custody.className = 'settings-note';
+          const mode = subscription.permissions.includes('contribute')
+            ? 'Acepta propuestas atribuidas; la fuente decide si ingresan.' : 'Sólo lectura.';
           custody.textContent = localPages.some((local) => local.title === page.title)
-            ? 'Existe una página local con el mismo título. Son objetos distintos; ésta es la copia federada de sólo lectura.'
-            : 'Copia federada de sólo lectura; no es una página local de esta VERA.';
+            ? `Existe una página local con el mismo título. Son objetos distintos. ${mode}`
+            : `Copia federada; no es una página local de esta VERA. ${mode}`;
           const origin = document.createElement('p'); origin.className = 'settings-note';
           origin.textContent = `${subscription.sourceInstance} · ${page.id} · ${page.revision ?? 'sin revisión'}`;
           const read = document.createElement('a'); read.className = 'settings-action';
@@ -1370,19 +1373,23 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
   const box = document.createElement('div'); box.className = 'sharing-group federation-invitation';
   const heading = document.createElement('h4'); heading.textContent = 'Compartir con otra VERA';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'Emite una capacidad de sólo lectura para esta superficie. La otra VERA recibirá una réplica local; no recibe permiso para escribir ni redistribuir.';
+  explanation.textContent = 'Emite una capacidad para que otra VERA conserve una réplica local. Puedes permitir además propuestas atribuidas; siempre llegan a revisión y nunca escriben directamente.';
+  const contribution = document.createElement('label'); contribution.className = 'sharing-public-choice';
+  const contributionInput = document.createElement('input'); contributionInput.type = 'checkbox';
+  contribution.append(contributionInput, document.createTextNode(' Permitir contribuciones sujetas a revisión'));
   const create = document.createElement('button'); create.type = 'button'; create.textContent = 'Crear invitación para otra VERA';
   const result = document.createElement('div'); result.className = 'sharing-invitation-result';
   const existing = document.createElement('ul'); existing.className = 'sharing-list';
   const load = async (): Promise<void> => {
     try {
       const view = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`) as {
-        invitations: { id: string; status: string; issuedAt: number; expiresAt: number; lastUsedAt: number | null }[];
+        invitations: { id: string; status: string; permissions: Array<'read' | 'contribute'>;
+          issuedAt: number; expiresAt: number; lastUsedAt: number | null }[];
       };
       existing.replaceChildren();
       for (const invitation of view.invitations) {
         const row = document.createElement('li'); const text = document.createElement('span');
-        text.textContent = `${invitation.status} · emitida ${new Date(invitation.issuedAt).toLocaleString()} · vence ${new Date(invitation.expiresAt).toLocaleString()}${invitation.lastUsedAt === null ? '' : ` · usada ${new Date(invitation.lastUsedAt).toLocaleString()}`}`;
+        text.textContent = `${invitation.status} · ${invitation.permissions.includes('contribute') ? 'lectura + contribución revisada' : 'sólo lectura'} · emitida ${new Date(invitation.issuedAt).toLocaleString()} · vence ${new Date(invitation.expiresAt).toLocaleString()}${invitation.lastUsedAt === null ? '' : ` · usada ${new Date(invitation.lastUsedAt).toLocaleString()}`}`;
         row.append(text);
         if (invitation.status === 'active') {
           const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revocar';
@@ -1397,10 +1404,12 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
   create.onclick = () => void (async () => {
     create.disabled = true;
     try {
-      const made = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`, 'POST', {});
+      const permissions = contributionInput.checked ? ['read', 'contribute'] : ['read'];
+      const made = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`, 'POST', { permissions });
       const envelope = JSON.stringify({
         schema: 'vera.follow-invitation', version: 1, sourceOrigin: new URL(publicOrigin).origin, slug: space.slug,
-        invitation: made.invitation.id, secret: made.secret, expiresAt: made.invitation.expiresAt,
+        invitation: made.invitation.id, permissions: made.invitation.permissions,
+        secret: made.secret, expiresAt: made.invitation.expiresAt,
       }, null, 2);
       const output = document.createElement('textarea'); output.readOnly = true; output.rows = 8; output.value = envelope;
       const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar invitación';
@@ -1410,7 +1419,7 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
       result.replaceChildren(output, copy, warning); create.textContent = 'Crear otra invitación'; create.disabled = false; await load();
     } catch (error) { result.textContent = error instanceof Error ? error.message : 'No se pudo crear.'; create.disabled = false; }
   })();
-  box.append(heading, explanation, create, result, existing); return box;
+  box.append(heading, explanation, contribution, create, result, existing); return box;
 }
 
 function spaceAdministration(host: HTMLElement, space: SharedAdministration, pages: PageSummary[],

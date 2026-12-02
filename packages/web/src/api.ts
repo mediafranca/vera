@@ -237,6 +237,7 @@ export interface PageView {
 export interface FederatedReplicaView {
   subscription: {
     id: string; sourceOrigin: string; sourceInstance: string; sourceSlug: string; sourceName: string;
+    permissions: Array<'read' | 'contribute'>;
     status: 'active' | 'stopped' | 'withdrawn'; freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
     observedCursor: number; lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
     createdAt: number;
@@ -1324,6 +1325,12 @@ export interface CorpusHealth {
 export const api = {
   federationReplica: (subscription: string) => json<FederatedReplicaView>(
     `/federation/subscriptions/${encodeURIComponent(subscription)}`,
+  ),
+  proposeFederatedEdit: (subscription: string, said: {
+    originId: string; block: string; revision: string; content: string; purpose: string;
+  }) => json<{ status: 'awaiting_review' | 'duplicate'; proposal: string; page: string }>(
+    `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`,
+    { method: 'POST', body: JSON.stringify(said) },
   ),
   health: async (): Promise<CorpusHealth> => {
     const health = await json<CorpusHealth>('/health');

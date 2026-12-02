@@ -89,9 +89,20 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /el contenido de la réplica fue purgado/);
     assert.match(settings, /réplica de \$\{subscription\.sourceName\}/);
     assert.match(settings, /Existe una página local con el mismo título\. Son objetos distintos/);
-    assert.match(settings, /Copia federada de sólo lectura; no es una página local/);
+    assert.match(settings, /Copia federada; no es una página local/);
     assert.match(settings, /Retirar de otras VERAs/);
     assert.match(settings, /shared-spaces\/\$\{encodeURIComponent\(space\.slug\)\}\/withdraw/);
+  });
+
+  it('distingue lectura de contribución revisada y permite proponer desde un bloque', () => {
+    assert.match(settings, /Permitir contribuciones sujetas a revisión/);
+    assert.match(settings, /permissions: made\.invitation\.permissions/);
+    assert.match(settings, /lectura \+ contribución revisada/);
+    assert.match(main, /decorateFederatedContributions\(host, view, sourcePage\)/);
+    assert.match(main, /Proponer cambio/);
+    assert.match(main, /api\.proposeFederatedEdit/);
+    assert.match(main, /Enviar a revisión/);
+    assert.match(styles, /\.federated-edit-panel/);
   });
 });
 

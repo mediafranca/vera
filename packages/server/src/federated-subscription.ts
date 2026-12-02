@@ -1,7 +1,7 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { VeraGraph } from '@vera/core';
-import type { Store } from '@vera/store';
+import { saveParticipant, type Store } from '@vera/store';
 import { hashBytes, putObject } from '@vera/store/objects';
 
 import { digestOf } from './credentials.ts';
@@ -15,6 +15,12 @@ import {
 export const SURFACE_SNAPSHOT_FORMAT = 'vera.surface-snapshot';
 export const SURFACE_CHANGES_FORMAT = 'vera.surface-changes';
 export const FEDERATION_WIRE_VERSION = 1;
+export type FederationPermission = 'read' | 'contribute';
+
+const readPermissions = (held: string | undefined): FederationPermission[] => {
+  const values = new Set((held ?? 'read').split(','));
+  return (['read', 'contribute'] as const).filter((permission) => values.has(permission));
+};
 
 class FederationRemoteError extends Error {
   readonly httpStatus: number;
@@ -46,6 +52,7 @@ export interface SurfaceSnapshot {
   format: typeof SURFACE_SNAPSHOT_FORMAT;
   version: typeof FEDERATION_WIRE_VERSION;
   invitation: string;
+  permissions?: FederationPermission[];
   capturedAt: number;
   manifest: SurfaceManifest;
   pages: ReplicaPage[];
@@ -55,6 +62,7 @@ export interface SurfaceChanges {
   format: typeof SURFACE_CHANGES_FORMAT;
   version: typeof FEDERATION_WIRE_VERSION;
   invitation: string;
+  permissions?: FederationPermission[];
   checkedAt: number;
   fromCursor: number;
   toCursor: number;
@@ -68,6 +76,7 @@ export interface FederationInvitation {
   id: string;
   spaceId: string;
   issuedBy: string;
+  permissions: FederationPermission[];
   status: 'active' | 'revoked' | 'expired';
   issuedAt: number;
   expiresAt: number;
@@ -79,6 +88,7 @@ interface InvitationRow {
   id: string;
   space_id: string;
   issued_by: string;
+  permissions: string;
   status: FederationInvitation['status'];
   issued_at: number;
   expires_at: number;
@@ -90,6 +100,7 @@ const invitationOf = (row: InvitationRow): FederationInvitation => ({
   id: row.id,
   spaceId: row.space_id,
   issuedBy: row.issued_by,
+  permissions: readPermissions(row.permissions),
   status: row.status,
   issuedAt: row.issued_at,
   expiresAt: row.expires_at,
@@ -101,6 +112,7 @@ export function issueFederationInvitation(
   store: Store,
   space: SharedSpace,
   issuedBy: string,
+  permissions: FederationPermission[] = ['read'],
   expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000,
 ): { invitation: FederationInvitation; secret: string } {
   if (space.status === 'withdrawn') throw new Error('la superficie fue retirada de la federación');
@@ -108,14 +120,16 @@ export function issueFederationInvitation(
   if (expiresAt <= now) throw new Error('la invitación debe vencer en el futuro');
   const id = `federation-invitation:${randomUUID()}`;
   const secret = `vera_follow_${randomBytes(32).toString('base64url')}`;
+  const granted = [...new Set<FederationPermission>(['read', ...permissions])]
+    .filter((permission): permission is FederationPermission => permission === 'read' || permission === 'contribute');
   store.db.prepare(`INSERT INTO federation_invitations
-    (id,space_id,issued_by,secret_digest,status,issued_at,expires_at,revoked_at,last_used_at)
-    VALUES (?,?,?,?,'active',?,?,NULL,NULL)`).run(
-    id, space.id, issuedBy, digestOf(secret), now, expiresAt,
+    (id,space_id,issued_by,permissions,secret_digest,status,issued_at,expires_at,revoked_at,last_used_at)
+    VALUES (?,?,?,?,?,'active',?,?,NULL,NULL)`).run(
+    id, space.id, issuedBy, granted.join(','), digestOf(secret), now, expiresAt,
   );
   return {
     secret,
-    invitation: { id, spaceId: space.id, issuedBy, status: 'active', issuedAt: now,
+    invitation: { id, spaceId: space.id, issuedBy, permissions: granted, status: 'active', issuedAt: now,
       expiresAt, revokedAt: null, lastUsedAt: null },
   };
 }
@@ -191,6 +205,7 @@ export function snapshotForSurface(input: {
     format: SURFACE_SNAPSHOT_FORMAT,
     version: FEDERATION_WIRE_VERSION,
     invitation: input.invitation.id,
+    permissions: input.invitation.permissions,
     capturedAt: Date.now(),
     manifest,
     pages: manifest.pages.map((page) => replicaPage(input.graph, manifest, page.id)),
@@ -223,6 +238,7 @@ export function changesForSurface(input: {
     format: SURFACE_CHANGES_FORMAT,
     version: FEDERATION_WIRE_VERSION,
     invitation: input.invitation.id,
+    permissions: input.invitation.permissions,
     checkedAt: Date.now(),
     fromCursor: input.after,
     toCursor: Math.max(input.after, manifest.revision.cursor),
@@ -242,6 +258,7 @@ interface SubscriptionRow {
   source_slug: string;
   source_name: string;
   invitation_id: string;
+  permissions: string;
   status: 'active' | 'stopped' | 'withdrawn';
   freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
   observed_cursor: number;
@@ -262,6 +279,7 @@ export interface FederationSubscription {
   sourceSlug: string;
   sourceName: string;
   invitationId: string;
+  permissions: FederationPermission[];
   status: SubscriptionRow['status'];
   freshness: SubscriptionRow['freshness'];
   observedCursor: number;
@@ -282,6 +300,7 @@ const subscriptionOf = (row: SubscriptionRow): FederationSubscription => ({
   sourceSlug: row.source_slug,
   sourceName: row.source_name,
   invitationId: row.invitation_id,
+  permissions: readPermissions(row.permissions),
   status: row.status,
   freshness: row.freshness,
   observedCursor: row.observed_cursor,
@@ -311,9 +330,13 @@ async function bytesFrom(response: Response, maximum: number): Promise<Uint8Arra
   return bytes;
 }
 
-async function remoteJson<T>(origin: string, path: string, secret: string): Promise<T> {
+async function remoteJson<T>(origin: string, path: string, secret: string,
+  write?: { method: 'POST'; body: unknown }): Promise<T> {
   const response = await fetch(`${origin}${path}`, {
-    headers: { authorization: `Bearer ${secret}`, accept: 'application/json' },
+    method: write?.method ?? 'GET',
+    headers: { authorization: `Bearer ${secret}`, accept: 'application/json',
+      ...(write === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(write === undefined ? {} : { body: JSON.stringify(write.body) }),
     redirect: 'error',
     signal: AbortSignal.timeout(20_000),
   });
@@ -405,12 +428,13 @@ export async function followFederatedSurface(input: {
   const manifest = snapshot.manifest;
   input.store.db.exec('BEGIN');
   try {
+    const permissions = snapshot.permissions ?? ['read'];
     input.store.db.prepare(`INSERT INTO federation_subscriptions
       (id,source_origin,source_instance,source_graph,source_surface,source_slug,source_name,invitation_id,
-       status,freshness,observed_cursor,observed_operation,manifest_digest,last_checked_at,last_success_at,last_error,created_at)
-      VALUES (?,?,?,?,?,?,?,?,'active','current',?,?,?,?,?,NULL,?)`).run(
+       permissions,status,freshness,observed_cursor,observed_operation,manifest_digest,last_checked_at,last_success_at,last_error,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,'active','current',?,?,?,?,?,NULL,?)`).run(
       id, origin, manifest.source.instance, manifest.source.graph, manifest.surface.id, manifest.surface.slug,
-      manifest.surface.name, snapshot.invitation, manifest.revision.cursor, manifest.revision.operation,
+      manifest.surface.name, snapshot.invitation, permissions.join(','), manifest.revision.cursor, manifest.revision.operation,
       manifest.digest.value, now, now, now,
     );
     input.store.db.prepare(`INSERT INTO federation_subscription_secrets (subscription_id,secret,saved_at,last_used_at)
@@ -457,6 +481,82 @@ export function replicaMedia(store: Store, subscription: string): {
     FROM federated_replica_media WHERE subscription_id=? ORDER BY source_path`)
     .all(subscription) as { source_path: string; hash: string; media_type: string; byte_size: number }[])
     .map((row) => ({ path: row.source_path, hash: row.hash, mediaType: row.media_type, byteSize: row.byte_size }));
+}
+
+export async function submitFederatedProposal(input: {
+  store: Store;
+  subscription: string;
+  originId: string;
+  block: string;
+  revision: string;
+  content: string;
+  purpose: string;
+  contributor: { id: string; name: string; kind: 'human' | 'agent' };
+}): Promise<{ status: 'awaiting_review' | 'duplicate'; proposal: string; page: string }> {
+  const subscription = federationSubscription(input.store, input.subscription);
+  if (subscription === null) throw new Error('la suscripción no existe');
+  if (subscription.status !== 'active') throw new Error('la suscripción ya no está activa');
+  if (!subscription.permissions.includes('contribute')) {
+    throw new Error('esta invitación federada no concede contribuciones');
+  }
+  const replica = input.store.db.prepare(`SELECT source_page_id,source_revision,content
+    FROM federated_replica_blocks WHERE subscription_id=? AND source_block_id=?`).get(
+    subscription.id, input.block,
+  ) as { source_page_id: string; source_revision: string | null; content: string } | undefined;
+  if (replica === undefined) throw new Error('el bloque no pertenece a esta réplica');
+  if (replica.source_revision === null || replica.source_revision !== input.revision) {
+    throw new Error('la revisión propuesta no coincide con la réplica local');
+  }
+  const held = input.store.db.prepare('SELECT secret FROM federation_subscription_secrets WHERE subscription_id=?')
+    .get(subscription.id) as { secret: string } | undefined;
+  if (held === undefined) throw new Error('la suscripción perdió su credencial local');
+  const local = input.store.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?').get(
+    input.store.graphId,
+  ) as { federation_id: string } | undefined;
+  if (local === undefined) throw new Error('esta VERA no tiene identidad federada');
+  return remoteJson(subscription.sourceOrigin,
+    `/federation/surfaces/${encodeURIComponent(subscription.sourceSlug)}/proposals`, held.secret, {
+      method: 'POST',
+      body: {
+        originId: input.originId,
+        block: input.block,
+        revision: input.revision,
+        content: input.content,
+        purpose: input.purpose,
+        contributor: { instance: local.federation_id, participant: input.contributor.id,
+          name: input.contributor.name, kind: input.contributor.kind },
+      },
+    });
+}
+
+export function admitFederatedParticipant(store: Store, graph: VeraGraph, input: {
+  instance: string; participant: string; name: string; kind: 'human' | 'agent';
+}): string {
+  const existing = store.db.prepare(`SELECT participant_id,kind FROM federated_participants
+    WHERE source_instance=? AND source_participant=?`).get(input.instance, input.participant) as
+    { participant_id: string; kind: 'human' | 'agent' } | undefined;
+  const now = Date.now();
+  if (existing !== undefined) {
+    if (existing.kind !== input.kind) throw new Error('la identidad federada cambió de clase');
+    store.db.prepare(`UPDATE federated_participants SET asserted_name=?,last_seen_at=?
+      WHERE participant_id=?`).run(input.name, now, existing.participant_id);
+    if (graph.participant(existing.participant_id) === undefined) {
+      const person = store.db.prepare('SELECT name,kind FROM participants WHERE id=?').get(existing.participant_id) as
+        { name: string; kind: 'human' | 'agent' };
+      graph.addParticipant({ id: existing.participant_id, ...person }); graph.admit(existing.participant_id);
+    }
+    return existing.participant_id;
+  }
+  const digest = createHash('sha256').update(`${input.instance}\0${input.participant}`).digest('hex').slice(0, 24);
+  const participant = `participant:federated:${digest}`;
+  saveParticipant(store, { id: participant, name: input.name, kind: input.kind });
+  graph.addParticipant({ id: participant, name: input.name, kind: input.kind }); graph.admit(participant);
+  store.db.prepare(`INSERT INTO federated_participants
+    (participant_id,source_instance,source_participant,asserted_name,kind,first_seen_at,last_seen_at)
+    VALUES (?,?,?,?,?,?,?)`).run(
+    participant, input.instance, input.participant, input.name, input.kind, now, now,
+  );
+  return participant;
 }
 
 export async function refreshFederatedSurface(input: {

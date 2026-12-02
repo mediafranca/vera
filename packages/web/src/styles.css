@@ -13598,6 +13598,21 @@ html[data-working-slow='true']::after {
 .federated-page-custody strong { color: var(--text); }
 .federated-page-custody span { grid-column: 1; font-size: .82em; overflow-wrap: anywhere; }
 .federated-page-custody .settings-action { grid-column: 2; grid-row: 1 / span 2; }
+.federated-propose {
+  margin-block-start: .45rem;
+  padding: .34rem .62rem;
+  font-size: .74rem;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--rule));
+  border-radius: .4rem;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.federated-edit-panel { display: grid; gap: .55rem; margin-block: .6rem; }
+.federated-edit-panel .editor { min-height: 7rem; }
+.federated-edit-panel > input { width: min(100%, 42rem); }
+.federated-edit-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.federated-proposal-sent { margin: .35rem 0; color: var(--accent); }
 @media (max-width: 640px) {
   .federated-page-custody { grid-template-columns: 1fr; }
   .federated-page-custody .settings-action { grid-column: 1; grid-row: auto; justify-self: start; }
