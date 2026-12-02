@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="packages/web/public/favicon.svg" width="112" alt="Logo de Vera">
+  <img src="packages/web/public/favicon.svg" width="112" alt="Logo de VERA">
 </p>
 
-# Vera
+# VERA
 
 *[English](README.md) · Español*
 
 > Una infraestructura para conservar y recorrer una memoria intelectual propia,
 > y trabajar con inteligencias artificiales sin entregarles su gobierno.
 
-![Vera muestra una página y su grafo de relaciones](https://vera.mediafranca.net/assets/vera-interface.png)
+![VERA muestra una página y su grafo de relaciones](https://vera.mediafranca.net/assets/vera-interface.png)
 
 VERA no busca construir otra inteligencia artificial ni sustituir las plataformas
 existentes. Investiga y materializa una capa que hoy falta entre la persona y
@@ -70,7 +70,7 @@ construcción es un antecedente valioso; no demuestra por sí solo que la
 configuración se generalice sin fricciones. Esa cuestión debe comprobarse con
 otras personas, corpus y contextos universitarios.
 
-## Conocer Vera
+## Conocer VERA
 
 El repositorio se documenta primero en inglés para favorecer su visibilidad
 internacional. La documentación pública viva en español es la fuente original
@@ -84,7 +84,7 @@ y más actualizada del producto:
 - [Seguridad](https://vera.mediafranca.net/vera-seguridad/)
 - [Probar e instalar](https://vera.mediafranca.net/vera-probar-e-instalar/)
 
-Vera es actualmente una **alfa de investigación**: funciona sobre corpus reales
+VERA es actualmente una **alfa de investigación**: funciona sobre corpus reales
 y una biblioteca puede constituirse como personal o colectiva. Cada instalación
 conserva un grafo soberano; la colaboración usa personas autenticadas,
 superficies delimitadas y permisos explícitos. No es todavía un servicio
@@ -94,19 +94,19 @@ multiusuario general listo para producción.
 > La aplicación privada escucha en loopback por omisión. No expongas directamente
 > ese puerto a Internet: las passkeys y sesiones humanas no reemplazan una
 > frontera de red revisada, TLS ni una política de exposición. Lee
-> [Seguridad](SECURITY.es.md) y [Exponer Vera](docs/exponer-vera.md) antes de cambiar
+> [Seguridad](SECURITY.es.md) y [Exponer VERA](docs/exponer-vera.md) antes de cambiar
 > la frontera de red.
 
-## Instalar Vera
+## Instalar VERA
 
 ### En tres pasos
 
-1. **Descarga Vera Desktop** para Windows, macOS o Linux desde la
+1. **Descarga VERA Desktop** para Windows, macOS o Linux desde la
    [última versión](https://github.com/mediafranca/vera/releases/latest).
-2. **Constituye la biblioteca.** Vera pregunta cómo quieres aparecer, el nombre
+2. **Constituye la biblioteca.** VERA pregunta cómo quieres aparecer, el nombre
    de la biblioteca, si será personal o colectiva y el nombre editable de su
    bibliotecaria. Con ella nace la ontología inicial gobernada.
-3. **Inicia la bibliotecaria** en **Centro de Vera → Agente de biblioteca**.
+3. **Inicia la bibliotecaria** en **Centro de VERA → Agente de biblioteca**.
    Elige un modelo local o un endpoint compatible con OpenAI, revisa sus
    permisos y activa el runtime. Otros agentes pueden entrar por **MCP** con su
    propia identidad y credencial revocable.
@@ -120,9 +120,9 @@ Hay dos formas de instalar, según qué se necesite.
 
 ### Aplicación de escritorio (recomendada)
 
-La vía más simple para probar Vera sin tocar código: biblioteca constituida,
+La vía más simple para probar VERA sin tocar código: biblioteca constituida,
 runtime de agente embebido y una búsqueda explícita de actualizaciones en
-**Centro de Vera → Biblioteca → Vera Desktop**.
+**Centro de VERA → Biblioteca → VERA Desktop**.
 
 **[Descargar la última versión](https://github.com/mediafranca/vera/releases/latest)**
 desde GitHub Releases. El instalador de **Linux** no requiere firma de
@@ -131,24 +131,24 @@ persistente**, una attestation de GitHub y sumas SHA-256 para verificar su
 procedencia e integridad. Las aplicaciones de **Windows y macOS** siguen
 publicándose **sin Authenticode ni notarización de Apple**, marcadas
 "(sin firmar)": conseguir esas identidades de plataforma no es viable ahora para quien
-mantiene Vera. El sistema operativo va a advertirlo (SmartScreen o Gatekeeper)
+mantiene VERA. El sistema operativo va a advertirlo (SmartScreen o Gatekeeper)
 antes de dejarte abrirlo; las instrucciones para instalar de todas formas
 están en [Instalación en Windows](docs/instalacion-windows.md#instalar-sin-firma)
-y en [Distribución de Vera Desktop](docs/distribucion-escritorio.md#instalar-sin-firma).
+y en [Distribución de VERA Desktop](docs/distribucion-escritorio.md#instalar-sin-firma).
 
-Vera todavía evoluciona deprisa. Mientras Windows y macOS carezcan de firma de
-plataforma, Vera no se reemplaza automáticamente. Usa **Buscar actualizaciones**
-dentro de Vera Desktop; si existe una release estable posterior, el control abre
+VERA todavía evoluciona deprisa. Mientras Windows y macOS carezcan de firma de
+plataforma, VERA no se reemplaza automáticamente. Usa **Buscar actualizaciones**
+dentro de VERA Desktop; si existe una release estable posterior, el control abre
 su página de descarga. Lee sus notas e instálala encima de la anterior.
 **Actualizar el programa no reemplaza
 la memoria:** Windows, macOS y Linux guardan el corpus fuera de los archivos de
 la aplicación y vuelven a abrir la misma base después de la actualización.
 
-En Windows, usa nuevamente `Vera Setup <versión> (sin firmar).exe`; no hace
+En Windows, usa nuevamente `VERA Setup <versión> (sin firmar).exe`; no hace
 falta desinstalar primero. La edición portable es la excepción que requiere
 cuidado: `VeraData` vive junto al ejecutable, así que hay que sustituir el
 portable dentro de la misma carpeta o conservar esa carpeta al moverlo. Abrir
-el portable nuevo en otro directorio no borra la memoria anterior, pero Vera no
+el portable nuevo en otro directorio no borra la memoria anterior, pero VERA no
 la encontrará allí y se presentará como una instalación nueva.
 
 ### Desde el código fuente
@@ -176,9 +176,9 @@ npm run typecheck
 npm test
 ```
 
-## Hacer que Vera funcione con IA
+## Hacer que VERA funcione con IA
 
-La bibliotecaria es una identidad gobernada, no un modelo cautivo. Vera Desktop
+La bibliotecaria es una identidad gobernada, no un modelo cautivo. VERA Desktop
 incluye un runtime sustituible que carga su constitución activa, usa el modelo
 elegido y registra recibos de su trabajo. Cualquier cliente externo que hable
 [MCP](https://modelcontextprotocol.io/) —Claude Code, Claude Desktop, Codex,
@@ -189,29 +189,29 @@ propia identidad y credencial. La guía completa está en
 - **Cliente local:** conecta por `stdio` o por loopback; los datos no necesitan
   salir a un relay.
 - **Cliente remoto con bearer:** activa
-  [Vera Conecta](https://vera.mediafranca.net/vera-conecta/), autoriza un acceso
-  desde Vera Desktop y configura la URL `https://conecta.mediafranca.net/v/<id>/mcp`.
-- **Cliente que exige OAuth:** todavía no es compatible con Vera Conecta. La
+  [VERA Conecta](https://vera.mediafranca.net/vera-conecta/), autoriza un acceso
+  desde VERA Desktop y configura la URL `https://conecta.mediafranca.net/v/<id>/mcp`.
+- **Cliente que exige OAuth:** todavía no es compatible con VERA Conecta. La
   documentación lo marca expresamente en vez de fingir una integración.
 
-Vera Conecta transporta solicitudes mientras Desktop está conectado. No aloja
+VERA Conecta transporta solicitudes mientras Desktop está conectado. No aloja
 una copia del grafo. Cloudflare y el relay forman parte del trayecto y pueden
 procesar el contenido en tránsito, pero el servicio no persiste páginas,
 bloques, prompts ni respuestas MCP.
 
 ## Capturar desde el navegador
 
-[Vera Clip](https://github.com/mediafranca/vera-clip) deposita selecciones y
-artículos directamente en la Vera local. Actúa como herramienta delegada de la
+[VERA Clip](https://github.com/mediafranca/vera-clip) deposita selecciones y
+artículos directamente en la VERA local. Actúa como herramienta delegada de la
 persona propietaria —no como otro autor— mediante una capacidad revocable que
 sólo permite capturar. La ruta ordinaria usa `localhost` y no pasa por Internet;
-[Vera Conecta](https://vera.mediafranca.net/vera-conecta/) queda como respaldo
+[VERA Conecta](https://vera.mediafranca.net/vera-conecta/) queda como respaldo
 cuando el navegador está en otro equipo. La guía está en
-[Vera Clip: capturar en la Vera local](docs/vera-clip.md).
+[VERA Clip: capturar en la VERA local](docs/vera-clip.md).
 
 ## Accesibilidad
 
-Vera apunta al nivel AA de [WCAG 2.2](https://www.w3.org/TR/WCAG22/) en su
+VERA apunta al nivel AA de [WCAG 2.2](https://www.w3.org/TR/WCAG22/) en su
 interfaz web y de escritorio. **Todavía no declara conformidad:** no se ha
 hecho una auditoría completa.
 
@@ -234,14 +234,14 @@ comportamiento.
 
 ### Usar la aplicación publicada
 
-Descarga Vera Desktop, constituye una biblioteca real y úsala para tus propios
+Descarga VERA Desktop, constituye una biblioteca real y úsala para tus propios
 fines. Esta comunidad contribuye describiendo fricciones, contrastando promesas
 y discutiendo qué debe llegar a ser una memoria soberana. No hace falta empezar
 programando.
 
 ### Trabajar desde una copia viva
 
-Clona o bifurca el repositorio, ejecuta Vera localmente, adáptala en una rama
+Clona o bifurca el repositorio, ejecuta VERA localmente, adáptala en una rama
 breve y abre un pull request a `main`. Ésta es la vía preferida para código,
 specs, documentación, traducciones y pruebas.
 
@@ -261,17 +261,17 @@ Los reportes de seguridad siguen un canal privado descrito en
 
 ## Proyectos relacionados
 
-- [**Vera**](https://github.com/mediafranca/vera) gobierna el corpus, identidad,
+- [**VERA**](https://github.com/mediafranca/vera) gobierna el corpus, identidad,
   procedencia y operaciones locales.
-- [**Vera Conecta**](https://github.com/mediafranca/vera-conecta) es el puente
+- [**VERA Conecta**](https://github.com/mediafranca/vera-conecta) es el puente
   hacia clientes MCP remotos y captura estrecha; no aloja el grafo.
-- [**Vera Clip**](https://github.com/mediafranca/vera-clip) captura selecciones
+- [**VERA Clip**](https://github.com/mediafranca/vera-clip) captura selecciones
   y artículos deliberados mediante una capacidad revocable.
 
 Sus versiones evolucionan por separado. Un número coincidente no declara
 compatibilidad; el recorrido entre repositorios debe funcionar extremo a extremo.
 
-Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
+VERA se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
 [LICENCIA.es.md](LICENCIA.es.md), [AUTHORS.es.md](AUTHORS.es.md),
 [CONTRIBUTING.es.md](CONTRIBUTING.es.md) y [NOTICE.es](NOTICE.es).
 
@@ -290,9 +290,9 @@ Vera se publica bajo [GNU AGPL-3.0-only](LICENSE). Consulta también
 <div align="center">
   <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
   <p>
-    <a href="https://github.com/mediafranca/vera">Vera</a> ·
-    <a href="https://github.com/mediafranca/vera-conecta">Vera Conecta</a> ·
-    <a href="https://github.com/mediafranca/vera-clip">Vera Clip</a>
+    <a href="https://github.com/mediafranca/vera">VERA</a> ·
+    <a href="https://github.com/mediafranca/vera-conecta">VERA Conecta</a> ·
+    <a href="https://github.com/mediafranca/vera-clip">VERA Clip</a>
   </p>
   <p>Tres repositorios, una iniciativa de <a href="https://mediafranca.net/">MediaFranca</a>.</p>
   <p>
