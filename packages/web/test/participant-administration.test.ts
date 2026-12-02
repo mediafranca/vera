@@ -36,6 +36,8 @@ describe('gobierno de participantes', () => {
     assert.match(surface, /\/agentes\?participante=/);
     assert.match(surface, /action\(one\.id, 'rename', 'Renombrar'/);
     assert.doesNotMatch(surface, /iconAction\(one\.id, 'rename'/);
+    assert.match(surface, /'semantic', 'Identidad semántica'/);
+    assert.match(surface, /#identidad-semantica/);
   });
 
   it('proyecta cada gesto localmente y concilia en segundo plano sin reconstruir la página', () => {

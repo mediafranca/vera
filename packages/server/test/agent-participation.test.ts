@@ -520,6 +520,10 @@ describe('retirar una credencial', () => {
 describe('perfil navegable del participante', () => {
   it('separa la identidad operativa, la página semántica y la autoridad humana', async () => {
     const semantic = await makePage('Cotito');
+    const typed = await submit({
+      kind: 'set_property', page: semantic, propertyKey: 'tipo', propertyValue: 'agente',
+    });
+    assert.equal(typed.status, 201, JSON.stringify(typed.json));
     const linked = await submit({
       kind: 'set_property',
       page: semantic,
@@ -537,6 +541,8 @@ describe('perfil navegable del participante', () => {
       status: 'active',
     });
     assert.deepEqual(reply.json['semanticPages'], [{ id: semantic, title: 'Cotito' }]);
+    assert.deepEqual(reply.json['semanticCandidates'], [{ id: semantic, title: 'Cotito' }]);
+    assert.equal(reply.json['canLinkSemanticIdentity'], true);
     const authorization = reply.json['authorization'] as {
       authorizedBy: { id: string; name: string; kind: string; status: string }[];
       credentials: { active: number; revoked: number };
@@ -553,9 +559,16 @@ describe('perfil navegable del participante', () => {
     assert.ok(authorization.credentialList.some((one) => one.scopes.includes('read')));
     assert.ok(authorization.credentialList.every((one) => one.secret === undefined));
 
+    const humanPage = await makePage('Dueña');
+    const humanTyped = await submit({
+      kind: 'set_property', page: humanPage, propertyKey: 'tipo', propertyValue: 'Persona',
+    });
+    assert.equal(humanTyped.status, 201, JSON.stringify(humanTyped.json));
     const human = await call(`/participants/${encodeURIComponent(OWNER)}`);
     assert.equal(human.status, 200);
     assert.equal(human.json['authorization'], null);
+    assert.deepEqual(human.json['semanticCandidates'], [{ id: humanPage, title: 'Dueña' }]);
+    assert.equal(human.json['canLinkSemanticIdentity'], true);
   });
 
   it('no inventa perfiles para identidades desconocidas', async () => {

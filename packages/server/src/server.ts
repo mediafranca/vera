@@ -11902,6 +11902,23 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               aliases.includes(property.value.trim()),
           ))
           .map((page) => ({ id: page.id, title: page.title }));
+        const semanticPageIds = new Set(semanticPages.map((page) => page.id));
+        const semanticKind = participant.kind === 'agent' ? 'agente' : 'persona';
+        const semanticCandidates = graph.pages()
+          .filter((page) => isReadablePage(page.id))
+          .filter((page) => semanticPageIds.has(page.id) || graph.propertiesOf(page.id).some(
+            (property) => property.key.trim().toLowerCase() === 'tipo' &&
+              property.value.trim().toLowerCase() === semanticKind,
+          ))
+          .filter((page) => !graph.propertiesOf(page.id).some(
+            (property) => property.key.trim().toLowerCase() === 'identidad participante' &&
+              !aliases.includes(property.value.trim()),
+          ))
+          .map((page) => ({ id: page.id, title: page.title }))
+          .sort((left, right) => left.title.localeCompare(right.title, 'es'));
+        const canLinkSemanticIdentity = participant.kind === 'agent'
+          ? canGovernAgent(participant.id)
+          : ownerOnly() === null || (isCollectivePerson() && who.participant === participant.id);
 
         const credentials = participant.kind === 'agent'
           ? listCredentials(store).filter((credential) => aliases.includes(credential.participant))
@@ -11930,6 +11947,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             changed_by AS changedBy,changed_at AS changedAt FROM participant_name_history
             WHERE participant_id=? ORDER BY changed_at`).all(canonicalId),
           semanticPages,
+          semanticCandidates: canLinkSemanticIdentity ? semanticCandidates : [],
+          canLinkSemanticIdentity,
           authorization: participant.kind === 'agent'
             ? {
                 authorizedBy,

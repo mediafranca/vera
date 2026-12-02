@@ -789,6 +789,8 @@ export interface ParticipantProfileView {
   }[];
   nameHistory: { formerName: string; newName: string; changedBy: string; changedAt: number }[];
   semanticPages: { id: string; title: string }[];
+  semanticCandidates: { id: string; title: string }[];
+  canLinkSemanticIdentity: boolean;
   authorization: {
     authorizedBy: {
       id: string;
