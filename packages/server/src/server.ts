@@ -3364,7 +3364,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     if (
       presentedCredential?.scopes.includes('capture') === true &&
       !presentedCredential.scopes.includes('read') &&
-      !(request.method === 'POST' && path === '/captures')
+      !(request.method === 'POST' && path === '/captures') &&
+      !(request.method === 'GET' && path === '/public-designs')
     ) {
       send(response, 403, { error: 'esta credencial sólo autoriza capturas' });
       return;
@@ -9445,16 +9446,16 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * accidente la apariencia del sitio personal.
      */
     if (request.method === 'GET' && path === '/public-designs') {
-      if (!publicAccess || publicScopedSpace !== null || pageShare !== null) {
+      if (publicAccess && (publicScopedSpace !== null || pageShare !== null)) {
         send(response, 404, { error: 'not found' });
         return;
       }
-      const site = publicSite();
-      if (site === undefined) {
+      const designOwner = publicAccess ? publicSite()?.owner : owner.id;
+      if (designOwner === undefined) {
         send(response, 404, { error: 'not found' });
         return;
       }
-      const library = publicDesignLibrary(workspaceOf(store, site.owner).designTokens);
+      const library = publicDesignLibrary(workspaceOf(store, designOwner).designTokens);
       send(response, 200, { designTokens: library === null ? null : JSON.stringify(library) });
       return;
     }
