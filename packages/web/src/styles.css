@@ -5287,12 +5287,14 @@ pre.copyable-code {
 /* La portada pública de Vera Clip comienza con la marca, no con una captura.
    El texto alternativo la distingue sin introducir HTML propio en el corpus. */
 .body p:has(> img[alt='Isotipo de VERA']) {
-  width: 3rem;
-  height: 3rem;
-  margin: 0.75rem auto 1.5rem;
+  box-sizing: content-box;
+  width: 5rem;
+  height: 5rem;
+  padding: 0.5rem;
+  margin: 1.25rem auto 2rem;
   background: var(--accent);
-  -webkit-mask: url('/assets/vera-vera-logo-adaptive.svg') center / contain no-repeat;
-  mask: url('/assets/vera-vera-logo-adaptive.svg') center / contain no-repeat;
+  -webkit-mask: url('/assets/vera-vera-logo-adaptive.svg') center / 5rem 5rem no-repeat;
+  mask: url('/assets/vera-vera-logo-adaptive.svg') center / 5rem 5rem no-repeat;
 }
 
 .body p > img[alt='Isotipo de VERA'] {
