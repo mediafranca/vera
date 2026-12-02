@@ -279,6 +279,9 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
       if (one.kind === 'agent' && one.canManage) actions.append(action(one.id, 'configure', 'Constitución y territorio', () => {
         window.location.href = `/agentes?participante=${encodeURIComponent(one.id)}`;
       }));
+      if (one.canManage) actions.append(action(one.id, 'semantic', 'Identidad semántica', () => {
+        window.location.href = `${participantProfilePath(one.id)}#identidad-semantica`;
+      }));
       if (one.canManage) actions.append(action(one.id, 'rename', 'Renombrar', () => {
         const name = document.createElement('input'); name.value = one.name;
         participantDialog(`Renombrar ${one.name}`, [name], 'Guardar nombre', () => {

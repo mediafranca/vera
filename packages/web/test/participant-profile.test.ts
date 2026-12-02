@@ -21,6 +21,17 @@ describe('perfil de participante', () => {
     assert.match(source, /Identidad operativa de Vera/);
     assert.match(source, /identidad participante:: \$\{view\.participant\.id\}/);
     assert.match(source, /participantActivityPath\(view\.participant\.id\)/);
+    assert.match(source, /surface-back participant-profile-back/);
+    assert.match(source, /window\.history\.back\(\)/);
+  });
+
+  it('vincula explícitamente una Persona o Agente semántico sin confundir acceso con identidad', () => {
+    assert.match(source, /view\.semanticCandidates/);
+    assert.match(source, /view\.canLinkSemanticIdentity/);
+    assert.match(source, /propertyKey: 'identidad participante'/);
+    assert.match(source, /api\.submitCanonicalBatch/);
+    assert.match(source, /no concede por sí solo acceso ni autoría/);
+    assert.match(styles, /\.surface-back\.surface-back[\s\S]*?width: 2\.25rem[\s\S]*?height: 2\.25rem[\s\S]*?border: 0/);
   });
 
   it('queda fuera del mapa sin abandonar el lenguaje visual de Vera', () => {

@@ -7,6 +7,7 @@
 import { api, type CredentialView, type ParticipantProfileView } from './api.ts';
 import { participantActivityPath, participantProfilePath } from './activity-page.ts';
 import { veraAlert, veraConfirm } from './confirm-dialog.ts';
+import { icon } from './icons.ts';
 
 export { participantProfilePath };
 
@@ -106,12 +107,19 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
   const eyebrow = document.createElement('p');
   eyebrow.className = 'participant-profile-eyebrow';
   eyebrow.textContent = 'Identidad de sistema';
+  const titleLine = document.createElement('div');
+  titleLine.className = 'surface-title-line';
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'surface-back participant-profile-back';
+  back.innerHTML = icon('chevron-left'); back.title = 'Volver a participantes'; back.setAttribute('aria-label', back.title);
+  back.onclick = () => window.history.back();
   const title = document.createElement('h1');
   title.textContent = participantProfileTitle(view.participant.name);
+  titleLine.append(back, title);
   const explanation = document.createElement('p');
   explanation.className = 'participant-profile-explanation';
   explanation.textContent = 'Identidad operativa de Vera. Esta ficha se deriva del sistema y no se edita como contenido.';
-  header.append(eyebrow, title, explanation);
+  header.append(eyebrow, titleLine, explanation);
 
   const facts = document.createElement('dl');
   facts.className = 'participant-profile-facts';
@@ -161,6 +169,7 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
   const semantic = document.createElement('section');
   const semanticTitle = document.createElement('h2');
   semanticTitle.textContent = 'Identidad semántica';
+  semantic.id = 'identidad-semantica';
   semantic.append(semanticTitle);
   if (view.semanticPages.length === 0) {
     const absent = document.createElement('p');
@@ -178,6 +187,54 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
       list.append(item);
     }
     semantic.append(list);
+  }
+  if (view.canLinkSemanticIdentity) {
+    if (view.semanticCandidates.length === 0) {
+      const unavailable = document.createElement('p');
+      unavailable.className = 'participant-profile-explanation';
+      unavailable.textContent = view.participant.kind === 'agent'
+        ? 'No hay una página de tipo Agente disponible para vincular.'
+        : 'No hay una página de tipo Persona disponible para vincular.';
+      semantic.append(unavailable);
+    } else {
+      const form = document.createElement('form'); form.className = 'participant-semantic-link-form';
+      const candidate = document.createElement('select'); candidate.setAttribute('aria-label', 'Página de identidad semántica');
+      const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Sin página vinculada'; candidate.append(empty);
+      for (const page of view.semanticCandidates) {
+        const option = document.createElement('option'); option.value = page.id; option.textContent = page.title;
+        option.selected = view.semanticPages.some((linked) => linked.id === page.id); candidate.append(option);
+      }
+      const save = document.createElement('button'); save.type = 'submit';
+      save.textContent = view.semanticPages.length === 0 ? 'Vincular página' : 'Guardar vínculo';
+      form.append(candidate, save);
+      form.onsubmit = (event) => void (async () => {
+        event.preventDefault(); save.disabled = true;
+        const selected = candidate.value;
+        const current = view.semanticPages.map((page) => page.id);
+        if (current.length === (selected === '' ? 0 : 1) && (selected === '' || current[0] === selected)) {
+          save.disabled = false; return;
+        }
+        try {
+          const result = await api.submitCanonicalBatch([
+            ...current.filter((page) => page !== selected).map((page) => ({
+              change: { kind: 'remove_property' as const, page, propertyKey: 'identidad participante' },
+            })),
+            ...(selected === '' || current.includes(selected) ? [] : [{
+              change: { kind: 'set_property' as const, page: selected,
+                propertyKey: 'identidad participante', propertyValue: view.participant.id },
+            }]),
+          ]);
+          if (result.status === 'rejected') throw new Error(result.reason);
+          refresh();
+        } catch (error) {
+          save.disabled = false;
+          await veraAlert(error instanceof Error ? error.message : 'No se pudo vincular la identidad semántica.');
+        }
+      })();
+      const note = document.createElement('p'); note.className = 'participant-profile-explanation';
+      note.textContent = 'El vínculo identifica qué página describe a este participante; no concede por sí solo acceso ni autoría.';
+      semantic.append(form, note);
+    }
   }
   root.append(semantic);
 

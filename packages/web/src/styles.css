@@ -6421,7 +6421,7 @@ body.settings-open #text {
 }
 
 .participant-profile-header h1 {
-  margin: 0 0 .45rem;
+  margin: 0;
   font-family: var(--font-body);
   font-size: clamp(2rem, 3.2vw, 2.65rem);
   font-weight: 400;
@@ -6448,6 +6448,10 @@ body.settings-open #text {
   max-width: 42rem;
   margin: 0;
 }
+
+.participant-profile-header .surface-title-line { margin-bottom: .45rem; }
+.participant-semantic-link-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.participant-semantic-link-form select { min-width: min(100%, 24rem); }
 
 .participant-profile-facts {
   display: grid;
@@ -7849,6 +7853,17 @@ body.settings-open #text {
   min-height: var(--form-control-height);
   border-radius: var(--form-control-radius);
   font: inherit;
+}
+
+/* El regreso es un icono cuadrado, no una acción de formulario estirada por la
+   geometría común de los botones administrativos. */
+.surface-back.surface-back {
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
 }
 
 .administration-icon-action {
