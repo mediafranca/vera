@@ -358,6 +358,7 @@ import { surfaceManifest } from './federated-surface.ts';
 import {
   changesForSurface,
   admitFederatedParticipant,
+  federationConvergenceRounds,
   federationInvitations,
   federationSubscription,
   federationSubscriptions,
@@ -5624,7 +5625,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const blocked = ownerOnly();
       if (blocked !== null) { send(response, 403, blocked); return; }
       send(response, 200, { subscriptions: federationSubscriptions(store).map((subscription) => ({
-        ...subscription, pages: replicaPages(store, subscription.id).length,
+        ...subscription,
+        pages: replicaPages(store, subscription.id).length,
+        convergence: federationConvergenceRounds(store, subscription.id)[0] ?? null,
       })) });
       return;
     }
@@ -5659,6 +5662,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           ...asset, url: `/media/${encodeURIComponent(asset.hash)}`,
         })),
         retirements: replicaRetirements(store, id),
+        convergence: federationConvergenceRounds(store, id),
       });
       return;
     }

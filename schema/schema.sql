@@ -585,6 +585,34 @@ CREATE TABLE IF NOT EXISTS federated_participants (
     UNIQUE (source_instance, source_participant)
 ) STRICT;
 
+-- S8 conserva un recibo verificable por ronda y otro por operación remota. La
+-- estrategia queda nombrada para poder sustituir el algoritmo sin reescribir la
+-- identidad ni el progreso de la suscripción.
+CREATE TABLE IF NOT EXISTS federation_convergence_rounds (
+    id               TEXT PRIMARY KEY,
+    subscription_id  TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    strategy         TEXT NOT NULL,
+    from_cursor      INTEGER NOT NULL,
+    to_cursor        INTEGER NOT NULL,
+    manifest_digest  TEXT NOT NULL,
+    operation_count  INTEGER NOT NULL,
+    outcome          TEXT NOT NULL CHECK (outcome IN ('converged', 'no_change', 'withdrawn')),
+    checked_at       INTEGER NOT NULL,
+    CHECK (to_cursor >= from_cursor),
+    CHECK (operation_count >= 0)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federation_applied_operations (
+    subscription_id    TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_operation_id TEXT NOT NULL,
+    source_sequence    INTEGER NOT NULL,
+    manifest_digest    TEXT NOT NULL,
+    first_round_id     TEXT NOT NULL REFERENCES federation_convergence_rounds (id) ON DELETE CASCADE,
+    applied_at         INTEGER NOT NULL,
+    PRIMARY KEY (subscription_id, source_operation_id),
+    UNIQUE (subscription_id, source_sequence)
+) STRICT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_space_grant
     ON access_grants(space_id, participant_id) WHERE status = 'active';
 
