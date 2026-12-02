@@ -21,7 +21,7 @@ import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import { icon, type IconName } from './icons.ts';
 import { administrationIconButton } from './administration-controls.ts';
 import { openMediaDetails } from './media-dialog.ts';
-import { configurationField, createConfigurationSurface } from './configuration-surface.ts';
+import { configurationField, configurationValue, createConfigurationSurface } from './configuration-surface.ts';
 import {
   createServiceStatusIndicator,
   createServiceStatusViewer,
@@ -123,7 +123,7 @@ const CENTRE_DESTINATIONS: CentreDestination[] = [
   { section: 'gobierno', label: 'Gobierno', note: 'Objetos, propiedades y relaciones de la biblioteca', terms: 'ontología plantillas composiciones' },
   { section: 'apariencia', label: 'Apariencia', note: 'Tema de color, lectura, tipografías y medidas' },
   { section: 'biblioteca', label: 'Respaldo y traslado', note: 'Exportar o incorporar una biblioteca completa', terms: 'backup importar exportar vera' },
-  { section: 'biblioteca', label: 'Esta biblioteca', note: 'Nombre, perfil y ubicación de datos', terms: 'instancia identidad' },
+  { section: 'biblioteca', label: 'Configurar biblioteca', note: 'Nombre, perfil y ubicación de datos', terms: 'instancia identidad' },
   { section: 'biblioteca', label: 'Actualizaciones', note: 'Versión instalada y nueva release de Vera Desktop', terms: 'buscar descargar actualizar ahora software' },
 ];
 
@@ -2068,7 +2068,6 @@ async function drawLibrary(host: HTMLElement, handlers: SettingsHandlers): Promi
     handlers.onOpenDiagnostics,
   ));
   host.append(actions);
-  if (shared === null) drawPortability(host);
 }
 
 type DesktopUpdateStatus = {
@@ -2528,17 +2527,26 @@ async function drawVoiceConfiguration(host: HTMLElement): Promise<void> {
 }
 
 async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
-  heading(host, 'Esta biblioteca', 'Identidad operativa de la instalación.');
-  const panel = document.createElement('section'); panel.className = 'instance-configuration';
+  const panel = document.createElement('section'); panel.className = 'library-overview';
   try {
     const view = await api.instanceProfile();
+    const overview = document.createElement('header'); overview.className = 'library-overview-header';
+    const identity = document.createElement('div'); identity.className = 'library-overview-identity';
+    const title = document.createElement('h3'); title.textContent = view.libraryName;
+    const description = document.createElement('p'); description.className = 'settings-note';
+    description.textContent = `Biblioteca ${view.profile === 'collective' ? 'colectiva' : 'personal'}`;
+    identity.append(title, description);
+    overview.append(identity, createPortabilityActions());
+
+    const details = document.createElement('details'); details.className = 'instance-configuration';
+    const summary = document.createElement('summary');
+    const summaryTitle = document.createElement('strong'); summaryTitle.textContent = 'Configurar biblioteca';
+    const summaryNote = document.createElement('span');
+    summaryNote.textContent = 'Nombre, identidad, sesiones y plazos efectivos';
+    summary.append(summaryTitle, summaryNote); details.append(summary);
     const form = document.createElement('form'); form.className = 'instance-configuration-form';
     const name = document.createElement('input'); name.value = view.libraryName;
     name.required = true; name.maxLength = 120; name.autocomplete = 'off';
-    const kind = document.createElement('select'); kind.disabled = true;
-    const option = document.createElement('option');
-    option.textContent = view.profile === 'collective' ? 'Colectiva' : 'Personal';
-    option.selected = true; kind.append(option);
     const libraryBridge = (window as unknown as { veraLibraryLocation?: {
       status(): Promise<{
         current: string; system: string; portable: boolean;
@@ -2548,8 +2556,7 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
       migrateToSystem(): Promise<{ backup: string | null; relaunching: boolean }>;
     } }).veraLibraryLocation;
     const desktopLocation = libraryBridge === undefined ? null : await libraryBridge.status().catch(() => null);
-    const location = document.createElement('input');
-    location.value = desktopLocation?.current ?? 'Gestionada por esta instalación'; location.disabled = true;
+    const location = desktopLocation?.current ?? 'Gestionada por esta instalación';
     const lifetime = (value: number, options: Array<[number, string]>): HTMLSelectElement => {
       const select = document.createElement('select'); select.className = 'configuration-control';
       if (!options.some(([milliseconds]) => milliseconds === value)) {
@@ -2580,8 +2587,9 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
     const invitationLifetime = lifetime(view.identityPolicy.invitationLifetimeMs, longLifetimes);
     form.append(
       configurationField('Nombre', name, 'effective', 'Nombre visible de esta biblioteca.'),
-      configurationField('Perfil', kind, 'derived', 'Cambiar entre personal y colectiva exige migrar a otra instancia.'),
-      configurationField('Ubicación de datos', location, 'derived',
+      configurationValue('Perfil', view.profile === 'collective' ? 'Colectiva' : 'Personal',
+        'Cambiar entre personal y colectiva exige migrar a otra instancia.'),
+      configurationValue('Ubicación de datos', location,
         desktopLocation === null ? 'Vera administra la raíz durable de esta instalación.' :
           'Esta ruta contiene SQLite, objetos, secretos locales y configuración de voz.'),
       configurationField('Matrículas de passkey', enrollmentLifetime, 'effective',
@@ -2600,7 +2608,7 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
     save.textContent = 'Guardar configuración';
     const result = document.createElement('p'); result.className = 'settings-note';
     result.setAttribute('aria-live', 'polite');
-    actions.append(save, result); form.append(actions); panel.append(form);
+    actions.append(save, result); form.append(actions); details.append(form);
     if (desktopLocation !== null && !desktopLocation.portable && desktopLocation.candidates.length > 1) {
       const bridge = libraryBridge!;
       const chooser = document.createElement('section'); chooser.className = 'library-location-chooser';
@@ -2633,7 +2641,7 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
         })();
         chooser.append(migrate);
       }
-      panel.append(chooser);
+      details.append(chooser);
     }
     form.addEventListener('submit', async (event) => {
       event.preventDefault(); save.disabled = true; result.textContent = 'Guardando…';
@@ -2652,6 +2660,7 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
         result.textContent = error instanceof Error ? error.message : 'No se pudo guardar el nombre.';
       } finally { save.disabled = false; }
     });
+    panel.append(overview, details);
   } catch (error) {
     const note = document.createElement('p'); note.className = 'settings-note';
     note.textContent = error instanceof Error ? error.message : 'No se pudo leer la identidad de esta biblioteca.';
@@ -2660,30 +2669,21 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
   host.append(panel);
 }
 
-function drawPortability(host: HTMLElement): void {
-  const existing = host.querySelector('.settings-backup');
-  if (existing !== null) existing.remove();
+function createPortabilityActions(): HTMLElement {
   const backup = document.createElement('section');
   backup.className = 'settings-backup';
-  heading(backup, 'Respaldo y traslado');
-  const note = document.createElement('p');
-  note.className = 'settings-note';
-  note.textContent =
-    'Una copia completa en formato .vera contiene el grafo, su registro y todos los archivos. ' +
-    'Importar suma contenido y conserva las páginas que ya existen.';
-
   const actions = document.createElement('div');
   actions.className = 'memory-portability';
   const download = document.createElement('a');
   download.className = 'settings-action';
   download.href = '/graph.vera';
   download.download = '';
-  download.textContent = 'Descargar todo (.vera)';
+  download.textContent = 'Descargar respaldo';
 
   const choose = document.createElement('button');
   choose.type = 'button';
   choose.className = 'settings-action';
-  choose.textContent = 'Importar archivo .vera';
+  choose.textContent = 'Importar respaldo';
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.vera,application/vnd.vera.graph+json';
@@ -2708,8 +2708,8 @@ function drawPortability(host: HTMLElement): void {
     window.setTimeout(() => window.location.reload(), 500);
   });
   actions.append(download, choose, input);
-  backup.append(note, actions, result);
-  host.append(backup);
+  backup.append(actions, result);
+  return backup;
 }
 
 /** Un destino de configuración: una acción clara con su consecuencia debajo. */

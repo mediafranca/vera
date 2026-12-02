@@ -139,15 +139,30 @@ describe('arquitectura de configuración', () => {
   });
 
   it('reúne identidad, materiales y continuidad en Biblioteca', () => {
-    assert.match(settings, /async function drawLibrary[\s\S]*drawDesktopUpdates[\s\S]*drawInstanceConfiguration[\s\S]*drawPortability/);
+    assert.match(settings, /async function drawLibrary[\s\S]*drawDesktopUpdates[\s\S]*drawInstanceConfiguration/);
     assert.doesNotMatch(settings, /function drawSystem/);
     assert.doesNotMatch(settings, /Pendiente/);
     assert.match(settings, /api\.instanceProfile/);
+    assert.match(settings, /title\.textContent = view\.libraryName/);
+    assert.match(settings, /description\.textContent = `Biblioteca \$\{view\.profile/);
+    assert.match(settings, /const details = document\.createElement\('details'\)/);
+    assert.doesNotMatch(settings, /details\.open = true/);
+    assert.match(settings, /summaryTitle\.textContent = 'Configurar biblioteca'/);
+    assert.match(settings, /overview\.append\(identity, createPortabilityActions\(\)\)/);
+    assert.match(settings, /download\.textContent = 'Descargar respaldo'/);
+    assert.match(settings, /choose\.textContent = 'Importar respaldo'/);
     assert.match(settings, /api\.renameLibrary/);
+    assert.match(settings, /configurationValue\('Perfil'/);
+    assert.match(settings, /configurationValue\('Ubicación de datos'/);
+    assert.doesNotMatch(settings, /kind\.disabled = true/);
+    assert.doesNotMatch(settings, /location\.disabled = true/);
     assert.match(settings, /Biblioteca que abre Vera/);
     assert.match(settings, /Trasladar a la ubicación durable/);
     assert.match(settings, /Vera copiará la biblioteca completa, respaldará la anterior y reiniciará/);
     assert.match(settings, /settings-backup/);
+    assert.match(styles, /\.library-overview-header[\s\S]*justify-content:\s*space-between/);
+    assert.match(styles, /\.instance-configuration > summary[\s\S]*cursor:\s*pointer/);
+    assert.match(styles, /\.configuration-derived-value \.configuration-value[\s\S]*border-bottom:/);
     assert.match(styles, /\.instance-configuration :is\(input, select\)[\s\S]*height:\s*var\(--form-control-height\)/);
     assert.match(styles, /\.configuration-field-heading[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   });

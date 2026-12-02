@@ -7424,17 +7424,51 @@ body.settings-open #text {
 .settings-destination:disabled:hover { border-color: var(--rule); background: color-mix(in srgb, var(--accent) 4%, var(--bg)); }
 .settings-destination.is-pending { opacity: .78; }
 
-.instance-configuration {
+.library-overview {
   margin-bottom: 1.35rem;
-  padding: .9rem;
   border: 1px solid var(--rule);
   border-radius: 6px;
   background: var(--bg-raised);
+  overflow: clip;
+}
+.library-overview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .9rem;
+}
+.library-overview-identity { min-width: 0; }
+.library-overview-identity h3 { margin: 0; font-size: 1rem; }
+.library-overview-identity .settings-note { margin: .22rem 0 0; }
+.library-overview .settings-backup {
+  flex: 0 1 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.library-overview .memory-portability { justify-content: flex-end; margin: 0; }
+.library-overview .settings-backup > .settings-note { margin: .4rem 0 0; text-align: right; }
+.instance-configuration {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  background: var(--bg);
+}
+.instance-configuration > summary {
+  padding: .75rem .9rem;
+  cursor: pointer;
+}
+.instance-configuration > summary strong { display: inline; font-size: .86rem; }
+.instance-configuration > summary span { display: block; margin: .18rem 0 0 1rem; color: var(--text-dim); font-size: .74rem; }
+.instance-configuration[open] > summary { border-bottom: 1px solid var(--rule); }
+.instance-configuration > :not(summary) {
+  margin-inline: .9rem;
 }
 .instance-configuration-form {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .7rem;
+  padding-block: .9rem;
 }
 .instance-configuration label { display: grid; gap: .35rem; min-width: 0; }
 .instance-configuration label > span { color: var(--text-dim); font-size: .72rem; }
@@ -7451,7 +7485,16 @@ body.settings-open #text {
   border-radius: var(--form-control-radius);
   font: inherit;
 }
-.instance-configuration :is(input, select):disabled { opacity: .72; }
+.configuration-derived-value .configuration-value {
+  display: flex;
+  align-items: center;
+  min-height: var(--form-control-height);
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+  font: inherit;
+}
 .instance-configuration .settings-note { grid-column: 1 / -1; margin: 0; }
 .instance-configuration-actions {
   grid-column: 1 / -1;
@@ -7562,6 +7605,9 @@ body.settings-open #text {
 
 @media (max-width: 640px) {
   .settings-destinations { grid-template-columns: 1fr; }
+  .library-overview-header { align-items: stretch; flex-direction: column; }
+  .library-overview .memory-portability { justify-content: flex-start; }
+  .library-overview .settings-backup > .settings-note { text-align: left; }
   .instance-configuration-form { grid-template-columns: 1fr; }
   .settings-search-results { grid-template-columns: 1fr; }
   .configuration-surface { width: min(100% - 1rem, var(--administration-width)); }
