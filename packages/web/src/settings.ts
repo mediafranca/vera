@@ -569,9 +569,20 @@ interface ParticipantIdentity {
 
 interface FederationSubscriptionView {
   id: string; sourceOrigin: string; sourceInstance: string; sourceGraph: string; sourceSurface: string;
-  sourceSlug: string; sourceName: string; status: 'active' | 'stale' | 'stopped'; observedCursor: number;
-  observedOperation: string | null; manifestDigest: string; lastCheckedAt: number; lastError: string | null;
+  sourceSlug: string; sourceName: string; status: 'active' | 'stopped' | 'withdrawn';
+  freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
+  observedCursor: number; observedOperation: string | null; manifestDigest: string;
+  lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
   createdAt: number; pages?: number;
+}
+
+function subscriptionLabel(s: FederationSubscriptionView): string {
+  if (s.status === 'withdrawn') return 'retirada';
+  if (s.status === 'stopped') return 'detenida';
+  if (s.freshness === 'revoked') return 'revocada';
+  if (s.freshness === 'unreachable') return 'sin conexión';
+  if (s.freshness === 'stale') return 'obsoleta';
+  return 'vigente';
 }
 
 interface FederatedReplicaPage {
@@ -1209,17 +1220,17 @@ function federationSubscriptionsAdministration(
   for (const subscription of subscriptions) {
     const one = document.createElement('details'); one.className = 'federation-subscription';
     const summary = document.createElement('summary');
-    summary.textContent = `${subscription.sourceName} · ${subscription.status} · ${subscription.pages ?? 0} páginas`;
+    summary.textContent = `${subscription.sourceName} · ${subscriptionLabel(subscription)} · ${subscription.pages ?? 0} páginas`;
     const controls = document.createElement('div'); controls.className = 'participant-credential-actions';
     const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'Actualizar ahora';
-    refresh.disabled = subscription.status === 'stopped';
+    refresh.disabled = subscription.status !== 'active';
     refresh.onclick = (event) => void (async () => {
       event.preventDefault(); refresh.disabled = true; refresh.textContent = 'Actualizando…';
       try { await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/refresh`, 'POST'); await drawSharing(host); }
       catch (error) { refresh.disabled = false; refresh.textContent = 'Actualizar ahora'; await veraAlert(error instanceof Error ? error.message : 'No se pudo actualizar.'); }
     })();
     const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'danger'; stop.textContent = 'Dejar de seguir';
-    stop.disabled = subscription.status === 'stopped';
+    stop.disabled = subscription.status !== 'active';
     stop.onclick = (event) => void (async () => {
       event.preventDefault();
       if (!await veraConfirm('Se olvidará la credencial y terminarán las actualizaciones. La réplica visible queda conservada; tus anotaciones locales no se eliminan.')) return;
@@ -1227,7 +1238,7 @@ function federationSubscriptionsAdministration(
     })();
     controls.append(refresh, stop);
     const facts = document.createElement('p'); facts.className = 'settings-note';
-    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {

@@ -16,6 +16,15 @@ export const SURFACE_SNAPSHOT_FORMAT = 'vera.surface-snapshot';
 export const SURFACE_CHANGES_FORMAT = 'vera.surface-changes';
 export const FEDERATION_WIRE_VERSION = 1;
 
+class FederationRemoteError extends Error {
+  readonly httpStatus: number;
+  constructor(message: string, httpStatus: number) {
+    super(message);
+    this.name = 'FederationRemoteError';
+    this.httpStatus = httpStatus;
+  }
+}
+
 export interface ReplicaBlock {
   id: string;
   parent: string | null;
@@ -192,7 +201,10 @@ export function changesForSurface(input: {
 }): SurfaceChanges {
   const readablePages = selection(input.graph, input.space);
   const manifest = surfaceManifest({ ...input, readablePages });
-  if (!Number.isSafeInteger(input.after) || input.after < 0 || input.after > manifest.revision.cursor) {
+  const allOps = input.graph.operations();
+  const globalMax = allOps.length > 0 ? allOps[allOps.length - 1]!.sequence : 0;
+  // subscriber cursor may exceed manifest cursor (pages left selection) but not the global sequence
+  if (!Number.isSafeInteger(input.after) || input.after < 0 || input.after > globalMax) {
     throw new RangeError('el cursor no pertenece a esta revisión de la superficie');
   }
   const current = new Set(manifest.pages.map((page) => page.id));
@@ -212,7 +224,7 @@ export function changesForSurface(input: {
     invitation: input.invitation.id,
     checkedAt: Date.now(),
     fromCursor: input.after,
-    toCursor: manifest.revision.cursor,
+    toCursor: Math.max(input.after, manifest.revision.cursor),
     manifest,
     operations,
     currentPageIds: [...current].sort(),
@@ -229,11 +241,13 @@ interface SubscriptionRow {
   source_slug: string;
   source_name: string;
   invitation_id: string;
-  status: 'active' | 'stale' | 'stopped';
+  status: 'active' | 'stopped' | 'withdrawn';
+  freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
   observed_cursor: number;
   observed_operation: string | null;
   manifest_digest: string;
   last_checked_at: number;
+  last_success_at: number | null;
   last_error: string | null;
   created_at: number;
 }
@@ -248,10 +262,12 @@ export interface FederationSubscription {
   sourceName: string;
   invitationId: string;
   status: SubscriptionRow['status'];
+  freshness: SubscriptionRow['freshness'];
   observedCursor: number;
   observedOperation: string | null;
   manifestDigest: string;
   lastCheckedAt: number;
+  lastSuccessAt: number | null;
   lastError: string | null;
   createdAt: number;
 }
@@ -266,10 +282,12 @@ const subscriptionOf = (row: SubscriptionRow): FederationSubscription => ({
   sourceName: row.source_name,
   invitationId: row.invitation_id,
   status: row.status,
+  freshness: row.freshness,
   observedCursor: row.observed_cursor,
   observedOperation: row.observed_operation,
   manifestDigest: row.manifest_digest,
   lastCheckedAt: row.last_checked_at,
+  lastSuccessAt: row.last_success_at,
   lastError: row.last_error,
   createdAt: row.created_at,
 });
@@ -300,7 +318,7 @@ async function remoteJson<T>(origin: string, path: string, secret: string): Prom
   });
   const bytes = await bytesFrom(response, 64 * 1024 * 1024);
   const body = JSON.parse(new TextDecoder().decode(bytes)) as T & { error?: string };
-  if (!response.ok) throw new Error(body.error ?? `la fuente respondió HTTP ${response.status}`);
+  if (!response.ok) throw new FederationRemoteError(body.error ?? `la fuente respondió HTTP ${response.status}`, response.status);
   return body;
 }
 
@@ -379,11 +397,11 @@ export async function followFederatedSurface(input: {
   try {
     input.store.db.prepare(`INSERT INTO federation_subscriptions
       (id,source_origin,source_instance,source_graph,source_surface,source_slug,source_name,invitation_id,
-       status,observed_cursor,observed_operation,manifest_digest,last_checked_at,last_error,created_at)
-      VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?,NULL,?)`).run(
+       status,freshness,observed_cursor,observed_operation,manifest_digest,last_checked_at,last_success_at,last_error,created_at)
+      VALUES (?,?,?,?,?,?,?,?,'active','current',?,?,?,?,?,NULL,?)`).run(
       id, origin, manifest.source.instance, manifest.source.graph, manifest.surface.id, manifest.surface.slug,
       manifest.surface.name, snapshot.invitation, manifest.revision.cursor, manifest.revision.operation,
-      manifest.digest.value, now, now,
+      manifest.digest.value, now, now, now,
     );
     input.store.db.prepare(`INSERT INTO federation_subscription_secrets (subscription_id,secret,saved_at,last_used_at)
       VALUES (?,?,?,?)`).run(id, input.secret, now, now);
@@ -428,6 +446,7 @@ export async function refreshFederatedSurface(input: {
   const current = federationSubscription(input.store, input.subscription);
   if (current === null) throw new Error('la suscripción no existe');
   if (current.status === 'stopped') throw new Error('la suscripción está detenida');
+  if (current.status === 'withdrawn') throw new Error('la suscripción fue retirada por la fuente');
   const held = input.store.db.prepare('SELECT secret FROM federation_subscription_secrets WHERE subscription_id=?')
     .get(current.id) as { secret: string } | undefined;
   if (held === undefined) throw new Error('la suscripción perdió su credencial local');
@@ -440,32 +459,60 @@ export async function refreshFederatedSurface(input: {
       changes.manifest.surface.id !== current.sourceSurface || changes.fromCursor !== current.observedCursor) {
       throw new Error('la actualización no pertenece a esta suscripción');
     }
-    if (changes.toCursor !== changes.manifest.revision.cursor || changes.operations.some((operation) =>
-      operation.sequence <= changes.fromCursor || operation.sequence > changes.toCursor)) {
+    if (changes.toCursor < changes.manifest.revision.cursor || changes.operations.some((operation) =>
+      operation.sequence <= changes.fromCursor || operation.sequence > changes.manifest.revision.cursor)) {
       throw new Error('el lote incremental no corresponde a su cursor');
     }
-    await retainMedia(input.objectsRoot, current.sourceOrigin, current.sourceSlug, held.secret, changes.manifest);
-    input.store.db.exec('BEGIN');
-    try {
-      replaceReplica(input.store, current.id, changes.manifest, changes.pages);
-      const keep = new Set(changes.currentPageIds);
-      for (const page of replicaPages(input.store, current.id)) {
-        if (!keep.has(page.id)) input.store.db.prepare(
-          'DELETE FROM federated_replica_pages WHERE subscription_id=? AND source_page_id=?',
-        ).run(current.id, page.id);
-      }
-      input.store.db.prepare(`UPDATE federation_subscriptions SET status='active',observed_cursor=?,
-        observed_operation=?,manifest_digest=?,last_checked_at=?,last_error=NULL WHERE id=?`).run(
-        changes.toCursor, changes.manifest.revision.operation, changes.manifest.digest.value,
-        changes.checkedAt, current.id,
-      );
-      input.store.db.prepare('UPDATE federation_subscription_secrets SET last_used_at=? WHERE subscription_id=?')
-        .run(changes.checkedAt, current.id);
-      input.store.db.exec('COMMIT');
-    } catch (error) { input.store.db.exec('ROLLBACK'); throw error; }
+
+    if (changes.manifest.surface.status === 'withdrawn') {
+      // @invariant SurfaceWithdrawalPurgesBodyKeepsWitness — no descarga medios de una superficie retirada
+      input.store.db.exec('BEGIN');
+      try {
+        for (const page of replicaPages(input.store, current.id)) {
+          retireReplicaPage(input.store, current.id, page.id, 'surface_withdrawn');
+        }
+        input.store.db.prepare('DELETE FROM federated_replica_authors WHERE subscription_id=?').run(current.id);
+        input.store.db.prepare('DELETE FROM federated_replica_media WHERE subscription_id=?').run(current.id);
+        input.store.db.prepare('DELETE FROM federation_subscription_secrets WHERE subscription_id=?').run(current.id);
+        input.store.db.prepare(`UPDATE federation_subscriptions SET status='withdrawn',freshness='stale',
+          observed_cursor=?,observed_operation=?,manifest_digest=?,last_checked_at=?,last_error=NULL WHERE id=?`).run(
+          changes.toCursor, changes.manifest.revision.operation, changes.manifest.digest.value,
+          changes.checkedAt, current.id,
+        );
+        input.store.db.exec('COMMIT');
+      } catch (error) { input.store.db.exec('ROLLBACK'); throw error; }
+    } else {
+      await retainMedia(input.objectsRoot, current.sourceOrigin, current.sourceSlug, held.secret, changes.manifest);
+      input.store.db.exec('BEGIN');
+      try {
+        replaceReplica(input.store, current.id, changes.manifest, changes.pages);
+        const keep = new Set(changes.currentPageIds);
+        for (const page of replicaPages(input.store, current.id)) {
+          if (!keep.has(page.id)) retireReplicaPage(input.store, current.id, page.id, 'left_selection');
+        }
+        // @invariant CursorIsMonotonic — toCursor >= observedCursor; max preserves this
+        const advancedCursor = Math.max(changes.toCursor, current.observedCursor);
+        const advancedOperation = advancedCursor > current.observedCursor
+          ? changes.manifest.revision.operation : (current.observedOperation ?? changes.manifest.revision.operation);
+        input.store.db.prepare(`UPDATE federation_subscriptions SET status='active',freshness='current',observed_cursor=?,
+          observed_operation=?,manifest_digest=?,last_checked_at=?,last_success_at=?,last_error=NULL WHERE id=?`).run(
+          advancedCursor, advancedOperation, changes.manifest.digest.value,
+          changes.checkedAt, changes.checkedAt, current.id,
+        );
+        input.store.db.prepare('UPDATE federation_subscription_secrets SET last_used_at=? WHERE subscription_id=?')
+          .run(changes.checkedAt, current.id);
+        input.store.db.exec('COMMIT');
+      } catch (error) { input.store.db.exec('ROLLBACK'); throw error; }
+    }
   } catch (error) {
-    input.store.db.prepare(`UPDATE federation_subscriptions SET status='stale',last_checked_at=?,last_error=? WHERE id=?`)
-      .run(Date.now(), error instanceof Error ? error.message : String(error), current.id);
+    // @invariant RevocationAndWithdrawalAreNotSynonyms
+    const freshness = (error instanceof FederationRemoteError && (error.httpStatus === 401 || error.httpStatus === 403))
+      ? 'revoked' as const
+      : (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError'))
+        ? 'unreachable' as const : 'stale' as const;
+    const msg = error instanceof Error ? error.message : String(error);
+    input.store.db.prepare(`UPDATE federation_subscriptions SET freshness=?,last_checked_at=?,last_error=? WHERE id=?`)
+      .run(freshness, Date.now(), msg, current.id);
     throw error;
   }
   return federationSubscription(input.store, current.id)!;
@@ -475,9 +522,26 @@ export function stopFederatedSurface(store: Store, id: string): FederationSubscr
   if (federationSubscription(store, id) === null) return null;
   store.db.exec('BEGIN');
   try {
-    store.db.prepare("UPDATE federation_subscriptions SET status='stopped' WHERE id=?").run(id);
+    store.db.prepare("UPDATE federation_subscriptions SET status='stopped',freshness='stale' WHERE id=?").run(id);
     store.db.prepare('DELETE FROM federation_subscription_secrets WHERE subscription_id=?').run(id);
     store.db.exec('COMMIT');
   } catch (error) { store.db.exec('ROLLBACK'); throw error; }
   return federationSubscription(store, id);
+}
+
+function retireReplicaPage(store: Store, subscriptionId: string, pageId: string, reason: 'left_selection' | 'surface_withdrawn'): void {
+  const page = store.db.prepare('SELECT source_revision FROM federated_replica_pages WHERE subscription_id=? AND source_page_id=?')
+    .get(subscriptionId, pageId) as { source_revision: string | null } | undefined;
+  store.db.prepare(`INSERT INTO federated_replica_retirements (id,subscription_id,source_page_id,reason,observed_at,source_revision) VALUES (?,?,?,?,?,?)`)
+    .run(`retirement:${randomUUID()}`, subscriptionId, pageId, reason, Date.now(), page?.source_revision ?? null);
+  store.db.prepare('DELETE FROM federated_replica_pages WHERE subscription_id=? AND source_page_id=?')
+    .run(subscriptionId, pageId);
+}
+
+export function replicaRetirements(store: Store, subscription: string): {
+  id: string; sourcePageId: string | null; reason: string; observedAt: number; sourceRevision: string | null;
+}[] {
+  return (store.db.prepare('SELECT id,source_page_id,reason,observed_at,source_revision FROM federated_replica_retirements WHERE subscription_id=? ORDER BY observed_at DESC')
+    .all(subscription) as { id: string; source_page_id: string | null; reason: string; observed_at: number; source_revision: string | null }[])
+    .map((row) => ({ id: row.id, sourcePageId: row.source_page_id, reason: row.reason, observedAt: row.observed_at, sourceRevision: row.source_revision }));
 }

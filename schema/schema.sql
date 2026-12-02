@@ -497,11 +497,13 @@ CREATE TABLE IF NOT EXISTS federation_subscriptions (
     source_slug        TEXT NOT NULL,
     source_name        TEXT NOT NULL,
     invitation_id      TEXT NOT NULL,
-    status             TEXT NOT NULL CHECK (status IN ('active', 'stale', 'stopped')),
+    status             TEXT NOT NULL CHECK (status IN ('active', 'stopped', 'withdrawn')),
+    freshness          TEXT NOT NULL CHECK (freshness IN ('current', 'stale', 'unreachable', 'revoked')),
     observed_cursor    INTEGER NOT NULL,
     observed_operation TEXT,
     manifest_digest    TEXT NOT NULL,
     last_checked_at    INTEGER NOT NULL,
+    last_success_at    INTEGER,
     last_error         TEXT,
     created_at         INTEGER NOT NULL,
     UNIQUE (source_instance, source_surface)
@@ -555,6 +557,15 @@ CREATE TABLE IF NOT EXISTS federated_replica_media (
     media_type      TEXT NOT NULL,
     byte_size       INTEGER NOT NULL,
     PRIMARY KEY (subscription_id, source_path)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federated_replica_retirements (
+    id              TEXT PRIMARY KEY,
+    subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_page_id  TEXT,
+    reason          TEXT NOT NULL CHECK (reason IN ('left_selection', 'surface_withdrawn')),
+    observed_at     INTEGER NOT NULL,
+    source_revision TEXT
 ) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_space_grant

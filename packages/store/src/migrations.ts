@@ -1859,6 +1859,62 @@ const addPortableHumanRecoveryEvents: Migration = {
   },
 };
 
+/** 52 — frescura, fecha de éxito y retiros en suscripciones federadas. */
+const addFederationSubscriptionLifecycle: Migration = {
+  version: 52,
+  name: 'frescura, fecha de éxito y retiros en suscripciones federadas',
+  apply(db) {
+    db.exec(`
+      CREATE TABLE federation_subscriptions_new (
+        id TEXT PRIMARY KEY,
+        source_origin TEXT NOT NULL,
+        source_instance TEXT NOT NULL,
+        source_graph TEXT NOT NULL,
+        source_surface TEXT NOT NULL,
+        source_slug TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        invitation_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','stopped','withdrawn')),
+        freshness TEXT NOT NULL CHECK (freshness IN ('current','stale','unreachable','revoked')),
+        observed_cursor INTEGER NOT NULL,
+        observed_operation TEXT,
+        manifest_digest TEXT NOT NULL,
+        last_checked_at INTEGER NOT NULL,
+        last_success_at INTEGER,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE (source_instance, source_surface)
+      ) STRICT`);
+    // active→(active,current), stale→(active,stale), stopped→(stopped,stale)
+    db.exec(`INSERT INTO federation_subscriptions_new
+      (id,source_origin,source_instance,source_graph,source_surface,source_slug,source_name,
+       invitation_id,status,freshness,observed_cursor,observed_operation,manifest_digest,
+       last_checked_at,last_success_at,last_error,created_at)
+      SELECT id,source_origin,source_instance,source_graph,source_surface,source_slug,source_name,
+       invitation_id,
+       CASE WHEN status='stopped' THEN 'stopped' ELSE 'active' END,
+       CASE WHEN status='active' THEN 'current' ELSE 'stale' END,
+       observed_cursor,observed_operation,manifest_digest,
+       last_checked_at,
+       CASE WHEN status='active' THEN last_checked_at ELSE NULL END,
+       last_error,created_at
+      FROM federation_subscriptions`);
+    db.exec('DROP TABLE federation_subscriptions');
+    db.exec('ALTER TABLE federation_subscriptions_new RENAME TO federation_subscriptions');
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS federated_replica_retirements (
+        id TEXT PRIMARY KEY,
+        subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+        source_page_id TEXT,
+        reason TEXT NOT NULL CHECK (reason IN ('left_selection','surface_withdrawn')),
+        observed_at INTEGER NOT NULL,
+        source_revision TEXT
+      ) STRICT
+    `);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1911,6 +1967,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addHumanContactVerification,
   addPairwiseHumanIdentity,
   addPortableHumanRecoveryEvents,
+  addFederationSubscriptionLifecycle,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

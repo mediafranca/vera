@@ -117,6 +117,12 @@ export function updateSharedSpace(store: Store, held: SharedSpace, input: {
   return { ...held, ...input };
 }
 
+export function withdrawSharedSpace(store: Store, held: SharedSpace): SharedSpace {
+  if (held.status === 'withdrawn') return held;
+  store.db.prepare("UPDATE shared_spaces SET status='withdrawn' WHERE id=?").run(held.id);
+  return { ...held, status: 'withdrawn' };
+}
+
 /** Elimina el límite compartido y todos sus artefactos dependientes.
  * Las páginas del grafo no pertenecen al espacio: sólo se retiran criterios,
  * inclusiones, invitaciones, accesos y propuestas ligados a él. */

@@ -350,6 +350,7 @@ import {
   sharedProposal,
   sharedSpaces,
   updateSharedSpace,
+  withdrawSharedSpace,
   type InvitationProofMode,
   type SharedPermission,
 } from './shared-spaces.ts';
@@ -363,6 +364,7 @@ import {
   issueFederationInvitation,
   refreshFederatedSurface,
   replicaPages,
+  replicaRetirements,
   resolveFederationInvitation,
   revokeFederationInvitation,
   snapshotForSurface,
@@ -5583,7 +5585,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const id = decodeURIComponent(path.split('/')[3] ?? '');
       const subscription = federationSubscription(store, id);
       if (subscription === null) { send(response, 404, { error: 'la suscripción no existe' }); return; }
-      send(response, 200, { subscription, pages: replicaPages(store, id) });
+      send(response, 200, { subscription, pages: replicaPages(store, id), retirements: replicaRetirements(store, id) });
       return;
     }
 
@@ -5679,6 +5681,15 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           }));
         } catch (error) { send(response, 409, { error: error instanceof Error ? error.message : String(error) }); }
       });
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/shared-spaces\/[^/]+\/withdraw$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const space = sharedSpaceBySlug(store, decodeURIComponent(path.split('/')[2] ?? ''));
+      if (space === null) { send(response, 404, { error: 'el espacio no existe' }); return; }
+      send(response, 200, withdrawSharedSpace(store, space));
       return;
     }
 
