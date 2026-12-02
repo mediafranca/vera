@@ -11,7 +11,12 @@ describe('perfil personal de identidad', () => {
     assert.match(settings, /section: 'personas', label: 'Mi perfil'/);
     assert.doesNotMatch(settings, /section: 'conexiones', label: 'Agentes y clientes MCP'/);
     assert.match(profile, /Identidad existente preservada/);
-    assert.match(profile, /Mientras estén pendientes no pueden usarse/);
+    assert.match(profile, /mientras estén pendientes no pueden usarse/);
+    assert.match(profile, /Una Vera funciona sin servicio de correo/);
+    assert.match(profile, /api\.requestHumanContactVerification/);
+    assert.match(profile, /api\.verifyHumanContact/);
+    assert.match(profile, /Código de 8 dígitos/);
+    assert.match(profile, /view\.contactVerification\.available/);
     assert.match(profile, /Mis agentes/);
     assert.match(profile, /Persona en la biblioteca/);
     assert.match(profile, /Mis dispositivos/);
@@ -37,6 +42,14 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /La prueba privada vive sólo en un paquete offline/);
     assert.match(profile, /Aprobar con este dispositivo/);
     assert.match(profile, /api\.approvePortableIdentityIntent/);
+    assert.match(profile, /Vínculos con otras Veras/);
+    assert.match(profile, /presentación opaca propia/);
+    assert.match(profile, /view\.pairwiseLinks/);
+    assert.match(profile, /view\.veraIdentifier/);
+    assert.match(profile, /view\.recoveryCoordinator/);
+    assert.match(profile, /Puede reemplazarse sin cambiar la raíz/);
+    assert.match(profile, /view\.portableRecoveryEvents/);
+    assert.match(profile, /Recuperación portable completada/);
     assert.match(profile, /semanticPeople/);
     assert.match(profile, /semanticCandidates/);
     assert.match(profile, /Cambiar nombre de la persona/);
@@ -53,7 +66,13 @@ describe('perfil personal de identidad', () => {
     assert.match(profile, /participantProfilePath\(agent\.id\)/);
     assert.match(profile, /Permisos efectivos/);
     assert.match(profile, /human-agent-credential-list/);
-    assert.match(profile, /No hay concesiones emitidas/);
+    assert.match(profile, /No hay credenciales emitidas/);
+    assert.match(profile, /'Concesiones'/);
+    assert.match(profile, /'Recibidas'/);
+    assert.match(profile, /'Emitidas'/);
+    assert.match(profile, /view\.grants\.incoming/);
+    assert.match(profile, /view\.grants\.outgoing/);
+    assert.match(profile, /Una concesión cambia capacidades; nunca crea ni fusiona identidades/);
     assert.match(profile, /administrationIconButton\('edit-2', 'Cambiar nombre'\)/);
     assert.match(profile, /administrationIconButton\('trash-2'/);
     assert.ok(profile.indexOf('root.append(semantic)') < profile.indexOf('root.append(protection)'),

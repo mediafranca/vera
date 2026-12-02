@@ -11,7 +11,11 @@ const purposeLabels: Record<ContactPurpose, string> = {
 
 const scopeLabels: Record<string, string> = {
   read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
+  root_custodian: 'custodia raíz', administrator: 'administrar', editor: 'editar',
+  contributor: 'contribuir', reader: 'leer', publisher: 'publicar',
 };
+
+const grantStateLabels = { active: 'activa', revoked: 'revocada', expired: 'vencida' } as const;
 
 function fact(label: string, value: string): HTMLDivElement {
   const row = document.createElement('div');
@@ -332,11 +336,58 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   }
   root.append(portable);
 
+  const pairing = section(
+    'Vínculos con otras Veras',
+    'Cada relación usa una presentación opaca propia. Demuestra continuidad humana sin copiar corpus, roles, agentes ni permisos entre instalaciones.',
+  );
+  const activeLinks = view.pairwiseLinks.filter((link) => link.status === 'active');
+  const localVera = document.createElement('p'); localVera.className = 'human-identity-note';
+  localVera.textContent = view.veraIdentifier === null
+    ? 'Esta instalación todavía no tiene un identificador federado.'
+    : `Esta Vera: ${view.veraIdentifier}. El otro extremo necesita este identificador y tu participante ${view.participant.id}.`;
+  pairing.append(localVera);
+  if (activeLinks.length === 0) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No hay vínculos pareados activos. Se crean con el paquete offline de la raíz y se importan una vez en cada Vera.';
+    pairing.append(empty);
+  } else {
+    const links = document.createElement('ul'); links.className = 'participant-profile-links';
+    for (const link of activeLinks) {
+      const item = document.createElement('li');
+      const remote = document.createElement('strong'); remote.textContent = link.remoteVera;
+      const detail = document.createElement('small');
+      detail.textContent = `participante remoto ${link.remoteParticipant} · presentación local ${link.localSubject} · vinculada ${new Date(link.linkedAt).toLocaleString()}`;
+      item.append(remote, detail); links.append(item);
+    }
+    pairing.append(links);
+  }
+  if (view.recoveryCoordinator === null) {
+    const coordinator = document.createElement('p'); coordinator.className = 'human-identity-note';
+    coordinator.textContent = 'Ninguna Vera está designada como coordinadora de recuperación.';
+    pairing.append(coordinator);
+  } else {
+    const coordinator = document.createElement('p'); coordinator.className = 'human-identity-note';
+    coordinator.textContent = `Coordinadora de recuperación: ${view.recoveryCoordinator.vera} · designada ${new Date(view.recoveryCoordinator.appointedAt).toLocaleString()}. Puede reemplazarse sin cambiar la raíz.`;
+    pairing.append(coordinator);
+  }
+  if (view.portableRecoveryEvents.length > 0) {
+    const history = document.createElement('ul'); history.className = 'participant-profile-links';
+    for (const event of view.portableRecoveryEvents) {
+      const item = document.createElement('li');
+      const heading = document.createElement('strong'); heading.textContent = 'Recuperación portable completada';
+      const detail = document.createElement('small');
+      detail.textContent = `${event.vera} · ${new Date(event.decidedAt).toLocaleString()} · revocó ${event.revokedAuthenticators} dispositivos y ${event.revokedSessions} sesiones`;
+      item.append(heading, detail); history.append(item);
+    }
+    pairing.append(history);
+  }
+  root.append(pairing);
+
   const continuity = section('Continuidad', 'Tu persona, autoría y agentes permanecen aunque agregues o quites dispositivos y medios de contacto.');
   const continuityState = document.createElement('strong'); continuityState.textContent = 'Identidad existente preservada';
   continuity.append(continuityState); root.append(continuity);
 
-  const contacts = section('Contacto y recuperación', 'Los correos son medios privados del perfil. Mientras estén pendientes no pueden usarse para enviar avisos ni recuperar acceso.');
+  const contacts = section('Contacto y recuperación', 'Los correos son medios privados y optativos. Una Vera funciona sin servicio de correo; mientras estén pendientes no pueden usarse para avisos ni recuperación.');
   const list = document.createElement('ul'); list.className = 'participant-profile-links human-contact-list';
   for (const contact of view.contacts) {
     const item = document.createElement('li');
@@ -345,13 +396,53 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     const state = document.createElement('small');
     state.textContent = ` ${contact.status === 'verified' ? 'verificado' : 'pendiente'} · ${contact.purposes.map((one) => purposeLabels[one]).join(', ')}`;
     identity.append(address, state);
+    const actions = document.createElement('span'); actions.className = 'human-contact-actions';
+    if (contact.status === 'pending') {
+      const verify = document.createElement('button'); verify.type = 'button'; verify.className = 'settings-action';
+      verify.textContent = 'Verificar';
+      verify.disabled = !view.contactVerification.available || view.access.mode !== 'human-session';
+      verify.title = !view.contactVerification.available
+        ? 'La verificación por correo es optativa y esta Vera no tiene un adaptador de entrega'
+        : view.access.mode !== 'human-session'
+          ? 'Abre una sesión humana protegida para verificar el contacto'
+          : 'Enviar un código a este correo';
+      verify.onclick = () => void (async () => {
+        verify.disabled = true;
+        try {
+          const sent = await api.requestHumanContactVerification(contact.id);
+          const form = document.createElement('form'); form.className = 'human-contact-verification-form';
+          const code = document.createElement('input'); code.className = 'configuration-control';
+          code.inputMode = 'numeric'; code.pattern = '[0-9]{8}'; code.maxLength = 8; code.required = true;
+          code.autocomplete = 'one-time-code'; code.placeholder = 'Código de 8 dígitos';
+          const confirm = document.createElement('button'); confirm.type = 'submit'; confirm.className = 'settings-action';
+          confirm.textContent = 'Confirmar código';
+          const expiry = document.createElement('small');
+          expiry.textContent = `Caduca ${new Date(sent.expiresAt).toLocaleTimeString()}.`;
+          form.append(code, confirm, expiry);
+          form.onsubmit = (event) => void (async () => {
+            event.preventDefault(); confirm.disabled = true;
+            try {
+              await api.verifyHumanContact(contact.id, code.value);
+              root.replaceWith(await renderHumanIdentityProfile(onOpenAgents));
+            } catch (error) {
+              void veraAlert(error instanceof Error ? error.message : 'No se pudo verificar el contacto.');
+              confirm.disabled = false; code.focus(); code.select();
+            }
+          })();
+          verify.replaceWith(form); code.focus();
+        } catch (error) {
+          void veraAlert(error instanceof Error ? error.message : 'No se pudo enviar el código.'); verify.disabled = false;
+        }
+      })();
+      actions.append(verify);
+    }
     const remove = administrationIconButton('trash-2', `Quitar ${contact.value}`, { danger: true });
     remove.onclick = () => void (async () => {
       remove.disabled = true;
       try { await api.revokeHumanContact(contact.id); root.replaceWith(await renderHumanIdentityProfile(onOpenAgents)); }
       catch (error) { void veraAlert(error instanceof Error ? error.message : 'No se pudo quitar el contacto.'); remove.disabled = false; }
     })();
-    item.append(identity, remove); list.append(item);
+    actions.append(remove); item.append(identity, actions); list.append(item);
   }
   if (view.contacts.length > 0) contacts.append(list);
 
@@ -378,6 +469,42 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
     }
   })();
   contacts.append(form); root.append(contacts);
+
+  const grants = section(
+    'Concesiones',
+    'Aquí se ve por separado la autoridad que otras personas te concedieron y la que tú emitiste. Una concesión cambia capacidades; nunca crea ni fusiona identidades.',
+  );
+  const renderGrants = (
+    titleText: string,
+    items: HumanIdentityProfileView['grants']['incoming'],
+    emptyText: string,
+  ): HTMLElement => {
+    const group = document.createElement('section'); group.className = 'human-grant-group';
+    const heading = document.createElement('h3'); heading.textContent = titleText; group.append(heading);
+    if (items.length === 0) {
+      const empty = document.createElement('p'); empty.className = 'human-identity-note'; empty.textContent = emptyText;
+      group.append(empty); return group;
+    }
+    const list = document.createElement('ul'); list.className = 'participant-profile-links human-grant-list';
+    for (const grant of items) {
+      const item = document.createElement('li');
+      const name = document.createElement('strong'); name.textContent = grant.title;
+      const state = document.createElement('small');
+      const permissions = grant.permissions.map((permission) => scopeLabels[permission] ?? permission).join(', ');
+      const relation = grant.direction === 'inbound'
+        ? `concedida por ${grant.counterpart.name}`
+        : `emitida a ${grant.counterpart.name}`;
+      const expiry = grant.expiresAt === null ? '' : ` · vence ${new Date(grant.expiresAt).toLocaleString()}`;
+      state.textContent = `${grantStateLabels[grant.status]} · ${relation} · ${permissions || 'sin alcances'}${expiry}`;
+      item.append(name, state); list.append(item);
+    }
+    group.append(list); return group;
+  };
+  grants.append(
+    renderGrants('Recibidas', view.grants.incoming, 'No hay concesiones recibidas.'),
+    renderGrants('Emitidas', view.grants.outgoing, 'No hay concesiones emitidas.'),
+  );
+  root.append(grants);
 
   const agents = section('Mis agentes', 'Cada agente nace bajo una persona y conserva ese principal aunque roten sus credenciales, modelos o conexiones.');
   if (view.agents.length === 0) {
@@ -407,7 +534,7 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
         credentials.append(row);
       }
       if (agent.credentials.length === 0) {
-        const empty = document.createElement('li'); empty.textContent = 'No hay concesiones emitidas.';
+        const empty = document.createElement('li'); empty.textContent = 'No hay credenciales emitidas.';
         credentials.append(empty);
       }
       item.append(link, scopes, credentials); agentList.append(item);

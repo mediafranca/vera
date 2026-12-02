@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Store } from '@vera/store';
 import { digestOf } from './credentials.ts';
+import { identityPolicy } from './identity-policy.ts';
 
 export type InstanceProfile = 'personal' | 'collective';
 export type CollectiveRole = 'root_custodian' | 'administrator' | 'editor' |
@@ -23,7 +24,6 @@ export interface CollectiveGovernanceView {
 const opaque = (prefix: string): string => `${prefix}${randomBytes(32).toString('base64url')}`;
 const identifier = (prefix: string): string => `${prefix}:${randomBytes(8).toString('hex')}`;
 const INSTANCE_ID = 'instance:1';
-const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function ensureInstanceProfile(store: Store, owner: string, requested: InstanceProfile | undefined,
   newGraph: boolean, requestedLibraryName?: string): InstanceProfile {
@@ -130,7 +130,7 @@ export function inviteToCollective(store: Store, issuedBy: string, participant: 
   const id = identifier('collective-invitation');
   const secret = opaque('vera_collective_inv_');
   const now = Date.now();
-  const expiresAt = now + INVITATION_LIFETIME_MS;
+  const expiresAt = now + identityPolicy(store).invitationLifetimeMs;
   store.db.prepare(`INSERT INTO collective_invitations
     (id,instance_id,issued_by,participant_id,role,proof_digest,intended_contact,status,issued_at,expires_at)
     VALUES (?,?,?,?,?,?,?,'pending',?,?)`)

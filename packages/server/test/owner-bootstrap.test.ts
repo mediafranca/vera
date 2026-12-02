@@ -42,8 +42,8 @@ describe('el dueño se autoriza su propia passkey desde la máquina', () => {
 
     assert.match(enrollment, /^enrollment:/);
     assert.match(enrollmentSecret, /^vera_enroll_/);
-    assert.ok(expiresAt >= before + 2 * 60 * 60 * 1000);
-    assert.ok(expiresAt < before + 2 * 60 * 60 * 1000 + 1_000);
+    assert.ok(expiresAt >= before + 24 * 60 * 60 * 1000);
+    assert.ok(expiresAt < before + 24 * 60 * 60 * 1000 + 1_000);
     assert.equal(ownerBootstrapStatus(store), 'awaiting_first_passkey');
 
     const row = store.db.prepare(

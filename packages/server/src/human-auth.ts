@@ -12,13 +12,12 @@ import { isoUint8Array } from '@simplewebauthn/server/helpers';
 import type { Store } from '@vera/store';
 import { digestOf } from './credentials.ts';
 import { canonicalParticipant, participantAliases } from './participant-identities.ts';
+import { identityPolicy } from './identity-policy.ts';
 
 const opaque = (prefix: string): string => `${prefix}${randomBytes(32).toString('base64url')}`;
 const identifier = (prefix: string): string => `${prefix}:${randomBytes(8).toString('hex')}`;
 
 interface Ceremony { rpID: string; origin: string }
-
-const ENROLLMENT_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 function humanParticipant(store: Store, claimed: string): string {
   const rows = store.db.prepare(`SELECT id FROM participants
@@ -65,7 +64,7 @@ export function beginDeviceEnrollment(store: Store, participant: string): {
 } {
   const enrollment = identifier('enrollment');
   const secret = opaque('vera_enroll_');
-  const expiresAt = Date.now() + ENROLLMENT_LIFETIME_MS;
+  const expiresAt = Date.now() + identityPolicy(store).enrollmentLifetimeMs;
   store.db.prepare(`INSERT INTO authenticator_enrollments
     (id,graph_id,participant_id,authorized_by,proof_digest,status,expires_at)
     VALUES (?,?,?,?,?,'pending',?)`).run(enrollment, store.graphId, participant,
@@ -81,9 +80,16 @@ export function beginDeviceEnrollment(store: Store, participant: string): {
  * passkeys, sesiones, desafíos y matrículas pendientes. La matrícula nueva
  * vuelve a nombrar al mismo participante canónico.
  */
-export function replaceHumanAccess(store: Store, participant: string, authorizedBy: string): {
+export interface HumanAccessReplacement {
   enrollment: string; secret: string; expiresAt: number; revokedAuthenticators: number; revokedSessions: number;
-} {
+}
+
+/** Ejecuta la rotación dentro de una transacción que ya abrió quien la audita. */
+export function replaceHumanAccessInTransaction(
+  store: Store,
+  participant: string,
+  authorizedBy: string,
+): HumanAccessReplacement {
   const canonical = canonicalParticipant(store, participant);
   const person = store.db.prepare(`SELECT 1 FROM participants p
     JOIN memberships m ON m.participant_id=p.id AND m.graph_id=? AND m.status='active'
@@ -95,25 +101,30 @@ export function replaceHumanAccess(store: Store, participant: string, authorized
   const enrollment = identifier('enrollment');
   const secret = opaque('vera_enroll_');
   const now = Date.now();
-  const expiresAt = now + ENROLLMENT_LIFETIME_MS;
+  const expiresAt = now + identityPolicy(store).enrollmentLifetimeMs;
+  const revokedAuthenticators = Number(store.db.prepare(`UPDATE human_authenticators
+      SET status='revoked' WHERE participant_id IN (${places}) AND status='active'`)
+    .run(...identities).changes);
+  const revokedSessions = Number(store.db.prepare(`UPDATE human_sessions
+      SET status='revoked',revoked_at=? WHERE participant_id IN (${places}) AND status='active'`)
+    .run(now, ...identities).changes);
+  store.db.prepare(`UPDATE authenticator_enrollments SET status='revoked'
+    WHERE participant_id IN (${places}) AND status='pending'`).run(...identities);
+  store.db.prepare(`DELETE FROM webauthn_challenges WHERE participant_id IN (${places})`)
+    .run(...identities);
+  store.db.prepare(`INSERT INTO authenticator_enrollments
+    (id,graph_id,participant_id,authorized_by,proof_digest,status,expires_at)
+    VALUES (?,?,?,?,?,'pending',?)`).run(enrollment, store.graphId, canonical,
+    authorizedBy, digestOf(secret), expiresAt);
+  return { enrollment, secret, expiresAt, revokedAuthenticators, revokedSessions };
+}
+
+export function replaceHumanAccess(store: Store, participant: string, authorizedBy: string): HumanAccessReplacement {
   store.db.exec('BEGIN IMMEDIATE');
   try {
-    const revokedAuthenticators = Number(store.db.prepare(`UPDATE human_authenticators
-      SET status='revoked' WHERE participant_id IN (${places}) AND status='active'`)
-      .run(...identities).changes);
-    const revokedSessions = Number(store.db.prepare(`UPDATE human_sessions
-      SET status='revoked',revoked_at=? WHERE participant_id IN (${places}) AND status='active'`)
-      .run(now, ...identities).changes);
-    store.db.prepare(`UPDATE authenticator_enrollments SET status='revoked'
-      WHERE participant_id IN (${places}) AND status='pending'`).run(...identities);
-    store.db.prepare(`DELETE FROM webauthn_challenges WHERE participant_id IN (${places})`)
-      .run(...identities);
-    store.db.prepare(`INSERT INTO authenticator_enrollments
-      (id,graph_id,participant_id,authorized_by,proof_digest,status,expires_at)
-      VALUES (?,?,?,?,?,'pending',?)`).run(enrollment, store.graphId, canonical,
-      authorizedBy, digestOf(secret), expiresAt);
+    const replaced = replaceHumanAccessInTransaction(store, participant, authorizedBy);
     store.db.exec('COMMIT');
-    return { enrollment, secret, expiresAt, revokedAuthenticators, revokedSessions };
+    return replaced;
   } catch (error) {
     store.db.exec('ROLLBACK');
     throw error;
@@ -145,7 +156,7 @@ export async function registrationOptions(store: Store, enrollmentId: string, pr
 export function issueSession(store: Store, participant: string, authenticator?: string): { secret: string; expiresAt: number } {
   const secret = opaque('vera_session_');
   const now = Date.now();
-  const expiresAt = now + 30 * 24 * 60 * 60 * 1000;
+  const expiresAt = now + identityPolicy(store).sessionLifetimeMs;
   store.db.prepare(`INSERT INTO human_sessions
     (id,participant_id,authenticator_id,proof_digest,status,began_at,expires_at,last_seen_at)
     VALUES (?,?,?,?,'active',?,?,?)`).run(identifier('session'), participant, authenticator ?? null,

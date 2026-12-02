@@ -9,9 +9,9 @@ import {
 } from 'node:crypto';
 
 import type { Store } from '@vera/store';
+import { identityPolicy } from './identity-policy.ts';
 
 const FORMAT = 'vera-portable-human-root';
-const INTENT_LIFETIME_MS = 15 * 60 * 1000;
 const PROOF_MESSAGE = Buffer.from('VERA portable human root v1', 'utf8');
 
 export interface PortableHumanRootPackage {
@@ -48,12 +48,12 @@ function digest(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-function fingerprintOf(publicKey: string): string {
+export function portableRootFingerprint(publicKey: string): string {
   const short = digest(publicKey).slice(0, 20).toUpperCase();
   return short.match(/.{1,4}/g)!.join('-');
 }
 
-function identityId(publicKey: string): string {
+export function portableIdentityId(publicKey: string): string {
   return `portable:${digest(publicKey)}`;
 }
 
@@ -64,8 +64,8 @@ function ownerOf(store: Store): string {
   return row.owner_id;
 }
 
-function verifyPackage(kit: PortableHumanRootPackage): void {
-  if (fingerprintOf(kit.publicKey) !== kit.fingerprint) throw new Error('el paquete está alterado');
+export function verifyPortableHumanRootPackage(kit: PortableHumanRootPackage): void {
+  if (portableRootFingerprint(kit.publicKey) !== kit.fingerprint) throw new Error('el paquete está alterado');
   try {
     const privateKey = createPrivateKey({ key: Buffer.from(kit.privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
     const publicKey = createPublicKey({ key: Buffer.from(kit.publicKey, 'base64url'), format: 'der', type: 'spki' });
@@ -87,7 +87,7 @@ export function createPortableHumanRootPackage(now: number = Date.now()): Portab
     version: 1,
     publicKey,
     privateKey,
-    fingerprint: fingerprintOf(publicKey),
+    fingerprint: portableRootFingerprint(publicKey),
     createdAt: now,
   };
 }
@@ -103,7 +103,7 @@ export function parsePortableHumanRootPackage(raw: string): PortableHumanRootPac
     throw new Error('el paquete no tiene una forma válida');
   }
   const parsed = kit as unknown as PortableHumanRootPackage;
-  verifyPackage(parsed);
+  verifyPortableHumanRootPackage(parsed);
   return parsed;
 }
 
@@ -146,8 +146,14 @@ export function portableHumanIdentityProfile(store: Store, participant: string, 
   return { identity: identityView(store, participant), intents };
 }
 
-function rememberIdentity(store: Store, kit: PortableHumanRootPackage, establishedAt: number): PortableHumanIdentityView {
-  const id = identityId(kit.publicKey);
+export function rememberPortablePublicIdentity(
+  store: Store,
+  publicKey: string,
+  fingerprint: string,
+  establishedAt: number,
+): PortableHumanIdentityView {
+  if (portableRootFingerprint(publicKey) !== fingerprint) throw new Error('la huella no corresponde a la raíz portable');
+  const id = portableIdentityId(publicKey);
   const existing = store.db.prepare(`SELECT public_key,fingerprint,established_at,status
     FROM portable_human_identities WHERE id=?`).get(id) as {
       public_key: string; fingerprint: string; established_at: number; status: string;
@@ -155,10 +161,10 @@ function rememberIdentity(store: Store, kit: PortableHumanRootPackage, establish
   if (existing === undefined) {
     store.db.prepare(`INSERT INTO portable_human_identities
       (id,public_key,fingerprint,status,established_at) VALUES (?,?,?,'active',?)`)
-      .run(id, kit.publicKey, kit.fingerprint, establishedAt);
-    return { id, fingerprint: kit.fingerprint, status: 'active', establishedAt };
+      .run(id, publicKey, fingerprint, establishedAt);
+    return { id, fingerprint, status: 'active', establishedAt };
   }
-  if (existing.public_key !== kit.publicKey || existing.fingerprint !== kit.fingerprint ||
+  if (existing.public_key !== publicKey || existing.fingerprint !== fingerprint ||
       existing.status !== 'active') throw new Error('la raíz portable no coincide con su registro');
   return { id, fingerprint: existing.fingerprint, status: 'active', establishedAt: existing.established_at };
 }
@@ -168,10 +174,10 @@ export function adoptPortableHumanRoot(
   kit: PortableHumanRootPackage,
   now: number = Date.now(),
 ): PortableIdentityAdoption {
-  verifyPackage(kit);
+  verifyPortableHumanRootPackage(kit);
   const participant = ownerOf(store);
   const current = identityView(store, participant);
-  const nextId = identityId(kit.publicKey);
+  const nextId = portableIdentityId(kit.publicKey);
   if (current !== null) {
     if (current.id !== nextId) throw new Error('esta persona ya tiene otra raíz portable activa');
     return { identity: current, status: 'active', intent: null };
@@ -180,11 +186,11 @@ export function adoptPortableHumanRoot(
   const activeDevices = Number((store.db.prepare(`SELECT count(*) AS amount FROM human_authenticators
     WHERE participant_id=? AND status='active'`).get(participant) as { amount: number }).amount);
   const intentId = `portable-intent:${randomBytes(10).toString('hex')}`;
-  const expiresAt = now + INTENT_LIFETIME_MS;
+  const expiresAt = now + identityPolicy(store).portableIntentLifetimeMs;
 
   store.db.exec('BEGIN IMMEDIATE');
   try {
-    const identity = rememberIdentity(store, kit, now);
+    const identity = rememberPortablePublicIdentity(store, kit.publicKey, kit.fingerprint, now);
     store.db.prepare(`UPDATE portable_identity_intents SET status='revoked',decided_at=?
       WHERE graph_id=? AND participant_id=? AND status='pending'`).run(now, store.graphId, participant);
     store.db.prepare(`UPDATE local_portable_identity_bindings SET status='revoked',revoked_at=?

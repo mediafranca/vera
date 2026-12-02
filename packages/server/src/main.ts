@@ -190,6 +190,23 @@ const librarianHookToken = setting('VERA_LIBRARIAN_HOOK_TOKEN') ?? (
 const librarianHook = librarianHookUrl !== undefined && librarianHookToken !== undefined
   ? { url: librarianHookUrl, token: librarianHookToken }
   : undefined;
+const contactVerificationUrl = setting('VERA_CONTACT_VERIFICATION_HOOK_URL');
+const contactVerificationToken = setting('VERA_CONTACT_VERIFICATION_HOOK_TOKEN');
+const contactVerification = contactVerificationUrl === undefined ? undefined : {
+  deliver: async (message: { contact: string; value: string; code: string; expiresAt: number }): Promise<void> => {
+    const response = await fetch(contactVerificationUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(contactVerificationToken === undefined
+          ? {} : { authorization: `Bearer ${contactVerificationToken}` }),
+      },
+      body: JSON.stringify({ kind: 'vera-contact-verification', ...message }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`la entrega de verificación respondió ${response.status}`);
+  },
+};
 const pictosApiBase = setting('PICTOS_API_BASE');
 const pictosApiKey = setting('PICTOS_API_KEY');
 const pictosApi = pictosApiBase !== undefined && pictosApiKey !== undefined
@@ -223,6 +240,7 @@ const { vera } = listen({
   ...(publicMcpOrigin === undefined ? {} : { publicMcpOrigin }),
   conectaHealthUrl,
   ...(librarianHook === undefined ? {} : { librarianHook }),
+  ...(contactVerification === undefined ? {} : { contactVerification }),
   ...(processConnections === undefined ? {} : { processConnections }),
   ...(declaredOwner === undefined ? {} : { owner: declaredOwner }),
   ...(declaredProfile === undefined ? {} : { instanceProfile: declaredProfile }),

@@ -569,9 +569,20 @@ interface ParticipantIdentity {
 
 interface FederationSubscriptionView {
   id: string; sourceOrigin: string; sourceInstance: string; sourceGraph: string; sourceSurface: string;
-  sourceSlug: string; sourceName: string; status: 'active' | 'stale' | 'stopped'; observedCursor: number;
-  observedOperation: string | null; manifestDigest: string; lastCheckedAt: number; lastError: string | null;
+  sourceSlug: string; sourceName: string; status: 'active' | 'stopped' | 'withdrawn';
+  freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
+  observedCursor: number; observedOperation: string | null; manifestDigest: string;
+  lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
   createdAt: number; pages?: number;
+}
+
+function subscriptionLabel(s: FederationSubscriptionView): string {
+  if (s.status === 'withdrawn') return 'retirada';
+  if (s.status === 'stopped') return 'detenida';
+  if (s.freshness === 'revoked') return 'revocada';
+  if (s.freshness === 'unreachable') return 'sin conexión';
+  if (s.freshness === 'stale') return 'obsoleta';
+  return 'vigente';
 }
 
 interface FederatedReplicaPage {
@@ -1209,17 +1220,17 @@ function federationSubscriptionsAdministration(
   for (const subscription of subscriptions) {
     const one = document.createElement('details'); one.className = 'federation-subscription';
     const summary = document.createElement('summary');
-    summary.textContent = `${subscription.sourceName} · ${subscription.status} · ${subscription.pages ?? 0} páginas`;
+    summary.textContent = `${subscription.sourceName} · ${subscriptionLabel(subscription)} · ${subscription.pages ?? 0} páginas`;
     const controls = document.createElement('div'); controls.className = 'participant-credential-actions';
     const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'Actualizar ahora';
-    refresh.disabled = subscription.status === 'stopped';
+    refresh.disabled = subscription.status !== 'active';
     refresh.onclick = (event) => void (async () => {
       event.preventDefault(); refresh.disabled = true; refresh.textContent = 'Actualizando…';
       try { await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/refresh`, 'POST'); await drawSharing(host); }
       catch (error) { refresh.disabled = false; refresh.textContent = 'Actualizar ahora'; await veraAlert(error instanceof Error ? error.message : 'No se pudo actualizar.'); }
     })();
     const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'danger'; stop.textContent = 'Dejar de seguir';
-    stop.disabled = subscription.status === 'stopped';
+    stop.disabled = subscription.status !== 'active';
     stop.onclick = (event) => void (async () => {
       event.preventDefault();
       if (!await veraConfirm('Se olvidará la credencial y terminarán las actualizaciones. La réplica visible queda conservada; tus anotaciones locales no se eliminan.')) return;
@@ -1227,7 +1238,7 @@ function federationSubscriptionsAdministration(
     })();
     controls.append(refresh, stop);
     const facts = document.createElement('p'); facts.className = 'settings-note';
-    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {
@@ -2427,16 +2438,54 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
     const desktopLocation = libraryBridge === undefined ? null : await libraryBridge.status().catch(() => null);
     const location = document.createElement('input');
     location.value = desktopLocation?.current ?? 'Gestionada por esta instalación'; location.disabled = true;
+    const lifetime = (value: number, options: Array<[number, string]>): HTMLSelectElement => {
+      const select = document.createElement('select'); select.className = 'configuration-control';
+      if (!options.some(([milliseconds]) => milliseconds === value)) {
+        const current = document.createElement('option'); current.value = String(value);
+        current.textContent = `${Math.round(value / 3_600_000)} horas · actual`; current.selected = true;
+        select.append(current);
+      }
+      for (const [milliseconds, label] of options) {
+        const choice = document.createElement('option'); choice.value = String(milliseconds);
+        choice.textContent = label; choice.selected = milliseconds === value; select.append(choice);
+      }
+      return select;
+    };
+    const shortLifetimes: Array<[number, string]> = [
+      [60 * 60 * 1000, '1 hora'], [2 * 60 * 60 * 1000, '2 horas'],
+      [12 * 60 * 60 * 1000, '12 horas'], [24 * 60 * 60 * 1000, '1 día'],
+      [3 * 24 * 60 * 60 * 1000, '3 días'], [7 * 24 * 60 * 60 * 1000, '7 días'],
+    ];
+    const longLifetimes: Array<[number, string]> = [
+      [24 * 60 * 60 * 1000, '1 día'], [7 * 24 * 60 * 60 * 1000, '7 días'],
+      [30 * 24 * 60 * 60 * 1000, '30 días'], [90 * 24 * 60 * 60 * 1000, '90 días'],
+      [365 * 24 * 60 * 60 * 1000, '1 año'],
+    ];
+    const enrollmentLifetime = lifetime(view.identityPolicy.enrollmentLifetimeMs, shortLifetimes);
+    const contactLifetime = lifetime(view.identityPolicy.contactVerificationLifetimeMs, shortLifetimes);
+    const portableLifetime = lifetime(view.identityPolicy.portableIntentLifetimeMs, shortLifetimes);
+    const sessionLifetime = lifetime(view.identityPolicy.sessionLifetimeMs, longLifetimes);
+    const invitationLifetime = lifetime(view.identityPolicy.invitationLifetimeMs, longLifetimes);
     form.append(
       configurationField('Nombre', name, 'effective', 'Nombre visible de esta biblioteca.'),
       configurationField('Perfil', kind, 'derived', 'Cambiar entre personal y colectiva exige migrar a otra instancia.'),
       configurationField('Ubicación de datos', location, 'derived',
         desktopLocation === null ? 'Vera administra la raíz durable de esta instalación.' :
           'Esta ruta contiene SQLite, objetos, secretos locales y configuración de voz.'),
+      configurationField('Matrículas de passkey', enrollmentLifetime, 'effective',
+        'Ventana para trasladar y abrir un enlace de alta o recuperación en otro dispositivo.'),
+      configurationField('Verificación de contacto', contactLifetime, 'effective',
+        'Tiempo disponible para usar un código entregado por el adaptador elegido.'),
+      configurationField('Confirmación de raíz portable', portableLifetime, 'effective',
+        'Tiempo disponible para aprobar con un dispositivo una nueva raíz humana.'),
+      configurationField('Sesiones humanas', sessionLifetime, 'effective',
+        'Duración máxima de una sesión antes de volver a demostrar la identidad.'),
+      configurationField('Invitaciones colectivas', invitationLifetime, 'effective',
+        'Vigencia inicial de las invitaciones emitidas por esta Vera.'),
     );
     const actions = document.createElement('div'); actions.className = 'instance-configuration-actions';
     const save = document.createElement('button'); save.type = 'submit'; save.className = 'settings-action';
-    save.textContent = 'Guardar nombre';
+    save.textContent = 'Guardar configuración';
     const result = document.createElement('p'); result.className = 'settings-note';
     result.setAttribute('aria-live', 'polite');
     actions.append(save, result); form.append(actions); panel.append(form);
@@ -2478,7 +2527,15 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
       event.preventDefault(); save.disabled = true; result.textContent = 'Guardando…';
       try {
         const renamed = await api.renameLibrary(name.value);
-        name.value = renamed.libraryName; result.textContent = 'Nombre guardado.';
+        name.value = renamed.libraryName;
+        await api.updateIdentityPolicy({
+          enrollmentLifetimeMs: Number(enrollmentLifetime.value),
+          contactVerificationLifetimeMs: Number(contactLifetime.value),
+          portableIntentLifetimeMs: Number(portableLifetime.value),
+          sessionLifetimeMs: Number(sessionLifetime.value),
+          invitationLifetimeMs: Number(invitationLifetime.value),
+        });
+        result.textContent = 'Configuración guardada.';
       } catch (error) {
         result.textContent = error instanceof Error ? error.message : 'No se pudo guardar el nombre.';
       } finally { save.disabled = false; }

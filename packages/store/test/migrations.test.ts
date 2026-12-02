@@ -363,6 +363,85 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('añade verificaciones de contacto con digest, vencimiento y un solo desafío pendiente', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE participant_contact_points (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO participant_contact_points VALUES ('contact:one')`);
+    const migration = MIGRATIONS.find((one) => one.version === 49);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(participant_contact_verifications)').all() as
+      Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'secret_digest'));
+    assert.ok(!columns.some((column) => column.name === 'code' || column.name === 'secret'));
+    db.exec(`INSERT INTO participant_contact_verifications
+      (id,contact_id,secret_digest,status,requested_at,expires_at,attempts)
+      VALUES ('verification:one','contact:one','digest:one','pending',1,2,0)`);
+    assert.throws(() => db.exec(`INSERT INTO participant_contact_verifications
+      (id,contact_id,secret_digest,status,requested_at,expires_at,attempts)
+      VALUES ('verification:two','contact:one','digest:two','pending',1,2,0)`));
+    assert.throws(() => db.exec(`UPDATE participant_contact_verifications SET attempts=6
+      WHERE id='verification:one'`));
+    db.close();
+  });
+
+  it('añade vínculos pareados privados y una coordinadora reemplazable', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE graphs (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO graphs VALUES ('graph:1');
+      INSERT INTO participants VALUES ('participant:herbert');
+      INSERT INTO portable_human_identities VALUES ('portable:one')`);
+    const migration = MIGRATIONS.find((one) => one.version === 50);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(pairwise_human_identity_links)').all() as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'local_subject'));
+    assert.ok(columns.some((column) => column.name === 'proof_digest'));
+    assert.ok(!columns.some((column) => column.name.includes('private') || column.name === 'signature'));
+    db.exec(`INSERT INTO pairwise_human_identity_links
+      (id,relationship_id,identity_id,graph_id,participant_id,local_subject,remote_vera,
+       remote_participant,remote_subject,proof_digest,status,linked_at)
+      VALUES ('link:one','relation:one','portable:one','graph:1','participant:herbert','subject:local',
+       'vera:remote','participant:remote','subject:remote','digest:one','active',1)`);
+    assert.throws(() => db.exec(`INSERT INTO pairwise_human_identity_links
+      (id,relationship_id,identity_id,graph_id,participant_id,local_subject,remote_vera,
+       remote_participant,remote_subject,proof_digest,status,linked_at)
+      VALUES ('link:two','relation:two','portable:one','graph:1','participant:herbert','subject:other',
+       'vera:remote','participant:other','subject:other-remote','digest:two','active',2)`));
+    db.exec(`INSERT INTO recovery_coordinators
+      (id,identity_id,graph_id,vera_identifier,proof_digest,status,appointed_at)
+      VALUES ('coordinator:one','portable:one','graph:1','vera:one','digest:one','active',1)`);
+    assert.throws(() => db.exec(`INSERT INTO recovery_coordinators
+      (id,identity_id,graph_id,vera_identifier,proof_digest,status,appointed_at)
+      VALUES ('coordinator:two','portable:one','graph:1','vera:two','digest:two','active',2)`));
+    db.close();
+  });
+
+  it('registra recuperaciones portables sin guardar la prueba firmada', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE graphs (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO graphs VALUES ('graph:1');
+      INSERT INTO participants VALUES ('participant:herbert');
+      INSERT INTO portable_human_identities VALUES ('portable:one')`);
+    const migration = MIGRATIONS.find((one) => one.version === 51);
+    assert.ok(migration);
+    migration.apply(db);
+    const columns = db.prepare('PRAGMA table_info(portable_human_recovery_events)').all() as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'evidence_digest'));
+    assert.ok(!columns.some((column) => column.name === 'signature' || column.name.includes('private')));
+    db.exec(`INSERT INTO portable_human_recovery_events
+      (id,identity_id,graph_id,participant_id,target_vera,evidence_digest,status,requested_at)
+      VALUES ('event:one','portable:one','graph:1','participant:herbert','vera:one','digest:one','proposed',1)`);
+    assert.throws(() => db.exec(`INSERT INTO portable_human_recovery_events
+      (id,identity_id,graph_id,participant_id,target_vera,evidence_digest,status,requested_at,decided_at)
+      VALUES ('event:two','portable:one','graph:1','participant:herbert','vera:one','digest:two','completed',1,NULL)`));
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`
@@ -553,7 +632,8 @@ describe('migraciones', () => {
     saveParticipant(store, { id: 'participant:owner', name: 'Dueña', kind: 'human' });
     saveParticipant(store, { id: 'participant:lucienne', name: 'Lucienne', kind: 'agent' });
     store.db.exec(`
-      INSERT INTO instances VALUES ('instance:1', 'vera:test-territories', '${store.graphId}', 'participant:owner', 'Biblioteca', 'personal');
+      INSERT INTO instances (id,federation_id,graph_id,owner_id,library_name,profile)
+      VALUES ('instance:1', 'vera:test-territories', '${store.graphId}', 'participant:owner', 'Biblioteca', 'personal');
       INSERT OR IGNORE INTO memberships VALUES ('${store.graphId}', 'participant:owner', 'active');
       INSERT OR IGNORE INTO memberships VALUES ('${store.graphId}', 'participant:lucienne', 'active');
       INSERT INTO owner_librarians VALUES (
@@ -622,5 +702,57 @@ describe('migraciones', () => {
     const proposalColumns = store.db.prepare('PRAGMA table_info(agent_operation_proposals)').all() as Array<{ name: string }>;
     assert.ok(proposalColumns.some((column) => column.name === 'decided_changes_json'));
     store.close();
+  });
+
+  it('añade una política temporal habitable a una instancia de la versión 48', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE graphs (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;
+      CREATE TABLE instances (
+        id TEXT PRIMARY KEY, federation_id TEXT NOT NULL UNIQUE,
+        graph_id TEXT NOT NULL UNIQUE REFERENCES graphs(id),
+        owner_id TEXT NOT NULL REFERENCES participants(id), library_name TEXT NOT NULL,
+        profile TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE participant_contact_points (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE federation_subscriptions (
+        id TEXT PRIMARY KEY,
+        source_origin TEXT NOT NULL,
+        source_instance TEXT NOT NULL,
+        source_graph TEXT NOT NULL,
+        source_surface TEXT NOT NULL,
+        source_slug TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        invitation_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','stale','stopped')),
+        observed_cursor INTEGER NOT NULL,
+        observed_operation TEXT,
+        manifest_digest TEXT NOT NULL,
+        last_checked_at INTEGER NOT NULL,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE (source_instance, source_surface)
+      ) STRICT;
+      INSERT INTO graphs VALUES ('graph:1','Vera');
+      INSERT INTO participants VALUES ('participant:owner','Dueña');
+      INSERT INTO instances VALUES ('instance:1','vera:one','graph:1','participant:owner','Vera','personal');
+      PRAGMA user_version = 48;
+    `);
+
+    migrate(db, false);
+
+    const policy = db.prepare(`SELECT enrollment_lifetime_ms,contact_verification_lifetime_ms,
+      portable_intent_lifetime_ms,human_session_lifetime_ms,invitation_lifetime_ms FROM instances`).get() as any;
+    assert.deepEqual({ ...policy }, {
+      enrollment_lifetime_ms: 86_400_000,
+      contact_verification_lifetime_ms: 86_400_000,
+      portable_intent_lifetime_ms: 86_400_000,
+      human_session_lifetime_ms: 2_592_000_000,
+      invitation_lifetime_ms: 604_800_000,
+    });
+    assert.equal(version(db), SCHEMA_VERSION);
+    db.close();
   });
 });

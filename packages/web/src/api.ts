@@ -83,6 +83,13 @@ export interface InstanceProfileView {
   profile: 'personal' | 'collective';
   libraryName: string;
   dataLocation: 'managed';
+  identityPolicy: {
+    enrollmentLifetimeMs: number;
+    contactVerificationLifetimeMs: number;
+    portableIntentLifetimeMs: number;
+    sessionLifetimeMs: number;
+    invitationLifetimeMs: number;
+  };
   participant?: string;
   roles?: string[];
 }
@@ -781,7 +788,9 @@ export type ContactPurpose = 'contact' | 'notification' | 'recovery';
 
 export interface HumanIdentityProfileView {
   participant: { id: string; name: string; status: 'active' | 'suspended' };
+  veraIdentifier: string | null;
   access: { mode: 'human-session' | 'local-owner' };
+  contactVerification: { available: boolean };
   semanticPeople: { id: string; title: string }[];
   semanticCandidates: { id: string; title: string }[];
   authenticators: { active: number; revoked: number };
@@ -813,6 +822,10 @@ export interface HumanIdentityProfileView {
     createdAt: number;
     verifiedAt: number | null;
   }[];
+  grants: {
+    incoming: HumanGrantView[];
+    outgoing: HumanGrantView[];
+  };
   recoveryPackages: {
     id: string;
     fingerprint: string;
@@ -836,6 +849,32 @@ export interface HumanIdentityProfileView {
       expiresAt: number;
     }[];
   };
+  pairwiseLinks: {
+    id: string;
+    relationship: string;
+    localSubject: string;
+    remoteVera: string;
+    remoteParticipant: string;
+    remoteSubject: string;
+    status: 'active' | 'revoked';
+    linkedAt: number;
+    revokedAt: number | null;
+  }[];
+  recoveryCoordinator: {
+    id: string;
+    vera: string;
+    status: 'active';
+    appointedAt: number;
+  } | null;
+  portableRecoveryEvents: {
+    id: string;
+    vera: string;
+    status: 'completed';
+    requestedAt: number;
+    decidedAt: number;
+    revokedAuthenticators: number;
+    revokedSessions: number;
+  }[];
   agents: { id: string; name: string; status: 'active' | 'suspended';
     scopes: Array<'read' | 'write' | 'discard' | 'capture'>;
     credentials: {
@@ -849,6 +888,19 @@ export interface HumanIdentityProfileView {
       lastUsedAt: number | null;
     }[] }[];
   transition: 'existing_identity_preserved';
+}
+
+export interface HumanGrantView {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  kind: 'space_access' | 'instance_role' | 'agent_credential';
+  title: string;
+  counterpart: { id: string; name: string };
+  permissions: string[];
+  status: 'active' | 'revoked' | 'expired';
+  grantedAt: number;
+  expiresAt: number | null;
+  revokedAt: number | null;
 }
 
 export interface ParticipantIdentityView {
@@ -1264,6 +1316,11 @@ export const api = {
   renameLibrary: (libraryName: string) => json<InstanceProfileView>('/instance-profile', {
     method: 'PATCH', body: JSON.stringify({ libraryName }),
   }),
+
+  updateIdentityPolicy: (identityPolicy: InstanceProfileView['identityPolicy']) =>
+    json<{ identityPolicy: InstanceProfileView['identityPolicy'] }>('/instance-profile/identity-policy', {
+      method: 'PUT', body: JSON.stringify(identityPolicy),
+    }),
 
   /** Incorpora el estado y los objetos de otro archivo portable de Vera. */
   importVera: async (
@@ -1955,6 +2012,18 @@ export const api = {
     json<{ contact: HumanIdentityProfileView['contacts'][number] }>('/human-identity/contacts', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value, purposes }),
     }),
+
+  requestHumanContactVerification: (contact: string) =>
+    json<{ expiresAt: number }>(
+      `/human-identity/contacts/${encodeURIComponent(contact)}/verification`, { method: 'POST' },
+    ),
+
+  verifyHumanContact: (contact: string, code: string) =>
+    json<{ contact: HumanIdentityProfileView['contacts'][number] }>(
+      `/human-identity/contacts/${encodeURIComponent(contact)}/verify`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
+      },
+    ),
 
   revokeHumanContact: (contact: string) =>
     json<{ status: 'revoked' }>(`/human-identity/contacts/${encodeURIComponent(contact)}`, { method: 'DELETE' }),

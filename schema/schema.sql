@@ -95,6 +95,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_participant_contact
     ON participant_contact_points(participant_id,kind,normalized_value)
     WHERE status <> 'revoked';
 
+-- Desafíos breves para probar control de un medio de contacto. El código viaja
+-- por un adaptador externo; Vera conserva sólo su digest y limita los intentos.
+CREATE TABLE IF NOT EXISTS participant_contact_verifications (
+    id              TEXT PRIMARY KEY,
+    contact_id      TEXT NOT NULL REFERENCES participant_contact_points (id),
+    secret_digest   TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('pending','verified','expired','revoked')),
+    requested_at    INTEGER NOT NULL,
+    expires_at      INTEGER NOT NULL,
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    decided_at      INTEGER,
+    CHECK (status = 'pending' OR decided_at IS NOT NULL),
+    CHECK (attempts >= 0 AND attempts <= 5)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_contact_verification
+    ON participant_contact_verifications(contact_id) WHERE status = 'pending';
+
 -- Una IA participa con identidad propia, pero su autoridad nace de una persona.
 -- La relación no se deriva de la credencial: una persona puede renovar o
 -- revocar muchas credenciales sin que el agente cambie de principal.
@@ -165,7 +183,12 @@ CREATE TABLE IF NOT EXISTS instances (
     graph_id      TEXT NOT NULL UNIQUE REFERENCES graphs (id),
     owner_id      TEXT NOT NULL REFERENCES participants (id),
     library_name  TEXT NOT NULL,
-    profile       TEXT NOT NULL DEFAULT 'personal' CHECK (profile IN ('personal', 'collective'))
+    profile       TEXT NOT NULL DEFAULT 'personal' CHECK (profile IN ('personal', 'collective')),
+    enrollment_lifetime_ms           INTEGER NOT NULL DEFAULT 86400000,
+    contact_verification_lifetime_ms INTEGER NOT NULL DEFAULT 86400000,
+    portable_intent_lifetime_ms      INTEGER NOT NULL DEFAULT 86400000,
+    human_session_lifetime_ms        INTEGER NOT NULL DEFAULT 2592000000,
+    invitation_lifetime_ms           INTEGER NOT NULL DEFAULT 604800000
 ) STRICT;
 
 -- La bibliotecaria de una instalación pertenece a la persona dueña. Vera no
@@ -474,11 +497,13 @@ CREATE TABLE IF NOT EXISTS federation_subscriptions (
     source_slug        TEXT NOT NULL,
     source_name        TEXT NOT NULL,
     invitation_id      TEXT NOT NULL,
-    status             TEXT NOT NULL CHECK (status IN ('active', 'stale', 'stopped')),
+    status             TEXT NOT NULL CHECK (status IN ('active', 'stopped', 'withdrawn')),
+    freshness          TEXT NOT NULL CHECK (freshness IN ('current', 'stale', 'unreachable', 'revoked')),
     observed_cursor    INTEGER NOT NULL,
     observed_operation TEXT,
     manifest_digest    TEXT NOT NULL,
     last_checked_at    INTEGER NOT NULL,
+    last_success_at    INTEGER,
     last_error         TEXT,
     created_at         INTEGER NOT NULL,
     UNIQUE (source_instance, source_surface)
@@ -532,6 +557,15 @@ CREATE TABLE IF NOT EXISTS federated_replica_media (
     media_type      TEXT NOT NULL,
     byte_size       INTEGER NOT NULL,
     PRIMARY KEY (subscription_id, source_path)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS federated_replica_retirements (
+    id              TEXT PRIMARY KEY,
+    subscription_id TEXT NOT NULL REFERENCES federation_subscriptions (id) ON DELETE CASCADE,
+    source_page_id  TEXT,
+    reason          TEXT NOT NULL CHECK (reason IN ('left_selection', 'surface_withdrawn')),
+    observed_at     INTEGER NOT NULL,
+    source_revision TEXT
 ) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_space_grant
@@ -656,6 +690,62 @@ CREATE TABLE IF NOT EXISTS portable_identity_intents (
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_portable_identity_intent
     ON portable_identity_intents(graph_id, participant_id) WHERE status = 'pending';
+
+-- Cada relación entre dos Veras recibe presentaciones opacas propias. La prueba
+-- firmada queda privada y su digest permite auditar sin publicarla.
+CREATE TABLE IF NOT EXISTS pairwise_human_identity_links (
+    id                  TEXT PRIMARY KEY,
+    relationship_id     TEXT NOT NULL,
+    identity_id         TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id            TEXT NOT NULL REFERENCES graphs (id),
+    participant_id      TEXT NOT NULL REFERENCES participants (id),
+    local_subject       TEXT NOT NULL,
+    remote_vera         TEXT NOT NULL,
+    remote_participant  TEXT NOT NULL,
+    remote_subject      TEXT NOT NULL,
+    proof_digest        TEXT NOT NULL,
+    status              TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+    linked_at           INTEGER NOT NULL,
+    revoked_at          INTEGER,
+    CHECK (local_subject <> remote_subject),
+    CHECK (status <> 'revoked' OR revoked_at IS NOT NULL),
+    UNIQUE (graph_id, relationship_id),
+    UNIQUE (graph_id, local_subject)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_pairwise_link_per_remote
+    ON pairwise_human_identity_links(graph_id, participant_id, remote_vera) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS recovery_coordinators (
+    id               TEXT PRIMARY KEY,
+    identity_id      TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id         TEXT NOT NULL REFERENCES graphs (id),
+    vera_identifier  TEXT NOT NULL,
+    proof_digest     TEXT NOT NULL,
+    status           TEXT NOT NULL CHECK (status IN ('active', 'replaced')),
+    appointed_at     INTEGER NOT NULL,
+    replaced_at      INTEGER,
+    CHECK (status <> 'replaced' OR replaced_at IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_recovery_coordinator
+    ON recovery_coordinators(identity_id, graph_id) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS portable_human_recovery_events (
+    id                      TEXT PRIMARY KEY,
+    identity_id             TEXT NOT NULL REFERENCES portable_human_identities (id),
+    graph_id                TEXT NOT NULL REFERENCES graphs (id),
+    participant_id          TEXT NOT NULL REFERENCES participants (id),
+    target_vera             TEXT NOT NULL,
+    evidence_digest         TEXT NOT NULL UNIQUE,
+    status                  TEXT NOT NULL CHECK (status IN ('proposed', 'completed', 'refused')),
+    requested_at            INTEGER NOT NULL,
+    decided_at              INTEGER,
+    revoked_authenticators  INTEGER NOT NULL DEFAULT 0,
+    revoked_sessions        INTEGER NOT NULL DEFAULT 0,
+    CHECK (status = 'proposed' OR decided_at IS NOT NULL),
+    CHECK (revoked_authenticators >= 0 AND revoked_sessions >= 0)
+) STRICT;
 
 ------------------------------------------------------------
 -- Contenido
