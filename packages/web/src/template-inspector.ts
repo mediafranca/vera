@@ -7,6 +7,8 @@ import type {
   PageView,
   PropertyDeclared,
 } from './api.ts';
+import { chipsCell } from './table.ts';
+import type { Choice } from './fields.ts';
 
 export interface InspectedProperty {
   definition: PropertyDeclared;
@@ -227,28 +229,26 @@ export function renderTemplateInspector(
     ? 'ficha completa'
     : `${missing.length} ${missing.length === 1 ? 'propiedad pendiente' : 'propiedades pendientes'}`;
   head.append(title, summary);
-  if (actions.canAskLibrarian === true) {
-    const ask = document.createElement('button');
-    ask.type = 'button';
-    ask.className = 'template-ask-librarian';
-    ask.textContent = 'Proponer campos';
-    ask.addEventListener('click', () => {
-      ask.disabled = true;
-      void api.askLibrarian({
-        pageId: page.id,
-        text: 'Inspecciona la plantilla y los metadatos de esta página. Propón sólo campos justificables y déjalos como propuesta revisable; no escribas ninguno automáticamente.',
-      }).then(() => {
-        ask.textContent = 'Solicitud enviada';
-      }).catch(() => {
-        ask.disabled = false;
-        ask.textContent = 'Proponer campos';
-      });
-    });
-    head.append(ask);
-  }
   section.append(head);
 
-  if (inspected.template === null && inspected.kind !== null) {
+  if (inspected.template !== null) {
+    const declared: Choice[] = ontology.properties
+      .filter((one) => one.subject === 'página')
+      .map((one) => ({ value: one.name, hint: one.says ?? '' }));
+    const chips = document.createElement('div');
+    chips.className = 'template-inspector-fields';
+    chipsCell(chips, inspected.template.properties, {
+      offered: declared,
+      label: 'nombre del campo',
+      add: '+ campo',
+    }, (next) => write({
+      kind: 'set_property',
+      block: inspected.template!.block,
+      propertyKey: 'propiedades',
+      propertyValue: next.join(', '),
+    }));
+    section.append(chips);
+  } else if (inspected.kind !== null) {
     const warning = document.createElement('p');
     warning.className = 'template-inspector-note';
     warning.textContent = 'Este tipo todavía no tiene una plantilla declarada en Gobierno.';

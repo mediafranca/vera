@@ -62,4 +62,12 @@ describe('inspector de plantilla', () => {
     assert.doesNotMatch(source, /kind: 'create_crossing'/);
     assert.doesNotMatch(source, /structural-relation-composer|template-relation-list/);
   });
+
+  it('edita en el lugar los campos gobernados de la plantilla', () => {
+    const source = readFileSync(new URL('../src/template-inspector.ts', import.meta.url), 'utf8');
+    assert.match(source, /chipsCell\(chips, inspected\.template\.properties/);
+    assert.match(source, /block: inspected\.template!\.block/);
+    assert.match(source, /propertyKey: 'propiedades'/);
+    assert.doesNotMatch(source, /Proponer campos|askLibrarian/);
+  });
 });
