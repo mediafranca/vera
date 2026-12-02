@@ -1915,6 +1915,39 @@ const addFederationSubscriptionLifecycle: Migration = {
   },
 };
 
+/** 53 — contribuciones Vera→Vera, siempre revisadas por la fuente. */
+const addFederatedContributions: Migration = {
+  version: 53,
+  name: 'contribuciones federadas revisables',
+  apply(db) {
+    const invitationColumns = db.prepare('PRAGMA table_info(federation_invitations)').all() as Array<{ name: string }>;
+    if (invitationColumns.length > 0 && !invitationColumns.some((column) => column.name === 'permissions')) {
+      db.exec("ALTER TABLE federation_invitations ADD COLUMN permissions TEXT NOT NULL DEFAULT 'read'");
+    }
+    const subscriptionColumns = db.prepare('PRAGMA table_info(federation_subscriptions)').all() as Array<{ name: string }>;
+    if (subscriptionColumns.length > 0 && !subscriptionColumns.some((column) => column.name === 'permissions')) {
+      db.exec("ALTER TABLE federation_subscriptions ADD COLUMN permissions TEXT NOT NULL DEFAULT 'read'");
+    }
+    const proposalColumns = db.prepare('PRAGMA table_info(shared_proposals)').all() as Array<{ name: string }>;
+    if (proposalColumns.length > 0 && !proposalColumns.some((column) => column.name === 'target_revision')) {
+      db.exec('ALTER TABLE shared_proposals ADD COLUMN target_revision TEXT');
+    }
+    if (proposalColumns.length > 0 && !proposalColumns.some((column) => column.name === 'original_content')) {
+      db.exec('ALTER TABLE shared_proposals ADD COLUMN original_content TEXT');
+    }
+    db.exec(`CREATE TABLE IF NOT EXISTS federated_participants (
+      participant_id TEXT PRIMARY KEY REFERENCES participants (id),
+      source_instance TEXT NOT NULL,
+      source_participant TEXT NOT NULL,
+      asserted_name TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('human','agent')),
+      first_seen_at INTEGER NOT NULL,
+      last_seen_at INTEGER NOT NULL,
+      UNIQUE (source_instance,source_participant)
+    ) STRICT`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -1968,6 +2001,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addPairwiseHumanIdentity,
   addPortableHumanRecoveryEvents,
   addFederationSubscriptionLifecycle,
+  addFederatedContributions,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

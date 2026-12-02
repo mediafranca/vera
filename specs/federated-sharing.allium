@@ -176,8 +176,17 @@ contract SovereignSubscription {
 
     @invariant FollowingIsReadOnlyAtTheSource
         -- Following a surface receives revisions and provenance without granting
-        -- authority to change the source. A later contribution or collaboration
-        -- requires its own explicit sharing relationship and grant.
+        -- authority to change the source. Contributing requires an explicit
+        -- capability and still creates a proposal; it never writes directly.
+
+    @invariant ContributionAuthorityIsExplicit
+        -- A read capability cannot be promoted by the subscriber. The source
+        -- separately grants contribution, can revoke it and keeps final review.
+
+    @invariant RemoteAuthorshipNamesItsVera
+        -- A proposal binds the asserted remote participant to the stable
+        -- subscriber instance. The source records that federated identity and
+        -- never presents it as a locally authenticated human session.
 
     @invariant TheSourceRemainsCanonical
         -- A subscribed copy always names the source graph and source pages as

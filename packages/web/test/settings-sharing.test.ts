@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const publicationPage = readFileSync(new URL('../src/publication-page.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -77,16 +78,31 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /Fuente \$\{subscription\.sourceOrigin\} · cursor \$\{subscription\.observedCursor\}/);
     assert.match(settings, /Actualizar ahora/);
     assert.match(settings, /Dejar de seguir/);
-    assert.match(settings, /replicaOutline\(page\)/);
+    assert.match(settings, /read\.textContent = 'Leer réplica'/);
+    assert.match(settings, /\/replicas\/\$\{encodeURIComponent\(subscription\.id\)\}\/pages\//);
+    assert.match(main, /renderOutliner\(host, page, callbacksFor\(page\), null, null, true, false\)/);
+    assert.match(main, /Sólo lectura · réplica de \$\{view\.subscription\.sourceName\}/);
+    assert.doesNotMatch(settings, /replicaOutline\(page\)/);
     assert.match(settings, /Anotar localmente/);
     assert.match(settings, /Origen federado::/);
     assert.match(settings, /Retiros comprobados/);
     assert.match(settings, /el contenido de la réplica fue purgado/);
     assert.match(settings, /réplica de \$\{subscription\.sourceName\}/);
     assert.match(settings, /Existe una página local con el mismo título\. Son objetos distintos/);
-    assert.match(settings, /Copia federada de sólo lectura; no es una página local/);
+    assert.match(settings, /Copia federada; no es una página local/);
     assert.match(settings, /Retirar de otras VERAs/);
     assert.match(settings, /shared-spaces\/\$\{encodeURIComponent\(space\.slug\)\}\/withdraw/);
+  });
+
+  it('distingue lectura de contribución revisada y permite proponer desde un bloque', () => {
+    assert.match(settings, /Permitir contribuciones sujetas a revisión/);
+    assert.match(settings, /permissions: made\.invitation\.permissions/);
+    assert.match(settings, /lectura \+ contribución revisada/);
+    assert.match(main, /decorateFederatedContributions\(host, view, sourcePage\)/);
+    assert.match(main, /Proponer cambio/);
+    assert.match(main, /api\.proposeFederatedEdit/);
+    assert.match(main, /Enviar a revisión/);
+    assert.match(styles, /\.federated-edit-panel/);
   });
 });
 

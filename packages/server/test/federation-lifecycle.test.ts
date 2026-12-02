@@ -206,6 +206,12 @@ describe('S5: retiro de superficie (withdrawal)', () => {
     assert.ok(authorsBefore > 0, 'autores existen antes del retiro');
     assert.ok(mediaBefore > 0, 'medios existen antes del retiro');
     assert.ok(secretBefore > 0, 'credencial existe antes del retiro');
+    const readable = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    assert.deepEqual(readable.json.media, [{
+      path: 'media/test.png', hash: 'abc123', mediaType: 'image/png', byteSize: 1024,
+      url: '/media/abc123',
+    }]);
 
     // Retirar la superficie vía endpoint de dominio (owner-only)
     const withdrawn = await call(sourceBase, '/shared-spaces/withdrawal/withdraw', 'POST');
@@ -252,6 +258,113 @@ describe('S5: retiro de superficie (withdrawal)', () => {
       invitationSecret);
     assert.equal(snapshot.status, 410);
     assert.match(snapshot.json.error, /retirada/);
+  });
+});
+
+describe('S7: contribución atribuida Vera→Vera', () => {
+  let subscriptionId: string;
+  let sourcePage: string;
+  let sourceBlock: string;
+  let sourceRevision: string;
+
+  it('la capacidad explícita viaja con la suscripción', async () => {
+    const made = await createSpaceWithPage(sourceBase, 'Contribución', 'federated-write');
+    sourcePage = made.pageId;
+    const block = await call(sourceBase, '/operations', 'POST', {
+      originId: 'federated-write:block',
+      change: { kind: 'create_block', page: sourcePage, parent: null, position: 0, content: 'Versión fuente' },
+    });
+    assert.equal(block.status, 201, JSON.stringify(block.json));
+    sourceBlock = block.json.subjectId;
+    const issued = await call(sourceBase, '/shared-spaces/federated-write/federation-invitations', 'POST', {
+      permissions: ['read', 'contribute'],
+    });
+    assert.equal(issued.status, 201, JSON.stringify(issued.json));
+    assert.deepEqual(issued.json.invitation.permissions, ['read', 'contribute']);
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'federated-write', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201, JSON.stringify(followed.json));
+    subscriptionId = followed.json.subscription.id;
+    assert.deepEqual(followed.json.subscription.permissions, ['read', 'contribute']);
+    sourceRevision = followed.json.pages[0].blocks.find((one: { id: string }) => one.id === sourceBlock).revision;
+    assert.ok(sourceRevision);
+  });
+
+  it('envía una propuesta idempotente y conserva la identidad federada', async () => {
+    const body = { originId: 'paul:edit:1', block: sourceBlock, revision: sourceRevision,
+      content: 'Versión propuesta por Paul', purpose: 'Corregir el nombre del grupo' };
+    const proposed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/proposals`, 'POST', body);
+    assert.equal(proposed.status, 201, JSON.stringify(proposed.json));
+    const retried = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/proposals`, 'POST', body);
+    assert.equal(retried.status, 201, JSON.stringify(retried.json));
+    assert.equal(retried.json.proposal, proposed.json.proposal);
+
+    const spaces = await call(sourceBase, '/shared-spaces');
+    const space = spaces.json.spaces.find((one: { slug: string }) => one.slug === 'federated-write');
+    const pending = space.proposals.filter((one: { originId: string }) => one.originId === body.originId);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].authorName, 'Suscriptora');
+    assert.match(pending[0].author, /^participant:federated:/);
+    assert.equal(pending[0].targetRevision, sourceRevision);
+
+    const accepted = await call(sourceBase,
+      `/shared-spaces/federated-write/proposals/${encodeURIComponent(proposed.json.proposal)}/accept`, 'POST', {});
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    const authorship = servers[0]!.vera.store.db.prepare('SELECT participant_id FROM block_authorship WHERE block_id=?')
+      .get(sourceBlock) as { participant_id: string };
+    assert.equal(authorship.participant_id, pending[0].author);
+
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200, JSON.stringify(refreshed.json));
+    const detail = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    const replicated = detail.json.pages[0].blocks.find((one: { id: string }) => one.id === sourceBlock);
+    assert.equal(replicated.content, 'Versión propuesta por Paul');
+    assert.equal(replicated.authoredBy, pending[0].author);
+  });
+
+  it('rechaza aceptar una propuesta si la fuente cambió después', async () => {
+    const detail = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    const observed = detail.json.pages[0].blocks.find((one: { id: string }) => one.id === sourceBlock);
+    const proposed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/proposals`, 'POST', {
+        originId: 'paul:edit:conflict', block: sourceBlock, revision: observed.revision,
+        content: 'Propuesta que quedó atrás', purpose: 'Probar el conflicto',
+      });
+    assert.equal(proposed.status, 201, JSON.stringify(proposed.json));
+    const changed = await call(sourceBase, '/operations', 'POST', {
+      originId: 'source:edit:after-proposal',
+      change: { kind: 'edit_block', block: sourceBlock, content: 'La fuente cambió entretanto' },
+    });
+    assert.equal(changed.status, 201, JSON.stringify(changed.json));
+    const accepted = await call(sourceBase,
+      `/shared-spaces/federated-write/proposals/${encodeURIComponent(proposed.json.proposal)}/accept`, 'POST', {});
+    assert.equal(accepted.status, 409);
+    assert.match(accepted.json.error, /cambió/);
+  });
+
+  it('una invitación de sólo lectura no puede proponer', async () => {
+    const made = await createSpaceWithPage(sourceBase, 'Lectura', 'read-only-write-check');
+    const block = await call(sourceBase, '/operations', 'POST', {
+      originId: 'read-only:block',
+      change: { kind: 'create_block', page: made.pageId, parent: null, position: 0, content: 'Quieto' },
+    });
+    const issued = await call(sourceBase,
+      '/shared-spaces/read-only-write-check/federation-invitations', 'POST', { permissions: ['read'] });
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'read-only-write-check', secret: issued.json.secret,
+    });
+    const replica = followed.json.pages[0].blocks.find((one: { id: string }) => one.id === block.json.subjectId);
+    const refused = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(followed.json.subscription.id)}/proposals`, 'POST', {
+        originId: 'read-only:attempt', block: block.json.subjectId, revision: replica.revision,
+        content: 'No debe pasar', purpose: 'Probar el límite',
+      });
+    assert.equal(refused.status, 400);
+    assert.match(refused.json.error, /no concede/);
   });
 });
 
@@ -307,7 +420,7 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
     assert.equal(tables.length, 1);
 
     const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    assert.equal(version, 52);
+    assert.equal(version, 53);
     db.close();
   });
 

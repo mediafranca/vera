@@ -472,13 +472,15 @@ CREATE TABLE IF NOT EXISTS access_grants (
     revoked_at      INTEGER
 ) STRICT;
 
--- Invitaciones estrechas para que otra VERA siga una superficie en modo lectura.
+-- Invitaciones estrechas para que otra VERA siga una superficie. Leer siempre;
+-- contribuir sólo cuando la persona dueña lo concedió explícitamente.
 -- El secreto nunca se conserva: la fuente guarda sólo su digest y la suscriptora
 -- lo entrega desde su almacén seguro al refrescar.
 CREATE TABLE IF NOT EXISTS federation_invitations (
     id              TEXT PRIMARY KEY,
     space_id        TEXT NOT NULL REFERENCES shared_spaces (id) ON DELETE CASCADE,
     issued_by       TEXT NOT NULL REFERENCES participants (id),
+    permissions     TEXT NOT NULL DEFAULT 'read',
     secret_digest   TEXT NOT NULL UNIQUE,
     status          TEXT NOT NULL CHECK (status IN ('active', 'revoked', 'expired')),
     issued_at       INTEGER NOT NULL,
@@ -497,6 +499,7 @@ CREATE TABLE IF NOT EXISTS federation_subscriptions (
     source_slug        TEXT NOT NULL,
     source_name        TEXT NOT NULL,
     invitation_id      TEXT NOT NULL,
+    permissions        TEXT NOT NULL DEFAULT 'read',
     status             TEXT NOT NULL CHECK (status IN ('active', 'stopped', 'withdrawn')),
     freshness          TEXT NOT NULL CHECK (freshness IN ('current', 'stale', 'unreachable', 'revoked')),
     observed_cursor    INTEGER NOT NULL,
@@ -566,6 +569,20 @@ CREATE TABLE IF NOT EXISTS federated_replica_retirements (
     reason          TEXT NOT NULL CHECK (reason IN ('left_selection', 'surface_withdrawn')),
     observed_at     INTEGER NOT NULL,
     source_revision TEXT
+) STRICT;
+
+-- La identidad afirmada por una VERA remota no se confunde con una sesión
+-- humana local. La capacidad federada autoriza la propuesta; esta tabla conserva
+-- quién dijo ser su autor y desde qué instancia llegó.
+CREATE TABLE IF NOT EXISTS federated_participants (
+    participant_id     TEXT PRIMARY KEY REFERENCES participants (id),
+    source_instance    TEXT NOT NULL,
+    source_participant TEXT NOT NULL,
+    asserted_name      TEXT NOT NULL,
+    kind               TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
+    first_seen_at      INTEGER NOT NULL,
+    last_seen_at       INTEGER NOT NULL,
+    UNIQUE (source_instance, source_participant)
 ) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_space_grant
@@ -951,6 +968,8 @@ CREATE TABLE IF NOT EXISTS shared_proposals (
   origin_id TEXT NOT NULL,
   channel TEXT NOT NULL CHECK (channel IN ('typed_text','drawn','walked')),
   change_json TEXT NOT NULL,
+  target_revision TEXT,
+  original_content TEXT,
   status TEXT NOT NULL CHECK (status IN ('awaiting_review','accepted','rejected')),
   proposed_at INTEGER NOT NULL,
   reviewed_by TEXT REFERENCES participants (id),

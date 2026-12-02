@@ -357,18 +357,22 @@ import {
 import { surfaceManifest } from './federated-surface.ts';
 import {
   changesForSurface,
+  admitFederatedParticipant,
   federationInvitations,
   federationSubscription,
   federationSubscriptions,
   followFederatedSurface,
   issueFederationInvitation,
   refreshFederatedSurface,
+  replicaMedia,
   replicaPages,
   replicaRetirements,
   resolveFederationInvitation,
   revokeFederationInvitation,
   snapshotForSurface,
   stopFederatedSurface,
+  submitFederatedProposal,
+  type FederationPermission,
 } from './federated-subscription.ts';
 import {
   authenticationOptions,
@@ -2954,6 +2958,17 @@ export function createVeraServer(options: ServerOptions): VeraServer {
   ): Promise<void> => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     const path = url.pathname;
+    const readSmallJson = async (maximum = 64 * 1024): Promise<Record<string, unknown>> => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of request) {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += bytes.length;
+        if (size > maximum) throw new Error(`el cuerpo excede ${maximum} bytes`);
+        chunks.push(bytes);
+      }
+      return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+    };
     const cookie = (name: string): string => {
       for (const part of (request.headers.cookie ?? '').split(';')) {
         const [key, ...value] = part.trim().split('=');
@@ -3135,6 +3150,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       publicScopedSpace !== null && canEditScopedSpace;
     const publicSharedContribution = request.method === 'POST' && path === '/shared-proposals' &&
       publicScopedSpace !== null && canContributeScopedSpace;
+    const publicFederatedContribution = request.method === 'POST' &&
+      /^\/federation\/surfaces\/[^/]+\/proposals$/.test(path);
     const publicSharedConversation = publicScopedSpace !== null && scopedParticipant !== null &&
       scopedGrant !== undefined && (
         (request.method === 'POST' && path === '/librarian/requests') ||
@@ -3144,7 +3161,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       );
     if (publicAccess && request.method !== 'GET' && request.method !== 'HEAD' &&
       !publicReadThroughBody && !publicAdmission && !publicSharedEdit && !publicSharedContribution &&
-      !publicSharedConversation && !publicSharedImport) {
+      !publicFederatedContribution && !publicSharedConversation && !publicSharedImport) {
       send(response, 405, { error: 'anybody sólo puede leer' });
       return;
     }
@@ -3185,6 +3202,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         publicSharedEdit ||
         publicSharedImport ||
         publicSharedContribution ||
+        publicFederatedContribution ||
         publicSharedConversation ||
         publicSharedPath ||
         (publicScopedSpace !== null && path.startsWith('/p/')) ||
@@ -3202,7 +3220,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * Puerta federada estrecha. La capacidad sólo abre la superficie nombrada;
      * nunca se convierte en participante, sesión humana ni credencial general.
      * Se resuelve antes del lector ordinario precisamente para impedir esa
-     * escalada semántica y sólo admite GET.
+     * escalada semántica. Es lectura salvo una propuesta revisable cuando la
+     * capacidad la concede explícitamente.
      */
     if (request.method === 'GET' && /^\/federation\/surfaces\/[^/]+\/(?:snapshot|changes|media\/[^/]+)$/.test(path)) {
       const parts = path.split('/');
@@ -3243,6 +3262,57 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       } catch (error) {
         send(response, error instanceof RangeError ? 409 : 500,
           { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/federation\/surfaces\/[^/]+\/proposals$/.test(path)) {
+      const slug = decodeURIComponent(path.split('/')[3] ?? '');
+      const space = sharedSpaceBySlug(store, slug);
+      const secret = bearerOf(request.headers.authorization);
+      const invitation = space === null || secret === null
+        ? null : resolveFederationInvitation(store, secret, space.id);
+      if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
+      if (invitation === null) { send(response, 401, { error: 'la invitación federada no está vigente' }); return; }
+      if (!invitation.permissions.includes('contribute')) {
+        send(response, 403, { error: 'esta invitación federada no concede contribuciones' }); return;
+      }
+      try {
+        const body = await readSmallJson();
+        const originId = typeof body['originId'] === 'string' ? body['originId'].trim() : '';
+        const blockId = typeof body['block'] === 'string' ? body['block'].trim() : '';
+        const revision = typeof body['revision'] === 'string' ? body['revision'].trim() : '';
+        const content = body['content'];
+        const purpose = typeof body['purpose'] === 'string' ? body['purpose'].trim() : '';
+        const contributor = body['contributor'];
+        if (originId === '' || blockId === '' || revision === '' || typeof content !== 'string' ||
+          purpose === '' || contributor === null || typeof contributor !== 'object') {
+          send(response, 400, { error: 'la propuesta necesita origen, bloque, revisión, propósito, contenido y autor' }); return;
+        }
+        const asserted = contributor as Record<string, unknown>;
+        const instance = typeof asserted['instance'] === 'string' ? asserted['instance'].trim() : '';
+        const participant = typeof asserted['participant'] === 'string' ? asserted['participant'].trim() : '';
+        const name = typeof asserted['name'] === 'string' ? asserted['name'].trim() : '';
+        const kind = asserted['kind'];
+        if (!/^vera:[^\s]+$/.test(instance) || !/^participant:[^\s]+$/.test(participant) || name === '' ||
+          (kind !== 'human' && kind !== 'agent')) {
+          send(response, 400, { error: 'la identidad federada afirmada no es válida' }); return;
+        }
+        const block = graph.block(blockId);
+        if (block === undefined || !pageBelongsToSharedSpace(graph, space, block.page)) {
+          send(response, 403, { error: 'el bloque no pertenece a esta superficie' }); return;
+        }
+        const current = latestBlockRevision(graph, blockId);
+        if (current !== revision) {
+          send(response, 409, { error: 'la réplica quedó atrás; actualízala antes de proponer',
+            current: { revision: current, content: block.content } }); return;
+        }
+        const author = admitFederatedParticipant(store, graph, { instance, participant, name, kind });
+        const proposal = createSharedProposal(store, space, author, block.page, originId, 'typed_text',
+          { kind: 'edit_block', block: blockId, content }, { target: revision, original: block.content });
+        send(response, 201, { status: 'awaiting_review', proposal: proposal.id, page: block.page });
+      } catch (error) {
+        send(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }
       return;
     }
@@ -3553,18 +3623,6 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           : { reference: config.secretReference, available: (process.env[config.secretReference] ?? '').trim() !== '' },
       };
     };
-    const readSmallJson = async (maximum = 64 * 1024): Promise<Record<string, unknown>> => {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of request) {
-        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        size += bytes.length;
-        if (size > maximum) throw new Error(`el cuerpo excede ${maximum} bytes`);
-        chunks.push(bytes);
-      }
-      return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
-    };
-
     /*
      * Leer en voz alta es una proyección efímera del texto, no una edición ni
      * un archivo del corpus. La puerta es privada y estrecha: un fragmento por
@@ -5543,7 +5601,10 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       try {
         const body = await readSmallJson();
         const expiresAt = typeof body['expiresAt'] === 'number' ? body['expiresAt'] : undefined;
-        send(response, 201, issueFederationInvitation(store, space, who.participant, expiresAt));
+        const permissions = Array.isArray(body['permissions'])
+          ? body['permissions'].filter((one): one is FederationPermission => one === 'read' || one === 'contribute')
+          : ['read'] satisfies FederationPermission[];
+        send(response, 201, issueFederationInvitation(store, space, who.participant, permissions, expiresAt));
       } catch (error) {
         send(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }
@@ -5591,7 +5652,40 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const id = decodeURIComponent(path.split('/')[3] ?? '');
       const subscription = federationSubscription(store, id);
       if (subscription === null) { send(response, 404, { error: 'la suscripción no existe' }); return; }
-      send(response, 200, { subscription, pages: replicaPages(store, id), retirements: replicaRetirements(store, id) });
+      send(response, 200, {
+        subscription,
+        pages: replicaPages(store, id),
+        media: replicaMedia(store, id).map((asset) => ({
+          ...asset, url: `/media/${encodeURIComponent(asset.hash)}`,
+        })),
+        retirements: replicaRetirements(store, id),
+      });
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/federation\/subscriptions\/[^/]+\/proposals$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      try {
+        const body = await readSmallJson();
+        const originId = typeof body['originId'] === 'string' ? body['originId'].trim() : '';
+        const block = typeof body['block'] === 'string' ? body['block'].trim() : '';
+        const revision = typeof body['revision'] === 'string' ? body['revision'].trim() : '';
+        const content = body['content'];
+        const purpose = typeof body['purpose'] === 'string' ? body['purpose'].trim() : '';
+        if (originId === '' || block === '' || revision === '' || purpose === '' || typeof content !== 'string') {
+          send(response, 400, { error: 'la propuesta necesita origen, bloque, revisión, propósito y contenido' }); return;
+        }
+        const contributor = graph.owner === null ? undefined : graph.participant(graph.owner);
+        if (contributor === undefined) throw new Error('esta VERA no tiene una persona dueña que pueda firmar la propuesta');
+        const result = await submitFederatedProposal({ store, subscription: id, originId, block, revision,
+          content, purpose, contributor: { id: contributor.id, name: contributor.name, kind: contributor.kind } });
+        send(response, 201, result);
+      } catch (error) {
+        send(response, error instanceof Error && /atrás|revisión/.test(error.message) ? 409 : 400,
+          { error: error instanceof Error ? error.message : String(error) });
+      }
       return;
     }
 
@@ -6030,6 +6124,16 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       }
       const decision = parts[5] === 'accept' ? 'accepted' : 'rejected';
       if (decision === 'accepted') {
+        if (proposal.targetRevision !== null) {
+          const block = 'block' in (proposal.change as object)
+            ? String((proposal.change as { block?: unknown }).block ?? '') : '';
+          const current = block === '' ? null : latestBlockRevision(graph, block);
+          if (current !== proposal.targetRevision) {
+            send(response, 409, { error: 'el bloque cambió después de recibir la propuesta; hay que actualizar la réplica y proponer de nuevo',
+              current: { revision: current, content: block === '' ? null : graph.block(block)?.content ?? null } });
+            return;
+          }
+        }
         const outcome = graph.submitOperation({ originId: `proposal:${proposal.id}`,
           participant: proposal.author as ParticipantId, channel: proposal.channel, change: proposal.change as Change });
         if (outcome.status === 'rejected') { send(response, 422, { error: outcome.reason }); return; }
