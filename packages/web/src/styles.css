@@ -5292,7 +5292,7 @@ pre.copyable-code {
   height: 5rem;
   padding: 0.5rem;
   margin: 1.25rem auto 2rem;
-  background: var(--accent);
+  background: var(--text);
   -webkit-mask: url('/assets/vera-vera-logo-adaptive.svg') center / 5rem 5rem no-repeat;
   mask: url('/assets/vera-vera-logo-adaptive.svg') center / 5rem 5rem no-repeat;
 }
