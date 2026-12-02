@@ -158,10 +158,18 @@ compartir diseños.
 
 ## Estado del i18n
 
-Vera es monolingüe es-CL. El módulo `i18n.ts` centraliza el locale y
-provee wrappers de `Intl.*` (`formatDate`, `formatNumber`, `formatBytes`,
-etc.). ~999 strings hardcoded en español en los módulos TS; las llamadas
-`Intl` se están migrando progresivamente a los wrappers centralizados.
+La interfaz admite `es-CL` y `en`; el castellano chileno es la fuente canónica
+y el fallback. `i18n.ts` mantiene un catálogo tipado con paridad obligatoria,
+la preferencia local del dispositivo y wrappers de `Intl.*` (`formatDate`,
+`formatNumber`, `formatBytes`, ordenamiento, plurales, etc.). La traducción se
+aplica sólo a la interfaz: nunca altera páginas, títulos, valores, identidades
+ontológicas ni autoría del corpus.
+
+La migración avanza por superficies completas. El shell, el Centro de VERA y
+el gobierno federado son el primer corte; las demás superficies conservan
+castellano hasta cubrir también sus estados vacíos, de carga, error y
+confirmación. La deuda restante se mantiene explícita en la matriz de
+trazabilidad, en lugar de presentar como terminada una interfaz mezclada.
 
 ### Tokens de consistencia (en `styles.css`, no editables)
 
@@ -196,4 +204,4 @@ etc.). ~999 strings hardcoded en español en los módulos TS; las llamadas
 - CSS monolítico de 13K+ líneas (secciones nombradas, pero un solo archivo)
 - Sin componente botón reutilizable
 - `outliner.ts` concentra 10.366 líneas de lógica UI
-- ~999 strings UI sin extraer a locale
+- Cadenas visibles aún fuera del catálogo en las superficies no migradas

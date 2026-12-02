@@ -11,26 +11,26 @@ const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'u
 
 describe('arquitectura de configuración', () => {
   it('ordena el Centro de Vera por propósitos humanos', () => {
-    for (const label of ['Biblioteca', 'Gobierno', 'Participantes', 'Agente de biblioteca', 'Conexiones', 'Apariencia']) {
-      assert.match(settings, new RegExp(`label: '${label}'`));
+    for (const label of ['library', 'governance', 'people', 'librarian', 'connections', 'appearance']) {
+      assert.match(settings, new RegExp(`label: 'settings\\.section\\.${label}'`));
     }
-    assert.match(settings, /\{ id: 'gobierno', label: 'Gobierno' \}/);
+    assert.match(settings, /\{ id: 'gobierno', label: 'settings\.section\.governance' \}/);
     assert.doesNotMatch(settings, /governmentSummary/);
     assert.doesNotMatch(settings, /settings-library-government/);
     assert.doesNotMatch(settings, /label: 'Sistema'/);
     assert.doesNotMatch(settings, /label: 'Ayuda'/);
     assert.doesNotMatch(settings, /label: 'Inicio'/);
     assert.doesNotMatch(settings, /function drawStart/);
-    assert.match(settings, /'Directorio',[\s\S]*handlers\.onOpenPeople/);
-    assert.match(settings, /'Espacios compartidos',[\s\S]*handlers\.onOpenSharing/);
-    assert.match(settings, /'Archivos',[\s\S]*handlers\.onOpenFiles/);
-    assert.match(settings, /'Registro de actividad',[\s\S]*handlers\.onOpenActivity/);
+    assert.match(settings, /'settings\.destination\.directory'[\s\S]*h\.onOpenPeople/);
+    assert.match(settings, /'settings\.destination\.sharing'[\s\S]*h\.onOpenSharing/);
+    assert.match(settings, /'settings\.destination\.files'[\s\S]*h\.onOpenFiles/);
+    assert.match(settings, /'settings\.destination\.activity'[\s\S]*h\.onOpenActivity/);
     assert.match(settings, /'Importar documentos',[\s\S]*handlers\.onImportDocuments/);
     const library = settings.match(/function drawLibrary[\s\S]*?function drawPeople/)?.[0] ?? '';
     const librarian = settings.match(/async function drawLibrarian[\s\S]*?async function drawConnections/)?.[0] ?? '';
     assert.match(library, /Registro de actividad/);
     assert.doesNotMatch(librarian, /Registro de actividad/);
-    assert.match(settings, /section: 'conexiones', label: 'Zotero'/);
+    assert.match(settings, /section: 'conexiones', label: 'settings\.destination\.zotero'/);
     assert.match(settings, /service\.access === 'read-write'/);
     assert.match(settings, /service\.title\.replace\(\/\^VERA\\s\*:\\s\*\/i, ''\)/);
   });
@@ -46,7 +46,7 @@ describe('arquitectura de configuración', () => {
   });
 
   it('busca sólo ajustes operables desde un campo transversal', () => {
-    assert.match(settings, /placeholder = 'Buscar ajustes'/);
+    assert.match(settings, /placeholder = t\('settings\.search'\)/);
     assert.match(settings, /CENTRE_DESTINATIONS\.filter/);
     assert.match(settings, /entry\.terms/);
     assert.match(settings, /handlers\.onSectionChange\(entry\.section\)/);
@@ -222,7 +222,7 @@ describe('arquitectura de configuración', () => {
   });
 
   it('mantiene un solo destino ontológico dentro del Gobierno de primer orden', () => {
-    assert.match(settings, /section: 'gobierno', label: 'Gobierno'/);
+    assert.match(settings, /section: 'gobierno', label: 'settings\.section\.governance'/);
     assert.match(main, /row\('Ontología', 'Objetos, propiedades y relaciones en un visor facetado'\)/);
     assert.match(main, /ontologyKinds = new Set\(\['objects', 'properties', 'relations'\]\)/);
     assert.match(main, /page\.kind === 'objects'/);

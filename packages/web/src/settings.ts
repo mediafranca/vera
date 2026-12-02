@@ -18,6 +18,7 @@ import {
   type VoiceRuntimePaths,
 } from './api.ts';
 import { veraAlert, veraConfirm } from './confirm-dialog.ts';
+import { formatDateTime, locale, setLocale, t, tn, type InterfaceLocale, type MessageKey } from './i18n.ts';
 import { icon, type IconName } from './icons.ts';
 import { administrationIconButton } from './administration-controls.ts';
 import { openMediaDetails } from './media-dialog.ts';
@@ -90,41 +91,41 @@ export interface SettingsHandlers {
   drawMemory?(host: HTMLElement): void;
 }
 
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: 'biblioteca', label: 'Biblioteca' },
-  { id: 'gobierno', label: 'Gobierno' },
-  { id: 'personas', label: 'Participantes' },
-  { id: 'bibliotecario', label: 'Agente de biblioteca' },
-  { id: 'conexiones', label: 'Conexiones' },
-  { id: 'apariencia', label: 'Apariencia' },
+const SECTIONS: { id: Section; label: MessageKey }[] = [
+  { id: 'biblioteca', label: 'settings.section.library' },
+  { id: 'gobierno', label: 'settings.section.governance' },
+  { id: 'personas', label: 'settings.section.people' },
+  { id: 'bibliotecario', label: 'settings.section.librarian' },
+  { id: 'conexiones', label: 'settings.section.connections' },
+  { id: 'apariencia', label: 'settings.section.appearance' },
 ];
 
 type CentreDestination = {
   section: Section;
-  label: string;
-  note: string;
+  label: MessageKey;
+  note: MessageKey;
   terms?: string;
   open?: (handlers: SettingsHandlers) => void;
 };
 
 const CENTRE_DESTINATIONS: CentreDestination[] = [
-  { section: 'biblioteca', label: 'Archivos', note: 'Imágenes, audios, documentos y adjuntos', open: (h) => h.onOpenFiles() },
-  { section: 'biblioteca', label: 'Registro de actividad', note: 'Cambios, eliminaciones y restauraciones', open: (h) => h.onOpenActivity() },
-  { section: 'biblioteca', label: 'Registro de diagnóstico', note: 'Errores operativos locales, copia y limpieza', terms: 'errores logs windows depuración', open: (h) => h.onOpenDiagnostics() },
-  { section: 'personas', label: 'Mi perfil', note: 'Identidad, dispositivos, contacto, recuperación y agentes propios', terms: 'dispositivo acceso correo identidad recuperación agentes', open: (h) => h.onOpenIdentity() },
-  { section: 'personas', label: 'Directorio', note: 'Personas y agentes, autoridad, credenciales, sesiones y roles', open: (h) => h.onOpenPeople() },
-  { section: 'bibliotecario', label: 'Agente de biblioteca', note: 'Identidad, personalidad, harness, runtime y territorio' },
-  { section: 'bibliotecario', label: 'Constitución y runtime', note: 'Fuentes editables, manifiesto, herramientas y ejecución', open: (h) => h.onOpenAgents() },
-  { section: 'bibliotecario', label: 'Voz', note: 'Escuchar con STT y hablar con TTS local', terms: 'audio whisper kokoro micrófono transcripción' },
-  { section: 'personas', label: 'Espacios compartidos', note: 'Superficies, invitaciones y permisos', open: (h) => h.onOpenSharing() },
-  { section: 'conexiones', label: 'Zotero', note: 'Biblioteca, credencial y acceso de lectura o escritura', terms: 'bibliografía citas servicio' },
-  { section: 'conexiones', label: 'Incrustaciones', note: 'Servidores HTTPS autorizados dentro de las páginas', terms: 'iframe contenido externo servidores' },
-  { section: 'conexiones', label: 'Editores externos', note: 'Aplicaciones predeterminadas para cada archivo', terms: 'markdown pdf imagen audio' },
-  { section: 'gobierno', label: 'Gobierno', note: 'Objetos, propiedades y relaciones de la biblioteca', terms: 'ontología plantillas composiciones' },
-  { section: 'apariencia', label: 'Apariencia', note: 'Tema de color, lectura, tipografías y medidas' },
-  { section: 'biblioteca', label: 'Respaldo y traslado', note: 'Exportar o incorporar una biblioteca completa', terms: 'backup importar exportar vera' },
-  { section: 'biblioteca', label: 'Configurar biblioteca', note: 'Nombre, perfil y ubicación de datos', terms: 'instancia identidad' },
-  { section: 'biblioteca', label: 'Actualizaciones', note: 'Versión instalada y nueva release de Vera Desktop', terms: 'buscar descargar actualizar ahora software' },
+  { section: 'biblioteca', label: 'settings.destination.files', note: 'settings.destination.filesNote', open: (h) => h.onOpenFiles() },
+  { section: 'biblioteca', label: 'settings.destination.activity', note: 'settings.destination.activityNote', open: (h) => h.onOpenActivity() },
+  { section: 'biblioteca', label: 'settings.destination.diagnostics', note: 'settings.destination.diagnosticsNote', terms: 'errores errors logs windows depuración debugging', open: (h) => h.onOpenDiagnostics() },
+  { section: 'personas', label: 'settings.destination.profile', note: 'settings.destination.profileNote', terms: 'dispositivo device acceso access correo email identidad identity recuperación recovery agentes agents', open: (h) => h.onOpenIdentity() },
+  { section: 'personas', label: 'settings.destination.directory', note: 'settings.destination.directoryNote', open: (h) => h.onOpenPeople() },
+  { section: 'bibliotecario', label: 'settings.section.librarian', note: 'settings.destination.agentNote' },
+  { section: 'bibliotecario', label: 'settings.destination.runtime', note: 'settings.destination.runtimeNote', open: (h) => h.onOpenAgents() },
+  { section: 'bibliotecario', label: 'settings.destination.voice', note: 'settings.destination.voiceNote', terms: 'audio whisper kokoro micrófono microphone transcripción transcription' },
+  { section: 'personas', label: 'settings.destination.sharing', note: 'settings.destination.sharingNote', open: (h) => h.onOpenSharing() },
+  { section: 'conexiones', label: 'settings.destination.zotero', note: 'settings.destination.zoteroNote', terms: 'Zotero bibliografía bibliography citas citations servicio service' },
+  { section: 'conexiones', label: 'settings.destination.embeds', note: 'settings.destination.embedsNote', terms: 'iframe contenido content externo external servidores servers' },
+  { section: 'conexiones', label: 'settings.destination.editors', note: 'settings.destination.editorsNote', terms: 'markdown pdf imagen image audio' },
+  { section: 'gobierno', label: 'settings.section.governance', note: 'settings.destination.governanceNote', terms: 'ontología ontology plantillas templates composiciones compositions' },
+  { section: 'apariencia', label: 'settings.section.appearance', note: 'settings.destination.appearanceNote' },
+  { section: 'biblioteca', label: 'settings.destination.backup', note: 'settings.destination.backupNote', terms: 'backup importar import exportar export vera' },
+  { section: 'biblioteca', label: 'settings.destination.library', note: 'settings.destination.libraryNote', terms: 'instancia instance identidad identity' },
+  { section: 'biblioteca', label: 'settings.destination.updates', note: 'settings.destination.updatesNote', terms: 'buscar check descargar download actualizar update software' },
 ];
 
 const waitingService = (id: ObservedServiceStatus['id']): ServiceStatus => ({
@@ -260,16 +261,37 @@ export function renderSettings(
   head.className = 'settings-head';
 
   const title = document.createElement('h2');
-  title.textContent = 'Centro de Vera';
+  title.textContent = t('settings.title');
   head.append(title);
 
   head.append(serviceStatusBar());
 
+  const language = document.createElement('label');
+  language.className = 'settings-language';
+  const languageName = document.createElement('span');
+  languageName.textContent = t('language.label');
+  const languageChoice = document.createElement('select');
+  for (const [value, key] of [
+    ['es-CL', 'language.spanish'],
+    ['en', 'language.english'],
+  ] as const satisfies ReadonlyArray<readonly [InterfaceLocale, MessageKey]>) {
+    const option = document.createElement('option');
+    option.value = value; option.textContent = t(key); option.selected = locale() === value;
+    languageChoice.append(option);
+  }
+  languageChoice.setAttribute('aria-label', t('language.label'));
+  languageChoice.addEventListener('change', () => {
+    setLocale(languageChoice.value as InterfaceLocale);
+    renderSettings(host, tokens, active, handlers);
+  });
+  language.append(languageName, languageChoice);
+  head.append(language);
+
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'settings-close';
-  close.setAttribute('aria-label', 'Cerrar');
-  close.title = 'Cerrar';
+  close.setAttribute('aria-label', t('common.close'));
+  close.title = t('common.close');
   close.innerHTML = icon('x');
   close.addEventListener('click', () => handlers.onClose());
   head.append(close);
@@ -278,12 +300,12 @@ export function renderSettings(
 
   const tabs = document.createElement('nav');
   tabs.className = 'settings-pills';
-  tabs.setAttribute('aria-label', 'Secciones del Centro de Vera');
+  tabs.setAttribute('aria-label', t('settings.sections'));
   for (const section of SECTIONS) {
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.className = section.id === active ? 'settings-pill selected' : 'settings-pill';
-    tab.textContent = section.label;
+    tab.textContent = t(section.label);
     tab.setAttribute('aria-pressed', String(section.id === active));
     tab.addEventListener('click', () => {
       handlers.onSectionChange(section.id);
@@ -297,8 +319,8 @@ export function renderSettings(
   search.className = 'settings-search';
   const query = document.createElement('input');
   query.type = 'search';
-  query.placeholder = 'Buscar ajustes';
-  query.setAttribute('aria-label', 'Buscar en el Centro de Vera');
+  query.placeholder = t('settings.search');
+  query.setAttribute('aria-label', t('settings.searchAria'));
   const matches = document.createElement('div');
   matches.className = 'settings-search-results';
   matches.hidden = true;
@@ -306,23 +328,24 @@ export function renderSettings(
   host.append(search);
 
   const drawMatches = (): void => {
-    const asked = query.value.trim().toLocaleLowerCase('es');
+    const asked = query.value.trim().toLocaleLowerCase(locale());
     matches.innerHTML = '';
     matches.hidden = asked === '';
     if (asked === '') return;
     const found = CENTRE_DESTINATIONS.filter((entry) =>
-      `${entry.label} ${entry.note} ${entry.terms ?? ''} ${SECTIONS.find((one) => one.id === entry.section)?.label ?? ''}`
-        .toLocaleLowerCase('es').includes(asked),
+      `${t(entry.label)} ${t(entry.note)} ${entry.terms ?? ''} ${t(SECTIONS.find((one) => one.id === entry.section)?.label ?? 'settings.title')}`
+        .toLocaleLowerCase(locale()).includes(asked),
     );
     if (found.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'settings-note';
-      empty.textContent = 'Prueba con el nombre de una tarea, una conexión o una sección.';
+      empty.textContent = t('settings.searchEmpty');
       matches.append(empty);
       return;
     }
     for (const entry of found) {
-      const button = destination(entry.label, `${SECTIONS.find((one) => one.id === entry.section)?.label} · ${entry.note}`, () => {
+      const section = SECTIONS.find((one) => one.id === entry.section);
+      const button = destination(t(entry.label), `${section === undefined ? '' : t(section.label)} · ${t(entry.note)}`, () => {
         if (entry.open !== undefined) {
           entry.open(handlers);
           return;
@@ -1256,45 +1279,48 @@ function federationSubscriptionsAdministration(
 ): HTMLElement {
   const card = document.createElement('details'); card.className = 'sharing-space federation-subscriptions';
   card.dataset['sharingKey'] = 'federation-subscriptions';
-  card.append(sharingSummary('authenticated', 'Superficies de otras VERAs', 'Sólo lectura',
-    `${subscriptions.length} ${subscriptions.length === 1 ? 'suscripción' : 'suscripciones'}`));
+  card.append(sharingSummary('authenticated', t('federation.subscriptionsTitle'), t('common.readOnly'),
+    tn('federation.subscription.one', 'federation.subscription.many', subscriptions.length)));
   const body = document.createElement('div'); body.className = 'sharing-space-body';
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'Aquí gobiernas la suscripción. Sus páginas habitan el grafo y la búsqueda normales con su procedencia visible; leerlas o anotarlas localmente nunca escribe en la VERA fuente.';
+  explanation.textContent = t('federation.governanceExplanation');
   body.append(explanation);
 
   const list = document.createElement('div'); list.className = 'federation-subscription-list';
   for (const subscription of subscriptions) {
     const one = document.createElement('details'); one.className = 'federation-subscription';
     const summary = document.createElement('summary');
-    summary.textContent = `${subscription.sourceName} · ${subscriptionLabel(subscription)} · ${subscription.pages ?? 0} páginas`;
+    summary.textContent = `${subscription.sourceName} · ${subscriptionLabel(subscription)} · ${tn('federation.page.one', 'federation.page.many', subscription.pages ?? 0)}`;
     const controls = document.createElement('div'); controls.className = 'participant-credential-actions';
-    const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'Reconciliar ahora';
+    const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = t('federation.reconcile');
     refresh.disabled = subscription.status !== 'active';
     refresh.onclick = (event) => void (async () => {
-      event.preventDefault(); refresh.disabled = true; refresh.textContent = 'Reconciliando…';
+      event.preventDefault(); refresh.disabled = true; refresh.textContent = t('federation.reconciling');
       try { await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/refresh`, 'POST'); await drawSharing(host); }
-      catch (error) { refresh.disabled = false; refresh.textContent = 'Reconciliar ahora'; await veraAlert(error instanceof Error ? error.message : 'No se pudo reconciliar.'); }
+      catch (error) { refresh.disabled = false; refresh.textContent = t('federation.reconcile'); await veraAlert(error instanceof Error ? error.message : t('federation.reconcileFailed')); }
     })();
-    const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'danger'; stop.textContent = 'Dejar de seguir';
+    const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'danger'; stop.textContent = t('federation.stop');
     stop.disabled = subscription.status !== 'active';
     stop.onclick = (event) => void (async () => {
       event.preventDefault();
-      if (!await veraConfirm('Se olvidará la credencial y terminarán las actualizaciones. La réplica visible queda conservada; tus anotaciones locales no se eliminan.')) return;
+      if (!await veraConfirm(t('federation.stopConfirm'))) return;
       await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/stop`, 'POST'); await drawSharing(host);
     })();
     controls.append(refresh, stop);
     const facts = document.createElement('p'); facts.className = 'settings-note';
     const convergence = subscription.convergence == null ? ''
-      : ` · ${subscription.convergence.strategy} · ${subscription.convergence.operationCount} operaciones · cursor ${subscription.convergence.fromCursor}→${subscription.convergence.toCursor}`;
+      : ` · ${subscription.convergence.strategy} · ${t('federation.operations', { count: subscription.convergence.operationCount })} · cursor ${subscription.convergence.fromCursor}→${subscription.convergence.toCursor}`;
     const outbox = subscription.outbox === undefined ? ''
-      : ` · salida ${subscription.outbox.queued} en espera / ${subscription.outbox.conflicted} en conflicto`;
-    const identity = subscription.identity === null ? '' : ` · identidad pareada ${subscription.identity.participant}`;
-    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${convergence}${outbox}${identity}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+      : ` · ${t('federation.outbox', { queued: subscription.outbox.queued, conflicted: subscription.outbox.conflicted })}`;
+    const identity = subscription.identity === null ? ''
+      : ` · ${t('federation.pairedIdentity', { participant: subscription.identity.participant })}`;
+    facts.textContent = `${t('federation.sourceFacts', { source: subscription.sourceOrigin,
+      cursor: subscription.observedCursor, checked: formatDateTime(subscription.lastCheckedAt) })}${subscription.lastSuccessAt !== null
+      ? ` · ${t('federation.lastSuccess', { date: formatDateTime(subscription.lastSuccessAt) })}` : ''}${convergence}${outbox}${identity}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {
-      if (!one.open || loaded) return; loaded = true; pages.textContent = 'Leyendo la réplica local…';
+      if (!one.open || loaded) return; loaded = true; pages.textContent = t('federation.reading');
       try {
         const view = await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}`) as {
           pages: FederatedReplicaPage[]; retirements: FederatedReplicaRetirement[];
@@ -1303,19 +1329,19 @@ function federationSubscriptionsAdministration(
         for (const page of view.pages) {
           const held = document.createElement('details'); held.className = 'federated-replica-page';
           const title = document.createElement('summary');
-          title.textContent = `${page.title} · réplica de ${subscription.sourceName}`;
+          title.textContent = t('federation.replicaOf', { page: page.title, source: subscription.sourceName });
           const custody = document.createElement('p'); custody.className = 'settings-note';
           const mode = subscription.permissions.includes('contribute')
-            ? 'Acepta propuestas atribuidas; la fuente decide si ingresan.' : 'Sólo lectura.';
+            ? t('federation.proposalsMode') : t('common.readOnly');
           custody.textContent = localPages.some((local) => local.title === page.title)
-            ? `Existe una página local con el mismo título. Son objetos distintos. ${mode}`
-            : `Copia federada; no es una página local de esta VERA. ${mode}`;
+            ? t('federation.localSameTitle', { mode })
+            : t('federation.remoteCopy', { mode });
           const origin = document.createElement('p'); origin.className = 'settings-note';
-          origin.textContent = `${subscription.sourceInstance} · ${page.id} · ${page.revision ?? 'sin revisión'}`;
+          origin.textContent = `${subscription.sourceInstance} · ${page.id} · ${page.revision ?? t('common.noRevision')}`;
           const read = document.createElement('a'); read.className = 'settings-action';
           read.href = `/replicas/${encodeURIComponent(subscription.id)}/pages/${encodeURIComponent(page.id)}`;
-          read.textContent = 'Leer réplica';
-          const annotate = document.createElement('button'); annotate.type = 'button'; annotate.textContent = 'Anotar localmente';
+          read.textContent = t('federation.readReplica');
+          const annotate = document.createElement('button'); annotate.type = 'button'; annotate.textContent = t('federation.annotate');
           annotate.onclick = () => void (async () => {
             annotate.disabled = true;
             const localTitle = `Nota sobre ${page.title} · ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`;
@@ -1332,50 +1358,51 @@ function federationSubscriptionsAdministration(
         if (view.pages.length === 0) {
           const empty = document.createElement('p'); empty.className = 'settings-note';
           empty.textContent = subscription.status === 'withdrawn'
-            ? 'La fuente retiró la superficie; el contenido de la réplica fue purgado.'
-            : 'La réplica local no contiene páginas vigentes.';
+            ? t('federation.withdrawnEmpty')
+            : t('federation.empty');
           pages.append(empty);
         }
         if (view.retirements.length > 0) {
           const retired = document.createElement('details'); retired.className = 'federated-replica-retirements';
           const retiredSummary = document.createElement('summary');
-          retiredSummary.textContent = `Retiros comprobados · ${view.retirements.length}`;
+          retiredSummary.textContent = t('federation.retirements', { count: view.retirements.length });
           const witnesses = document.createElement('ul'); witnesses.className = 'sharing-list';
           for (const retirement of view.retirements) {
             const witness = document.createElement('li');
-            witness.textContent = `${retirement.sourcePageId} · ${retirement.reason === 'surface_withdrawn' ? 'superficie retirada' : 'fuera de la selección'} · ${new Date(retirement.observedAt).toLocaleString()} · ${retirement.sourceRevision ?? 'sin revisión'}`;
+            witness.textContent = `${retirement.sourcePageId} · ${retirement.reason === 'surface_withdrawn'
+              ? t('federation.surfaceWithdrawn') : t('federation.leftSelection')} · ${formatDateTime(retirement.observedAt)} · ${retirement.sourceRevision ?? t('common.noRevision')}`;
             witnesses.append(witness);
           }
           retired.append(retiredSummary, witnesses); pages.append(retired);
         }
-      } catch (error) { pages.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.'; }
+      } catch (error) { pages.textContent = error instanceof Error ? error.message : t('federation.readFailed'); }
     })();
     one.append(summary, facts, controls, pages); list.append(one);
   }
   if (subscriptions.length === 0) {
     const empty = document.createElement('p'); empty.className = 'settings-note';
-    empty.textContent = 'Todavía no sigues ninguna superficie de otra VERA.'; list.append(empty);
+    empty.textContent = t('federation.none'); list.append(empty);
   }
 
   const follow = document.createElement('form'); follow.className = 'sharing-form federation-follow-form';
   const label = document.createElement('label'); label.className = 'sharing-field';
-  const name = document.createElement('span'); name.textContent = 'Invitación de otra VERA';
+  const name = document.createElement('span'); name.textContent = t('federation.invitationFromOther');
   const invitation = document.createElement('textarea'); invitation.rows = 5;
   invitation.placeholder = '{ "schema": "vera.follow-invitation", … }';
   label.append(name, invitation);
-  const accept = document.createElement('button'); accept.type = 'submit'; accept.textContent = 'Seguir superficie';
+  const accept = document.createElement('button'); accept.type = 'submit'; accept.textContent = t('federation.follow');
   const result = document.createElement('span'); result.className = 'settings-note'; follow.append(label, accept, result);
   follow.onsubmit = (event) => void (async () => {
     event.preventDefault(); accept.disabled = true;
     try {
       const parsed = JSON.parse(invitation.value) as Record<string, unknown>;
-      if (parsed['schema'] !== 'vera.follow-invitation' || parsed['version'] !== 1) throw new Error('la invitación no usa el contrato VERA v1');
+      if (parsed['schema'] !== 'vera.follow-invitation' || parsed['version'] !== 1) throw new Error(t('federation.invalidContract'));
       const paired = parsed['identity'];
       if (paired !== null && typeof paired === 'object') {
         const identity = paired as Record<string, unknown>;
         const name = typeof identity['localParticipantName'] === 'string'
-          ? identity['localParticipantName'] : 'la persona invitada';
-        if (!await veraConfirm(`Esta invitación afirma que ${name} en la VERA fuente corresponde a tu identidad pareada. VERA comprobará el vínculo antes de seguir. ¿Continuar?`)) {
+          ? identity['localParticipantName'] : t('federation.invitedPerson');
+        if (!await veraConfirm(t('federation.confirmIdentity', { name }))) {
           accept.disabled = false; return;
         }
       }
@@ -1384,7 +1411,7 @@ function federationSubscriptionsAdministration(
       });
       await drawSharing(host);
     } catch (error) {
-      result.textContent = error instanceof Error ? error.message : 'No se pudo aceptar la invitación.'; accept.disabled = false;
+      result.textContent = error instanceof Error ? error.message : t('federation.acceptFailed'); accept.disabled = false;
     }
   })();
   body.append(list, follow); card.append(body); return card;
@@ -1393,24 +1420,24 @@ function federationSubscriptionsAdministration(
 function federationInvitationAdministration(host: HTMLElement, space: SharedAdministration,
   publicOrigin: string): HTMLElement {
   const box = document.createElement('div'); box.className = 'sharing-group federation-invitation';
-  const heading = document.createElement('h4'); heading.textContent = 'Compartir con otra VERA';
+  const heading = document.createElement('h4'); heading.textContent = t('federation.shareWithVera');
   const explanation = document.createElement('p'); explanation.className = 'settings-note';
-  explanation.textContent = 'Emite una capacidad para que otra VERA conserve una réplica local. Puedes permitir además propuestas atribuidas; siempre llegan a revisión y nunca escriben directamente.';
+  explanation.textContent = t('federation.shareExplanation');
   const contribution = document.createElement('label'); contribution.className = 'sharing-public-choice';
   const contributionInput = document.createElement('input'); contributionInput.type = 'checkbox';
-  contribution.append(contributionInput, document.createTextNode(' Permitir contribuciones sujetas a revisión'));
+  contribution.append(contributionInput, document.createTextNode(t('federation.allowContributions')));
   const identityLabel = document.createElement('label'); identityLabel.className = 'sharing-field';
-  const identityName = document.createElement('span'); identityName.textContent = 'Identidad humana invitada';
+  const identityName = document.createElement('span'); identityName.textContent = t('federation.invitedIdentity');
   const identity = document.createElement('select');
-  const unbound = document.createElement('option'); unbound.value = ''; unbound.textContent = 'Sin vínculo pareado';
+  const unbound = document.createElement('option'); unbound.value = ''; unbound.textContent = t('federation.unpaired');
   identity.append(unbound); identityLabel.append(identityName, identity);
   void sharingRequest('/federation/identity-links').then((value) => {
     for (const link of value.links as Array<{ link: string; localParticipantName: string; remoteVera: string }>) {
       const option = document.createElement('option'); option.value = link.link;
       option.textContent = `${link.localParticipantName} · ${link.remoteVera}`; identity.append(option);
     }
-  }).catch(() => { identityName.textContent = 'Identidad humana invitada · vínculos no disponibles'; });
-  const create = document.createElement('button'); create.type = 'button'; create.textContent = 'Crear invitación para otra VERA';
+  }).catch(() => { identityName.textContent = t('federation.linksUnavailable'); });
+  const create = document.createElement('button'); create.type = 'button'; create.textContent = t('federation.createInvitation');
   const result = document.createElement('div'); result.className = 'sharing-invitation-result';
   const existing = document.createElement('ul'); existing.className = 'sharing-list';
   const load = async (): Promise<void> => {
@@ -1423,18 +1450,21 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
       existing.replaceChildren();
       for (const invitation of view.invitations) {
         const row = document.createElement('li'); const text = document.createElement('span');
-        const person = invitation.identity === null ? 'sin identidad pareada'
+        const person = invitation.identity === null ? t('federation.unpairedLower')
           : `${invitation.identity.localParticipantName} · ${invitation.identity.remoteVera}`;
-        text.textContent = `${invitation.status} · ${person} · ${invitation.permissions.includes('contribute') ? 'lectura + contribución revisada' : 'sólo lectura'} · emitida ${new Date(invitation.issuedAt).toLocaleString()} · vence ${new Date(invitation.expiresAt).toLocaleString()}${invitation.lastUsedAt === null ? '' : ` · usada ${new Date(invitation.lastUsedAt).toLocaleString()}`}`;
+        const statusKey = ({ active: 'federation.status.active', revoked: 'federation.status.revoked',
+          expired: 'federation.status.expired' } as const)[invitation.status as 'active' | 'revoked' | 'expired'];
+        text.textContent = `${statusKey === undefined ? invitation.status : t(statusKey)} · ${person} · ${invitation.permissions.includes('contribute')
+          ? t('federation.readAndContribute') : t('federation.readOnlyLower')} · ${t('federation.issued', { date: formatDateTime(invitation.issuedAt) })} · ${t('federation.expires', { date: formatDateTime(invitation.expiresAt) })}${invitation.lastUsedAt === null ? '' : ` · ${t('federation.used', { date: formatDateTime(invitation.lastUsedAt) })}`}`;
         row.append(text);
         if (invitation.status === 'active') {
-          const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revocar';
+          const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = t('common.revoke');
           revoke.onclick = () => void sharingRequest(`/federation-invitations/${encodeURIComponent(invitation.id)}`, 'DELETE').then(load);
           row.append(revoke);
         }
         existing.append(row);
       }
-    } catch (error) { existing.textContent = error instanceof Error ? error.message : 'No se pudieron leer las invitaciones.'; }
+    } catch (error) { existing.textContent = error instanceof Error ? error.message : t('federation.invitationsFailed'); }
   };
   void load();
   create.onclick = () => void (async () => {
@@ -1451,12 +1481,12 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
         secret: made.secret, expiresAt: made.invitation.expiresAt,
       }, null, 2);
       const output = document.createElement('textarea'); output.readOnly = true; output.rows = 8; output.value = envelope;
-      const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar invitación';
-      copy.onclick = () => void navigator.clipboard.writeText(envelope).then(() => { copy.textContent = 'Copiada'; });
+      const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = t('common.copy');
+      copy.onclick = () => void navigator.clipboard.writeText(envelope).then(() => { copy.textContent = t('common.copied'); });
       const warning = document.createElement('p'); warning.className = 'settings-note';
-      warning.textContent = `Se muestra una sola vez y vence ${new Date(made.invitation.expiresAt).toLocaleString()}. Envíala por un canal privado.`;
-      result.replaceChildren(output, copy, warning); create.textContent = 'Crear otra invitación'; create.disabled = false; await load();
-    } catch (error) { result.textContent = error instanceof Error ? error.message : 'No se pudo crear.'; create.disabled = false; }
+      warning.textContent = t('federation.once', { date: formatDateTime(made.invitation.expiresAt) });
+      result.replaceChildren(output, copy, warning); create.textContent = t('federation.createAnother'); create.disabled = false; await load();
+    } catch (error) { result.textContent = error instanceof Error ? error.message : t('federation.createFailed'); create.disabled = false; }
   })();
   box.append(heading, explanation, identityLabel, contribution, create, result, existing); return box;
 }

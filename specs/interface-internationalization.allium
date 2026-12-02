@@ -1,0 +1,49 @@
+-- allium: 3
+-- interface-internationalization.allium
+
+-- Scope: Vera's own interface language, formatting and local preference.
+-- Excludes: translating corpus content, page titles, ontology identities or
+-- text authored by a participant.
+
+contract InterfaceInternationalization {
+    choose_locale: (locale: InterfaceLocale) -> InterfaceLocale
+    render_message: (key: String, locale: InterfaceLocale) -> String
+
+    @invariant SpanishAndEnglishOnlyForNow
+        -- The supported interface locales are Chilean Spanish (`es-CL`) and
+        -- English (`en`). Adding another locale is a later governed change.
+
+    @invariant SpanishIsCanonicalFallback
+        -- Every interface key has a non-empty Spanish and English value. An
+        -- absent or unsupported locale falls back to Spanish rather than
+        -- producing an empty control or leaking an internal key.
+
+    @invariant PreferenceBelongsToTheDevice
+        -- Choosing the interface language persists on this device. It does not
+        -- write to the corpus, change another participant's preference or
+        -- require connectivity.
+
+    @invariant InterfaceAndCorpusRemainDistinct
+        -- Vera translates its controls, explanations, accessible names and
+        -- placeholders. It never translates authored pages, page titles,
+        -- property values, ontology identifiers or historical attribution.
+
+    @invariant AccessibleAndVisibleLanguageAgree
+        -- A translated visible control carries the corresponding accessible
+        -- name and hint in the same locale. Icon-only controls remain named.
+
+    @invariant LocaleFormatsWithoutChangingValues
+        -- Dates, times, numbers, byte quantities, plural forms and text sorting
+        -- follow the selected locale while the underlying values remain equal.
+
+    @invariant SurfacesMigrateWhole
+        -- English is enabled surface by surface. A surface is declared migrated
+        -- only when its ordinary, empty, loading, error and confirmation states
+        -- have English parity; untranslated surfaces remain explicit debt.
+}
+
+enum InterfaceLocale {
+    ChileanSpanish
+    English
+}
+

@@ -41,8 +41,8 @@ describe('grabación móvil', () => {
     assert.match(main, /api\.voiceConfiguration\(\)/);
     assert.match(main, /speechToText: state\.speechToText\.effective/);
     assert.match(main, /vera:voice-configuration/);
-    assert.match(main, /Grabar audio para transcribir/);
-    assert.match(main, /Grabar audio/);
+    assert.match(main, /t\('shell\.recordAudioToTranscribe'\)/);
+    assert.match(main, /t\('shell\.recordAudio'\)/);
     assert.match(settings, /new CustomEvent\('vera:voice-configuration'/);
   });
 

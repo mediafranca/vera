@@ -6991,6 +6991,20 @@ body.settings-open #text {
   font-weight: 400;
 }
 
+.settings-language {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font: .72rem var(--font-ui);
+  color: var(--text-dim);
+}
+
+.settings-language select {
+  min-height: 1.8rem;
+  padding: .1rem 1.5rem .1rem .45rem;
+  font: inherit;
+}
+
 .settings-service-status {
   display: flex;
   align-items: center;
@@ -14034,9 +14048,11 @@ html[data-working-slow='true']::after {
 
   .settings-head {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
   }
+
+  .settings-language > span { display: none; }
 
   .settings-service-status {
     grid-column: 1 / -1;

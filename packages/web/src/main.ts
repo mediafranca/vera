@@ -5,6 +5,7 @@
 
 import './styles.css';
 import './executable-frames.ts';
+import { t, translateDocument } from './i18n.ts';
 
 import {
   api,
@@ -139,6 +140,8 @@ import { renderParticipantAdministration } from './participant-administration.ts
 import { renderAgentAdministration } from './agent-administration.ts';
 import { openDocumentImportDialog } from './document-import-dialog.ts';
 import { veraConfirm } from './confirm-dialog.ts';
+
+translateDocument();
 
 const PHONE = 640;
 
@@ -396,15 +399,15 @@ function useCorpus(health: CorpusHealth): void {
     // `/workspace` de `/public-designs`; al entrar como anybody repite por la
     // puerta pública y adopta la biblioteca nombrada del sitio.
     if (enteringPublic) reconcilePresentation(true);
-    $('#brand').title = 'Portada publicada';
-    $('#brand').setAttribute('aria-label', 'Ir a la portada publicada');
+    $('#brand').title = t('shell.publicCover');
+    $('#brand').setAttribute('aria-label', t('shell.goPublicCover'));
   }
   $('#insert-voice').hidden = isAnybody() || !voiceControl.enabled;
   $('#sync-state').hidden = isAnybody();
   const librarianButton = $<HTMLButtonElement>('#librarian');
   const librarianLabel = health.librarian === null || health.librarian === undefined
-    ? 'Hablar con el agente de biblioteca'
-    : `Hablar con ${health.librarian.name}`;
+    ? t('shell.talkLibrarian')
+    : t('shell.talkNamedLibrarian', { name: health.librarian.name });
   // El sondeo del corpus no debe borrar el estado más específico que el
   // outliner acaba de poner mientras una solicitud sigue en curso.
   if (!librarianButton.classList.contains('librarian-active')) {
@@ -414,6 +417,10 @@ function useCorpus(health: CorpusHealth): void {
   if (health.names !== undefined) nameProperties(health.names);
   if (health.embedHosts !== undefined) allowEmbedsFrom(health.embedHosts);
 }
+
+document.addEventListener('vera:locale-changed', () => {
+  if (corpus !== null) useCorpus(corpus);
+});
 
 function reconcilePresentation(forceApply = false): void {
   void syncPresentation().then((changed) => {
@@ -624,7 +631,9 @@ function applyLayout(): void {
   $('#map-reorganize').hidden = workspace.graphView === 'graph_d4';
   const lens = $<HTMLInputElement>('#map-lens');
   lens.value = String(workspace.graphBalance);
-  $<HTMLOutputElement>('#map-lens-value').value = graphBalanceLabel(workspace.graphBalance);
+  $<HTMLOutputElement>('#map-lens-value').value = graphBalanceLabel(workspace.graphBalance, {
+    links: t('shell.links'), concepts: t('shell.concepts'),
+  });
 
   if (effective !== 'text_only') drawGraph();
   else cleanupGraph3D();
@@ -4517,8 +4526,8 @@ function wireTheme(): void {
     button.hidden = isAnybody() || !voiceControl.enabled;
     document.documentElement.dataset['textToSpeech'] = String(voiceControl.enabled && voiceControl.textToSpeech);
     const label = voiceControl.speechToText
-      ? 'Grabar audio para transcribir'
-      : 'Grabar audio';
+      ? t('shell.recordAudioToTranscribe')
+      : t('shell.recordAudio');
     button.title = label;
     button.setAttribute('aria-label', label);
   };
@@ -4554,11 +4563,15 @@ function wireTheme(): void {
 
   const theme = $<HTMLButtonElement>('#theme');
   const drawTheme = (): void => {
-    const next = workspace.scheme === 'dark' ? 'claro' : 'oscuro';
     theme.innerHTML = icon(workspace.scheme === 'dark' ? 'sun' : 'moon');
-    theme.title = `Usar tema ${next}`;
-    theme.setAttribute('aria-label', `Usar tema ${next}`);
+    const label = t(workspace.scheme === 'dark' ? 'shell.useLightTheme' : 'shell.useDarkTheme');
+    theme.title = label;
+    theme.setAttribute('aria-label', label);
   };
+  document.addEventListener('vera:locale-changed', () => {
+    drawVoiceControl();
+    drawTheme();
+  });
   drawTheme();
   theme.addEventListener('click', () => {
     const next = workspace.scheme === 'dark' ? 'light' : 'dark';
@@ -4617,7 +4630,7 @@ function wireTheme(): void {
     // Siempre el mismo ojo. Tacharlo diría «no se ve» de algo que sí se ve —el
     // mapa— y el estado del menú ya lo dice el menú, que está o no está.
     panelToggle.innerHTML = icon('eye');
-    panelToggle.title = mapPanelOpen ? 'Ocultar los controles' : 'Controles del mapa';
+    panelToggle.title = t(mapPanelOpen ? 'shell.hideMapControls' : 'shell.mapControls');
   };
   drawPanel();
 
@@ -4696,7 +4709,9 @@ function wireTheme(): void {
   const lensValue = $<HTMLOutputElement>('#map-lens-value');
   lens.addEventListener('input', () => {
     workspace.graphBalance = graphBalance(Number(lens.value)).value;
-    lensValue.value = graphBalanceLabel(workspace.graphBalance);
+    lensValue.value = graphBalanceLabel(workspace.graphBalance, {
+      links: t('shell.links'), concepts: t('shell.concepts'),
+    });
     setGraph2DBalance(workspace.graphBalance);
     setGraph3DBalance(workspace.graphBalance);
   });
@@ -4727,7 +4742,7 @@ function wireTheme(): void {
     const allowed = !reducedMotion.matches;
     autoRotateSwitch.disabled = !allowed;
     autoRotateSwitch.checked = allowed && workspace.graphAutoRotate;
-    autoRotateSwitch.title = allowed ? '' : 'Desactivada por la preferencia de reducir movimiento';
+    autoRotateSwitch.title = allowed ? '' : t('shell.autoRotateReducedMotion');
   };
   autoRotateSwitch.addEventListener('change', () => {
     if (reducedMotion.matches) return;
@@ -4741,6 +4756,13 @@ function wireTheme(): void {
     setGraph3DAutoRotate(workspace.graphAutoRotate && !reducedMotion.matches);
   });
   showAutoRotate();
+  document.addEventListener('vera:locale-changed', () => {
+    drawPanel();
+    lensValue.value = graphBalanceLabel(workspace.graphBalance, {
+      links: t('shell.links'), concepts: t('shell.concepts'),
+    });
+    showAutoRotate();
+  });
 
   /* Zoom extents: la cámara vuelve a abarcar todo lo dibujado sin pedir ni
    * reconstruir el grafo. Cada proyección resuelve su propia geometría. */

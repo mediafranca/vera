@@ -25,9 +25,12 @@ export function graphBalance(value: number): GraphBalance {
   };
 }
 
-export function graphBalanceLabel(value: number): string {
+export function graphBalanceLabel(
+  value: number,
+  labels: Readonly<{ links: string; concepts: string }> = { links: 'Enlaces', concepts: 'Conceptos' },
+): string {
   const balance = graphBalance(value);
-  return `Enlaces ${balance.links.toFixed(1)}× · Conceptos ${balance.concepts.toFixed(1)}×`;
+  return `${labels.links} ${balance.links.toFixed(1)}× · ${labels.concepts} ${balance.concepts.toFixed(1)}×`;
 }
 
 /** Soltar un valor ya aplicado persiste la elección; no vuelve a mover el mapa. */

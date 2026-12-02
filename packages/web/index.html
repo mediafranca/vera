@@ -36,9 +36,9 @@
       el propio arranque lo retira en cuanto toma el control.
     -->
     <div id="sin-arranque" role="status">
-      <p>Vera no pudo arrancar.</p>
-      <p>Puede que el servidor no esté respondiendo. Se reintenta solo.</p>
-      <button type="button" onclick="location.reload()">recargar</button>
+      <p data-i18n="shell.startFailed">Vera no pudo arrancar.</p>
+      <p data-i18n="shell.serverUnavailable">Puede que el servidor no esté respondiendo. Se reintenta solo.</p>
+      <button type="button" onclick="location.reload()" data-i18n="shell.reload">recargar</button>
     </div>
 
     <div id="vera-root" data-layout="split">
@@ -54,12 +54,12 @@
           donde se escribe sin haber decidido antes dónde. Con esto sobra el
           calendario, que decía lo mismo con un icono más.
         -->
-        <button id="brand" title="El día de hoy" aria-label="Ir al día de hoy"></button>
+        <button id="brand" title="El día de hoy" aria-label="Ir al día de hoy" data-i18n-title="shell.todayTitle" data-i18n-aria="shell.todayAria"></button>
 
         <!-- Atrás y adelante: los del navegador, inmediatamente después de casa. -->
-        <nav id="nav" aria-label="Navegación">
-          <button id="back" aria-label="Atrás" title="Atrás"></button>
-          <button id="forward" aria-label="Adelante" title="Adelante"></button>
+        <nav id="nav" aria-label="Navegación" data-i18n-aria="shell.navigation">
+          <button id="back" aria-label="Atrás" title="Atrás" data-i18n-aria="shell.back" data-i18n-title="shell.back"></button>
+          <button id="forward" aria-label="Adelante" title="Adelante" data-i18n-aria="shell.forward" data-i18n-title="shell.forward"></button>
         </nav>
 
         <!--
@@ -68,10 +68,10 @@
           Mover el switch a la derecha es acercarse; a la izquierda, alejarse.
           Los dibujos los pone icons.ts.
         -->
-        <div id="view-switch" role="group" aria-label="Vista">
-          <button data-layout="graph_only" aria-label="Sólo el mapa" title="Sólo el mapa"></button>
-          <button data-layout="split" aria-label="Mapa y texto" title="Mapa y texto"></button>
-          <button data-layout="text_only" aria-label="Sólo el texto" title="Sólo el texto"></button>
+        <div id="view-switch" role="group" aria-label="Vista" data-i18n-aria="shell.view">
+          <button data-layout="graph_only" aria-label="Sólo el mapa" title="Sólo el mapa" data-i18n-aria="shell.graphOnly" data-i18n-title="shell.graphOnly"></button>
+          <button data-layout="split" aria-label="Mapa y texto" title="Mapa y texto" data-i18n-aria="shell.split" data-i18n-title="shell.split"></button>
+          <button data-layout="text_only" aria-label="Sólo el texto" title="Sólo el texto" data-i18n-aria="shell.textOnly" data-i18n-title="shell.textOnly"></button>
         </div>
 
         <!-- El buscador toma el espacio que sobra: es lo único de la barra que
@@ -86,7 +86,7 @@
           aparece cuando hay algo que buscar. En pantalla ancha no hace falta:
           allí el buscador cabe y estar visible es parte de lo que ofrece.
         -->
-        <button id="search-open" aria-label="Buscar" title="Buscar en el grafo"></button>
+        <button id="search-open" aria-label="Buscar" title="Buscar en el grafo" data-i18n-aria="shell.search" data-i18n-title="shell.searchGraph"></button>
 
         <!--
           El buscador y lo que encuentra, juntos.
@@ -97,8 +97,8 @@
           recorta con puntos suspensivos en vez de ensanchar la lista.
         -->
         <div id="search-wrap">
-          <input id="search" type="search" placeholder="buscar en el grafo" autocomplete="off" />
-          <button id="search-close" type="button" aria-label="Cerrar búsqueda" title="Cerrar búsqueda"></button>
+          <input id="search" type="search" placeholder="buscar en el grafo" autocomplete="off" data-i18n-placeholder="shell.searchGraphLower" />
+          <button id="search-close" type="button" aria-label="Cerrar búsqueda" title="Cerrar búsqueda" data-i18n-aria="shell.closeSearch" data-i18n-title="shell.closeSearch"></button>
           <div id="results" hidden></div>
         </div>
 
@@ -111,10 +111,11 @@
             hidden
             aria-label="Insertar voz"
             title="Hablar: lo grabado queda en el día de hoy"
+            data-i18n-aria="shell.insertVoice" data-i18n-title="shell.voiceTitle"
           ></button>
-          <button id="theme" aria-label="Cambiar tema" title="Cambiar tema"></button>
-          <button id="librarian" aria-label="Hablar con el agente de biblioteca" title="Hablar con el agente de biblioteca"></button>
-          <button id="settings" aria-label="Centro de Vera" title="Centro de Vera"></button>
+          <button id="theme" aria-label="Cambiar tema" title="Cambiar tema" data-i18n-aria="shell.changeTheme" data-i18n-title="shell.changeTheme"></button>
+          <button id="librarian" aria-label="Hablar con el agente de biblioteca" title="Hablar con el agente de biblioteca" data-i18n-aria="shell.talkLibrarian" data-i18n-title="shell.talkLibrarian"></button>
+          <button id="settings" aria-label="Centro de Vera" title="Centro de Vera" data-i18n-aria="settings.title" data-i18n-title="settings.title"></button>
         </div>
 
         <output id="sync-state" aria-live="polite" aria-atomic="true" hidden></output>
@@ -151,14 +152,15 @@
           <button
             id="map-panel-toggle"
             aria-label="Controles del mapa"
+            data-i18n-aria="shell.mapControls" data-i18n-title="shell.mapControls"
             aria-expanded="false"
             aria-controls="map-panel"
             title="Controles del mapa"
           ></button>
 
-          <div id="map-panel" role="group" aria-label="Controles del mapa" hidden>
+          <div id="map-panel" role="group" aria-label="Controles del mapa" data-i18n-aria="shell.mapControls" hidden>
             <label class="map-field">
-              <span class="map-field-name">dimensión</span>
+              <span class="map-field-name" data-i18n="shell.dimension">dimensión</span>
               <span class="map-choice">
                 <button data-view="graph_2d">2D</button>
                 <button data-view="graph_3d">3D</button>
@@ -174,33 +176,33 @@
               dicen lo que hay: uno más, uno menos, y en cuál se está.
             -->
             <div class="map-field">
-              <span class="map-field-name" id="map-reach-name">proximidad</span>
+              <span class="map-field-name" id="map-reach-name" data-i18n="shell.proximity">proximidad</span>
               <span class="map-choice map-step" role="group" aria-labelledby="map-reach-name">
-                <button id="map-reach-less" type="button" aria-label="Un salto menos"></button>
+                <button id="map-reach-less" type="button" aria-label="Un salto menos" data-i18n-aria="shell.lessReach"></button>
                 <output id="map-reach-value" for="map-reach-less map-reach-more">2</output>
-                <button id="map-reach-more" type="button" aria-label="Un salto más"></button>
+                <button id="map-reach-more" type="button" aria-label="Un salto más" data-i18n-aria="shell.moreReach"></button>
               </span>
             </div>
 
             <label class="map-field" id="map-lens-field">
-              <span class="map-field-name">lente</span>
+              <span class="map-field-name" data-i18n="shell.lens">lente</span>
               <span class="map-lens-scale" aria-hidden="true">
-                <span>Enlaces</span><span>Híbrida</span><span>Conceptos</span>
+                <span data-i18n="shell.links">Enlaces</span><span data-i18n="shell.hybrid">Híbrida</span><span data-i18n="shell.concepts">Conceptos</span>
               </span>
               <input id="map-lens" type="range" min="0" max="100" step="1" value="50"
-                aria-label="Mezcla entre enlaces y conceptos">
+                aria-label="Mezcla entre enlaces y conceptos" data-i18n-aria="shell.lensMix">
               <output id="map-lens-value" for="map-lens">Enlaces 2.0× · Conceptos 2.0×</output>
             </label>
 
             <div class="map-compact-actions">
-              <label class="map-icon-check" title="Mostrar el diario en foco">
+              <label class="map-icon-check" title="Mostrar el diario en foco" data-i18n-title="shell.showJournal">
                 <span id="map-journals-icon" aria-hidden="true"></span>
-                <input id="map-journals" type="checkbox" aria-label="Mostrar el diario en foco">
+                <input id="map-journals" type="checkbox" aria-label="Mostrar el diario en foco" data-i18n-aria="shell.showJournal">
               </label>
 
-              <label class="map-icon-check" id="map-auto-rotate-field" title="Rotación automática" hidden>
+              <label class="map-icon-check" id="map-auto-rotate-field" title="Rotación automática" data-i18n-title="shell.autoRotate" hidden>
                 <span id="map-auto-rotate-icon" aria-hidden="true"></span>
-                <input id="map-auto-rotate" type="checkbox" aria-label="Rotación automática">
+                <input id="map-auto-rotate" type="checkbox" aria-label="Rotación automática" data-i18n-aria="shell.autoRotate">
               </label>
 
               <button
@@ -208,6 +210,7 @@
                 type="button"
                 aria-label="Reorganizar esta lente"
                 title="Reorganizar esta lente"
+                data-i18n-aria="shell.reorganize" data-i18n-title="shell.reorganize"
               ></button>
 
               <button
@@ -215,6 +218,7 @@
                 type="button"
                 aria-label="Encuadrar todo el mapa"
                 title="Encuadrar todo el mapa"
+                data-i18n-aria="shell.fitMap" data-i18n-title="shell.fitMap"
               ></button>
 
               <button
@@ -222,6 +226,7 @@
                 type="button"
                 aria-label="Copiar incrustación de esta vista"
                 title="Copiar incrustación de esta vista"
+                data-i18n-aria="shell.copyEmbed" data-i18n-title="shell.copyEmbed"
               ></button>
             </div>
           </div>
@@ -230,12 +235,12 @@
         <!-- Por dónde se ha pasado, acumulándose. Al pie del mapa y fuera del
              panel: es lo que uno mira para saber dónde está, y no algo que se
              abra para consultarlo. -->
-        <nav id="map-trail" aria-label="Por dónde se ha pasado"></nav>
+        <nav id="map-trail" aria-label="Por dónde se ha pasado" data-i18n-aria="shell.trail"></nav>
       </section>
       <div id="divider" role="separator" aria-orientation="vertical" tabindex="0"></div>
       <div id="pull-refresh" role="status" hidden>
         <span class="pull-refresh-icon" aria-hidden="true"></span>
-        <span class="pull-refresh-label">Arrastra hacia abajo para actualizar</span>
+        <span class="pull-refresh-label" data-i18n="shell.pullRefresh">Arrastra hacia abajo para actualizar</span>
       </div>
       <main id="text"></main>
       <div id="tokens" hidden></div>

@@ -8,7 +8,7 @@ const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 
 describe('perfil personal de identidad', () => {
   it('vive en Participantes y reúne contacto, continuidad y agentes propios', () => {
-    assert.match(settings, /section: 'personas', label: 'Mi perfil'/);
+    assert.match(settings, /section: 'personas', label: 'settings\.destination\.profile'/);
     assert.doesNotMatch(settings, /section: 'conexiones', label: 'Agentes y clientes MCP'/);
     assert.match(profile, /Identidad existente preservada/);
     assert.match(profile, /mientras estén pendientes no pueden usarse/);

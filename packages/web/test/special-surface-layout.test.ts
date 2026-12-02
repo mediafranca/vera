@@ -93,7 +93,7 @@ describe('superficies especiales', () => {
   });
 
   it('distingue gobierno efectivo, superficies, proyecciones y documentación', () => {
-    assert.match(settings, /\{ id: 'gobierno', label: 'Gobierno' \}/);
+    assert.match(settings, /\{ id: 'gobierno', label: 'settings\.section\.governance' \}/);
     assert.match(settings, /function drawGovernment[\s\S]*handlers\.drawMemory/);
     assert.match(settings, /Objetos-plantilla, propiedades, relaciones y composiciones/);
     assert.match(main, /kind\.mode !== 'documentación'/);
@@ -165,7 +165,7 @@ describe('superficies especiales', () => {
 
   it('ofrece una lente continua con calibración visible y reorganiza sólo por petición', () => {
     assert.match(html, /id="map-lens" type="range" min="0" max="100" step="1"/);
-    assert.match(html, /Enlaces<\/span><span>Híbrida<\/span><span>Conceptos/);
+    assert.match(html, /data-i18n="shell\.links"[\s\S]*data-i18n="shell\.hybrid"[\s\S]*data-i18n="shell\.concepts"/);
     assert.match(html, /id="map-lens-value"/);
     assert.match(html, /id="map-reorganize"/);
     assert.match(main, /map-lens-field'\)\.hidden = workspace\.graphView === 'graph_d4'/);

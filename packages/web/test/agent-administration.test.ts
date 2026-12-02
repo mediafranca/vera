@@ -12,7 +12,7 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(main, /window\.location\.pathname === '\/agentes'/);
     assert.match(main, /setSpecialSurface\(true\)/);
     assert.match(main, /button\.disabled = special && layout !== 'text_only'/);
-    assert.match(settings, /label: 'Agente de biblioteca'/);
+    assert.match(settings, /label: 'settings\.section\.librarian'/);
   });
 
   it('compone una constitución desde páginas canónicas y no desde texto paralelo', () => {

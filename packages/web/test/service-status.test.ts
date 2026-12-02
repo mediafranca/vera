@@ -42,7 +42,7 @@ describe('visor de estado de un servicio', () => {
   });
 
   it('sitúa MCP y Conecta en la cabecera y deja el detalle detrás de cada señal', () => {
-    const title = settings.indexOf("title.textContent = 'Centro de Vera'");
+    const title = settings.indexOf("title.textContent = t('settings.title')");
     const status = settings.indexOf('head.append(serviceStatusBar())');
     const close = settings.indexOf("close.className = 'settings-close'");
     assert.ok(title >= 0 && status > title && close > status);
