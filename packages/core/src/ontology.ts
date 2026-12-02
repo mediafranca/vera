@@ -291,6 +291,8 @@ export interface PropertyDeclaration {
   labelKeys: Record<string, string>;
   /** Qué clase de campo es. Nulo cuando no se dijo: nadie está obligado a decirlo. */
   field: FieldKind | null;
+  /** Qué control propone la interfaz para responder; el dato sigue gobernado por `field`. */
+  input: string | null;
   /** Si admite varias respuestas separadas por coma. */
   many: boolean;
   /** Plantillas admitidas para una referencia a página. Vacío deja el rango abierto. */
@@ -385,6 +387,7 @@ export function readPropertyDeclarations(blocks: readonly DeclaredBlock[]): Prop
         SUBJECT_ALIASES[(valueOf(block, 'sujeto') ?? '').toLowerCase()] ??
         (role === null ? 'página' : (SUBJECT_BY_ROLE[role.trim().toLowerCase()] ?? 'página')),
       field: fieldKindOf(valueOf(block, 'campo') ?? ''),
+      input: valueOf(block, 'entrada') ?? valueOf(block, 'input type') ?? valueOf(block, 'input'),
       many: yes(valueOf(block, 'varios')),
       range: listOf(valueOf(block, 'rango') ?? valueOf(block, 'range')),
       role,

@@ -543,7 +543,7 @@ describe('dominios declarados de propiedades', () => {
     const written = detail.properties.find((one) => one.key === 'autor');
     assert.equal(written?.value, portable);
     assert.deepEqual(written?.definition, {
-      block: author, field: 'enlace', many: true, range: ['Persona'], values: ['Herbert', 'Ward'],
+      block: author, field: 'enlace', input: null, many: true, range: ['Persona'], values: ['Herbert', 'Ward'],
     });
     assert.deepEqual(detail.propertyReferences, [
       {
@@ -604,7 +604,7 @@ describe('dominios declarados de propiedades', () => {
       {
         key: 'fecha de prueba', value: '15/11/2026', valueState: 'invalid', canonicalValue: null,
         valueProblem: 'se esperaba una fecha AAAA, AAAA-MM o AAAA-MM-DD',
-        definition: { block: date, field: 'fecha', many: false, range: [], values: [] },
+        definition: { block: date, field: 'fecha', input: null, many: false, range: [], values: [] },
       },
     );
     assert.deepEqual(
@@ -612,7 +612,7 @@ describe('dominios declarados de propiedades', () => {
       {
         key: 'coordenadas de prueba', value: 'geo:-33.0472,-71.6127', valueState: 'valid',
         canonicalValue: 'geo:-33.0472,-71.6127', valueProblem: null,
-        definition: { block: location, field: 'posición geográfica', many: false, range: [], values: [] },
+        definition: { block: location, field: 'posición geográfica', input: null, many: false, range: [], values: [] },
       },
     );
   });

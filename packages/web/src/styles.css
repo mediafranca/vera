@@ -11834,6 +11834,36 @@ html[data-working-slow='true']::after {
   white-space: nowrap;
 }
 
+.governing-sort {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: inherit;
+}
+
+.governing-sort::after {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  margin-left: 0.28rem;
+  color: var(--text-dim);
+}
+
+.governing-sort[data-direction='ascending']::after { content: '↑'; }
+.governing-sort[data-direction='descending']::after { content: '↓'; }
+.governing-sort:focus-visible { outline: 1px solid var(--accent); outline-offset: 0.2rem; }
+
+.inline-textarea {
+  min-width: min(28rem, 72vw);
+  min-height: 6rem;
+  resize: vertical;
+  white-space: pre-wrap;
+}
+
 .governing td {
   vertical-align: baseline;
   border-bottom: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);

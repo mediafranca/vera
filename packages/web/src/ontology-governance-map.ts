@@ -95,6 +95,7 @@ export function reflectOntologyChange(said: OntologyView, change: Change): boole
   const declared = said.properties.find((one) => one.block === change.block);
   if (declared !== undefined) {
     if (property === 'campo') declared.field = fieldKindOf(value ?? '');
+    else if (property === 'entrada' || property === 'input type' || property === 'input') declared.input = value;
     else if (property === 'papel') declared.role = value;
     else if (property === 'sujeto') declared.subject = /^(bloque|block)$/i.test(value ?? '') ? 'bloque' : 'página';
     else if (property === 'varios') declared.many = truth(value) === true;
@@ -146,7 +147,10 @@ export function governanceDiagram(said: OntologyView, facet: GoverningKind): Gov
         block: property.block,
         kind: 'properties',
         title: property.name,
-        details: [property.field ?? 'tipo de dato sin declarar', property.subject],
+        details: [
+          property.field ?? 'tipo de dato sin declarar',
+          property.input === null ? property.subject : `${property.input} · ${property.subject}`,
+        ],
       });
     }
     for (const object of said.objects) {

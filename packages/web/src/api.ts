@@ -151,6 +151,7 @@ export interface PageView {
     definition?: {
       block: string;
       field: FieldKind | null;
+      input: string | null;
       many: boolean;
       range: string[];
       values: string[];
@@ -508,6 +509,8 @@ export interface PropertyDeclared {
   labels: Record<string, string>;
   labelKeys: Record<string, string>;
   field: string | null;
+  /** Control de edición preferido, independiente del tipo de dato. */
+  input: string | null;
   many: boolean;
   /** Tipos de página admitidos cuando el campo es una referencia. */
   range: string[];

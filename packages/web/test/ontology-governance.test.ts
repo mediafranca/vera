@@ -16,7 +16,7 @@ const ontology: OntologyView = {
   ],
   properties: [
     {
-      block: 'name', name: 'nombre', labels: {}, labelKeys: {}, field: 'texto', many: false, role: null, global: false,
+      block: 'name', name: 'nombre', labels: {}, labelKeys: {}, field: 'texto', input: null, many: false, role: null, global: false,
       subject: 'página', values: [], says: null, uses: 2,
     },
   ],
@@ -69,6 +69,17 @@ describe('gobierno ontológico facetado', () => {
     assert.match(governing, /api\.submitCanonicalBatch\(changes\.map/);
     assert.match(governing, /\['Objeto', 'Rótulos', 'Propiedades'/);
     assert.match(governing, /'Relación', 'Rótulos', 'Inversa'/);
+  });
+
+  it('separa tipo de dato y control de entrada, y ordena sólo la vista', () => {
+    assert.match(governing, /'texto autocomplete'.*'textarea'.*'color'.*'selector'/s);
+    assert.match(governing, /put\(property\.block, 'entrada'\)/);
+    assert.match(governing, /'Tipo de dato', 'Entrada', 'Cardinalidad', 'Rango'/);
+    assert.match(governing, /currentField = next\.trim/);
+    assert.match(governing, /Elige «enlace» como tipo de dato para declarar un rango/);
+    assert.match(table, /sortable\?: boolean/);
+    assert.match(table, /one\.localeCompare\(two, 'es'/);
+    assert.match(styles, /governing-sort\[data-direction='ascending'\]/);
   });
 
   it('mantiene visible la cola de vocabulario real y permite adoptarla sin reescribir usos', () => {

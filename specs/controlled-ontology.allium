@@ -126,6 +126,14 @@ enum PropertyValueKind {
     boolean | one_of | concept | page_reference | participant_reference | external_url | date | number | geographic_position | free_text
 }
 
+-- Cómo se presenta la respuesta sin cambiar qué dato admite. La entrada es una
+-- decisión de interacción: `page_reference` puede escribirse con texto
+-- autocompletado o selector, pero en ambos casos conserva el mismo valor y las
+-- mismas reglas de rango.
+enum PropertyInputKind {
+    text | number | date | place | autocomplete_text | textarea | color | selector
+}
+
 -- Dónde vive una instancia de un objeto de la biblioteca. Esto describe el
 -- soporte canónico de la cosa; no convierte Page ni Block en objetos
 -- gobernables del software.
@@ -346,6 +354,7 @@ entity PropertyDefinition {
     labels: Set<LocalizedLabel>
     description: String
     value_kind: PropertyValueKind
+    input_kind: PropertyInputKind?
     -- Sólo las referencias a páginas declaran rango. Vacío significa que
     -- cualquier página es un destino admisible; nunca significa texto libre.
     reference_range: Set<ObjectTemplate>
@@ -1390,6 +1399,12 @@ surface LibraryGovernment {
         -- decimal notation, boolean is always yes or no, and geographic
         -- position is always a portable geo URI. A second form does not invent
         -- a second grammar for the same property.
+
+    @guarantee APropertyDefinitionCrossesEveryLayer
+        -- Tipo de dato, entrada, cardinalidad y rango se declaran juntos en la
+        -- misma propiedad y viajan juntos a API, mapa y formulario. Cambiar el
+        -- tipo a referencia habilita el rango en esa misma fila; la entrada
+        -- elige el control pero nunca relaja validación ni reescribe valores.
 
     @guarantee ParticipantReferencesChooseExistingIdentities
         -- Una propiedad declarada como referencia a participante guarda la

@@ -5515,6 +5515,7 @@ export function renderOutliner(
       (reference) => titleKey(reference.property) === titleKey(property.key),
     );
     const field = schema?.field ?? null;
+    const input = schema?.input?.trim().toLocaleLowerCase() ?? null;
     const referential = field === 'enlace';
     const participantReference = field === 'participante';
     const participantDirectory = participantReference
@@ -5525,7 +5526,7 @@ export function renderOutliner(
     const openVocabulary = property.key === corpusNames().topic;
     const external = field === 'url' || schema === undefined ? outward(property.value) : null;
     const editValue = (): void => {
-      if (field === 'posición geográfica') {
+      if (input === 'lugar' || field === 'posición geográfica') {
         void pickGeographicPosition(property.value, (next) => void answer(next));
         return;
       }
@@ -5549,7 +5550,20 @@ export function renderOutliner(
         });
         return;
       }
-      if (referential || field === 'una de' || openVocabulary || isChoosable(offered)) {
+      if (input === 'selector') {
+        selectInPlace(
+          value,
+          property.value,
+          `valor de ${property.key}`,
+          offered.map((option) => ({
+            value: option.value,
+            hint: option.uses === 1 ? '1 página' : `${option.uses} páginas`,
+          })),
+          answer,
+        );
+        return;
+      }
+      if (input === 'texto autocomplete' || (input === null && (referential || field === 'una de' || openVocabulary || isChoosable(offered)))) {
         completeInPlace(value, `valor de ${property.key}`, answer, {
           initial: property.value,
           choices: offered.map((option) => ({
@@ -5560,7 +5574,7 @@ export function renderOutliner(
         });
         return;
       }
-      editFieldInPlace(value, property.value, `valor de ${property.key}`, field, answer);
+      editFieldInPlace(value, property.value, `valor de ${property.key}`, field, answer, input);
     };
 
     if (participantReference && participantDirectory !== null) {
@@ -5580,7 +5594,7 @@ export function renderOutliner(
         profile.title = `${participant.id} · abrir ficha operativa`;
       });
       value.append(profile);
-    } else if (field === 'posición geográfica') {
+    } else if (input === 'lugar' || field === 'posición geográfica') {
       const position = document.createElement('button');
       position.type = 'button';
       position.className = 'property-word property-geographic';

@@ -2358,6 +2358,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           definition: {
             block: definition.block,
             field: definition.field,
+            input: definition.input,
             many: definition.many,
             range: definition.range,
             values: definition.values,

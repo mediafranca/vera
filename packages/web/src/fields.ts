@@ -203,8 +203,15 @@ export function editFieldInPlace(
   label: string,
   kind: FieldKind | null,
   commit: (next: string) => Promise<boolean>,
+  input: string | null = null,
 ): void {
-  if (kind === null || kind === 'texto' || kind === 'enlace' || kind === 'una de' || kind === 'posición geográfica') {
+  const requested = input?.trim().toLocaleLowerCase() ?? null;
+  if (requested === 'textarea') {
+    editTextAreaInPlace(host, original, label, commit);
+    return;
+  }
+  const typedInput = requested === 'número' || requested === 'fecha' || requested === 'color';
+  if (!typedInput && (kind === null || kind === 'texto' || kind === 'enlace' || kind === 'una de' || kind === 'posición geográfica')) {
     editInPlace(host, original, label, commit);
     return;
   }
@@ -265,13 +272,13 @@ export function editFieldInPlace(
   // Un año o mes bibliográfico tiene precisión legítimamente menor. El
   // calendario sólo representa días completos; convertir `2024` en un input
   // date vacío escondería el dato y un blur podría borrarlo.
-  field.type = kind === 'fecha'
+  field.type = requested === 'color' ? 'color' : requested === 'fecha' ? 'date' : requested === 'número' ? 'number' : kind === 'fecha'
     ? (original === '' || fullDate ? 'date' : 'text')
     : kind === 'número' ? 'number' : 'url';
   field.className = 'inline-edit inline-edit-typed';
   field.value = original;
   field.setAttribute('aria-label', label);
-  if (kind === 'número') {
+  if (requested === 'número' || kind === 'número') {
     field.step = 'any';
     field.inputMode = 'decimal';
   }
@@ -284,9 +291,10 @@ export function editFieldInPlace(
   if (kind !== 'fecha') field.select();
 
   let settled = false;
+  let changed = false;
   const finish = (accept: boolean): void => {
     if (settled) return;
-    if (!accept || field.value === original) {
+    if (!accept || field.value === original || (requested === 'color' && !changed)) {
       settled = true;
       host.innerHTML = held;
       return;
@@ -303,7 +311,10 @@ export function editFieldInPlace(
       if (!applied) host.innerHTML = held;
     });
   };
-  field.addEventListener('input', () => field.setCustomValidity(''));
+  field.addEventListener('input', () => {
+    changed = true;
+    field.setCustomValidity('');
+  });
   field.addEventListener('blur', () => finish(true));
   field.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
@@ -323,6 +334,47 @@ export function editFieldInPlace(
       // WebKit puede exigir otro gesto; el campo enfocado sigue siendo usable.
     }
   }
+}
+
+/** Un editor realmente multilínea: ⌘/Ctrl+Enter guarda; Escape cancela. */
+export function editTextAreaInPlace(
+  host: HTMLElement,
+  original: string,
+  label: string,
+  commit: (next: string) => Promise<boolean>,
+): void {
+  if (host.querySelector('textarea') !== null) return;
+  const held = host.innerHTML;
+  const field = document.createElement('textarea');
+  field.className = 'inline-edit inline-textarea';
+  field.value = original;
+  field.rows = 4;
+  field.setAttribute('aria-label', label);
+  host.replaceChildren(field);
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
+  let settled = false;
+  const finish = (accept: boolean): void => {
+    if (settled) return;
+    settled = true;
+    if (!accept || field.value === original) {
+      host.innerHTML = held;
+      return;
+    }
+    void commit(field.value).then((applied) => {
+      if (!applied) host.innerHTML = held;
+    });
+  };
+  field.addEventListener('blur', () => finish(true));
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      finish(true);
+    }
+  });
 }
 
 /**

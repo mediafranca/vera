@@ -120,10 +120,9 @@ const ROLES = Object.keys(DEFAULT_PROPERTY_NAMES);
  * propio texto de hueco: «sin decir» escrito aquí sería un valor más y se leería
  * como si alguien lo hubiera puesto.
  */
-function fieldSays(field: string | null, many: boolean, values: readonly string[]): string {
+function fieldSays(field: string | null, values: readonly string[]): string {
   const parts: string[] = [];
   if (field !== null) parts.push(field);
-  if (many) parts.push('varios');
   if (parts.length === 0 && values.length === 0) return '';
   const said = parts.join(' · ');
   return values.length === 0 ? said : `${said}: ${values.join(', ')}`;
@@ -238,7 +237,7 @@ export async function renderGoverning(
   ): TableBody =>
     // `governing-properties` marca las que se visten como declaraciones: la mono
     // atenuada en las columnas de estructura. Ver `section` y la hoja de estilos.
-    section(element, { title, note, headers, className: 'governing-properties' });
+    section(element, { title, note, headers, className: 'governing-properties', sortable: true });
 
   /** Las propiedades declaradas, ofrecidas para constituir un objeto. */
   const declaredChoices: Choice[] = said.properties.map((one) => ({
@@ -435,6 +434,9 @@ export async function renderGoverning(
       { value: 'página', hint: 'la página entera' },
       { value: 'bloque', hint: 'un bloque suelto' },
     ];
+    const inputs: Choice[] = [
+      'texto', 'número', 'fecha', 'lugar', 'texto autocomplete', 'textarea', 'color', 'selector',
+    ].map((value) => ({ value }));
 
     /*
      * Dos tablas, y el corte es por quién necesita la propiedad.
@@ -488,31 +490,69 @@ export async function renderGoverning(
        * clase de campo. Se lee entero y se corrige la clase, que es lo que se
        * cambia; los otros dos siguen editándose en el bloque, que sigue estando.
        */
+      let currentField = property.field;
+      let rangeCell: HTMLTableCellElement | null = null;
+      const drawRange = (): void => {
+        if (rangeCell === null) return;
+        rangeCell.replaceChildren();
+        rangeCell.classList.remove('governing-empty');
+        if (currentField === 'enlace') {
+          chipsCell(
+            rangeCell,
+            property.range,
+            { offered: objectChoices, label: 'tipo de página de destino', add: '+ tipo' },
+            (next) => put(property.block, 'rango')(next.join(', ')),
+          );
+        } else {
+          rangeCell.textContent = '—';
+          rangeCell.title = 'Elige «enlace» como tipo de dato para declarar un rango';
+        }
+      };
+
       editableCell(
         cellIn(row, at++),
         {
-          shows: fieldSays(property.field, property.many, property.values),
+          shows: fieldSays(property.field, property.values),
           edits: property.field ?? '',
           label: 'de qué clase es el campo',
           placeholder: 'sin decir',
-          reflects: (next) => fieldSays(next === '' ? null : next, property.many, property.values),
+          reflects: (next) => fieldSays(next === '' ? null : next, property.values),
         },
-        put(property.block, 'campo'),
+        async (next) => {
+          const applied = await put(property.block, 'campo')(next);
+          if (applied) {
+            currentField = next.trim() === '' ? null : next.trim();
+            drawRange();
+          }
+          return applied;
+        },
         fields,
       );
 
-      const rangeCell = cellIn(row, at++);
-      if (property.field === 'enlace') {
-        chipsCell(
-          rangeCell,
-          property.range,
-          { offered: objectChoices, label: 'tipo de página de destino', add: '+ tipo' },
-          (next) => put(property.block, 'rango')(next.join(', ')),
-        );
-      } else {
-        rangeCell.textContent = '—';
-        rangeCell.title = 'Sólo las referencias a páginas declaran rango';
-      }
+      editableCell(
+        cellIn(row, at++),
+        {
+          shows: property.input ?? '',
+          label: 'qué control se usa para responder',
+          placeholder: 'automática',
+        },
+        put(property.block, 'entrada'),
+        inputs,
+      );
+
+      editableCell(
+        cellIn(row, at++),
+        {
+          shows: property.many ? 'varios' : 'uno',
+          label: 'cuántos valores admite',
+          placeholder: 'uno',
+        },
+        async (next) => put(property.block, 'varios')(next === 'varios' ? 'sí' : 'no'),
+        [{ value: 'uno' }, { value: 'varios' }],
+      );
+
+      rangeCell = cellIn(row, at++);
+      drawRange();
 
       editableCell(
         cellIn(row, at++),
@@ -553,7 +593,7 @@ export async function renderGoverning(
       const body = sectionIn(
         'Lo que Vera necesita',
         'Cada una cumple un papel que el código lee por su nombre. Cambiarles el nombre está bien —el papel viaja con ellas—; quitarlas deja a Vera sin saber leer lo que ya está escrito.',
-        ['Nombre', 'Rótulos', 'Cuelga de', 'Tipo de dato', 'Rango', 'Global', 'Papel', 'Descripción'],
+        ['Nombre', 'Rótulos', 'Cuelga de', 'Tipo de dato', 'Entrada', 'Cardinalidad', 'Rango', 'Global', 'Papel', 'Descripción'],
       );
       for (const property of machinery) written(property, body, true);
     }
@@ -562,7 +602,7 @@ export async function renderGoverning(
       const body = sectionIn(
         'El vocabulario de este corpus',
         'Las que pusiste tú. Vera las guarda, las enseña y deja consultarlas, y no las entiende: lo que significan lo dice esta página.',
-        ['Nombre', 'Rótulos', 'Cuelga de', 'Tipo de dato', 'Rango', 'Global', 'Descripción'],
+        ['Nombre', 'Rótulos', 'Cuelga de', 'Tipo de dato', 'Entrada', 'Cardinalidad', 'Rango', 'Global', 'Descripción'],
       );
       for (const property of vocabulary) written(property, body, false);
     }

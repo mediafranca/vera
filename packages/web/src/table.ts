@@ -63,6 +63,8 @@ export function section(
      * por encima de las columnas siguientes.
      */
     className?: string;
+    /** Ordena sólo la proyección visible; nunca reordena los bloques del corpus. */
+    sortable?: boolean;
   },
 ): TableBody {
   if (said.title != null) {
@@ -85,13 +87,42 @@ export function section(
 
   const head = document.createElement('thead');
   const headRow = document.createElement('tr');
+  let sortedAt: number | null = null;
+  let ascending = true;
   for (const [at, label] of said.headers.entries()) {
     const cell = document.createElement('th');
     cell.scope = 'col';
-    cell.textContent = label;
     cell.className = `governing-col-${at}`;
     const width = said.widths?.[at];
     if (width !== undefined) cell.style.width = `${width}%`;
+    if (said.sortable === true) {
+      const sort = document.createElement('button');
+      sort.type = 'button';
+      sort.className = 'governing-sort';
+      sort.textContent = label;
+      sort.setAttribute('aria-label', `ordenar por ${label}`);
+      sort.addEventListener('click', () => {
+        ascending = sortedAt === at ? !ascending : true;
+        sortedAt = at;
+        for (const other of headRow.querySelectorAll<HTMLButtonElement>('.governing-sort')) {
+          other.removeAttribute('data-direction');
+          other.removeAttribute('aria-pressed');
+        }
+        sort.dataset['direction'] = ascending ? 'ascending' : 'descending';
+        sort.setAttribute('aria-pressed', 'true');
+        const rows = [...body.rows];
+        rows.sort((left, right) => {
+          const one = left.cells.item(at)?.textContent?.trim() ?? '';
+          const two = right.cells.item(at)?.textContent?.trim() ?? '';
+          const order = one.localeCompare(two, 'es', { numeric: true, sensitivity: 'base' });
+          return ascending ? order : -order;
+        });
+        body.append(...rows);
+      });
+      cell.append(sort);
+    } else {
+      cell.textContent = label;
+    }
     headRow.append(cell);
   }
   head.append(headRow);
