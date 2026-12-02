@@ -234,6 +234,23 @@ export interface PageView {
   crossingsIn: CrossingRow[];
 }
 
+export interface FederatedReplicaView {
+  subscription: {
+    id: string; sourceOrigin: string; sourceInstance: string; sourceSlug: string; sourceName: string;
+    status: 'active' | 'stopped' | 'withdrawn'; freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
+    observedCursor: number; lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
+    createdAt: number;
+  };
+  pages: {
+    id: string; title: string; visibility: 'private' | 'public'; revision: string | null;
+    blocks: { id: string; parent: string | null; position: number; content: string;
+      revision: string | null; authoredBy: string | null }[];
+  }[];
+  media: { path: string; hash: string; mediaType: string; byteSize: number; url: string }[];
+  retirements: { id: string; sourcePageId: string | null; reason: string; observedAt: number;
+    sourceRevision: string | null }[];
+}
+
 export interface LibrarianSelectionReceipt {
   version: 0 | 6;
   available: boolean;
@@ -1305,6 +1322,9 @@ export interface CorpusHealth {
 }
 
 export const api = {
+  federationReplica: (subscription: string) => json<FederatedReplicaView>(
+    `/federation/subscriptions/${encodeURIComponent(subscription)}`,
+  ),
   health: async (): Promise<CorpusHealth> => {
     const health = await json<CorpusHealth>('/health');
     proposeInsteadOfWriting = health.canContribute === true && health.canEdit !== true;

@@ -206,6 +206,12 @@ describe('S5: retiro de superficie (withdrawal)', () => {
     assert.ok(authorsBefore > 0, 'autores existen antes del retiro');
     assert.ok(mediaBefore > 0, 'medios existen antes del retiro');
     assert.ok(secretBefore > 0, 'credencial existe antes del retiro');
+    const readable = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    assert.deepEqual(readable.json.media, [{
+      path: 'media/test.png', hash: 'abc123', mediaType: 'image/png', byteSize: 1024,
+      url: '/media/abc123',
+    }]);
 
     // Retirar la superficie vía endpoint de dominio (owner-only)
     const withdrawn = await call(sourceBase, '/shared-spaces/withdrawal/withdraw', 'POST');

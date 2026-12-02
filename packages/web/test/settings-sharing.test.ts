@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const publicationPage = readFileSync(new URL('../src/publication-page.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -77,7 +78,11 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /Fuente \$\{subscription\.sourceOrigin\} · cursor \$\{subscription\.observedCursor\}/);
     assert.match(settings, /Actualizar ahora/);
     assert.match(settings, /Dejar de seguir/);
-    assert.match(settings, /replicaOutline\(page\)/);
+    assert.match(settings, /read\.textContent = 'Leer réplica'/);
+    assert.match(settings, /\/replicas\/\$\{encodeURIComponent\(subscription\.id\)\}\/pages\//);
+    assert.match(main, /renderOutliner\(host, page, callbacksFor\(page\), null, null, true, false\)/);
+    assert.match(main, /Sólo lectura · réplica de \$\{view\.subscription\.sourceName\}/);
+    assert.doesNotMatch(settings, /replicaOutline\(page\)/);
     assert.match(settings, /Anotar localmente/);
     assert.match(settings, /Origen federado::/);
     assert.match(settings, /Retiros comprobados/);

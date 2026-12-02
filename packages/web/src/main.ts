@@ -13,6 +13,7 @@ import {
   type CorpusHealth,
   type Change,
   type Hit,
+  type FederatedReplicaView,
   type PageSummary,
   type PageView,
 } from './api.ts';
@@ -2115,6 +2116,14 @@ function callbacksFor(page: PageView): OutlinerCallbacks {
  * así que el historial del navegador y el de Vera cuentan lo mismo.
  */
 async function applyRoute(): Promise<void> {
+  const replicaRoute = /^\/replicas\/([^/]+)\/pages\/([^/]+)$/.exec(window.location.pathname);
+  if (replicaRoute !== null) {
+    let subscription = replicaRoute[1] ?? '';
+    let page = replicaRoute[2] ?? '';
+    try { subscription = decodeURIComponent(subscription); page = decodeURIComponent(page); } catch { /* conserva la ruta */ }
+    await openFederatedReplica(subscription, page);
+    return;
+  }
   if (window.location.pathname === '/mi-perfil') {
     await openHumanIdentityProfile();
     return;
@@ -2207,6 +2216,69 @@ async function applyRoute(): Promise<void> {
   });
   if (presentationBlock !== null) {
     if (openView !== null) void presentOutlinerPage(openView, callbacksFor(openView), presentationBlock);
+  }
+}
+
+function replicaAsPage(view: FederatedReplicaView, sourcePage: FederatedReplicaView['pages'][number]): PageView {
+  const identity = `federated:${view.subscription.id}:${sourcePage.id}`;
+  return {
+    id: identity,
+    title: sourcePage.title,
+    visibility: 'private',
+    publication: null,
+    createdAt: view.subscription.createdAt,
+    createdBy: null,
+    originCreatedAt: null,
+    lastEditedAt: view.subscription.lastSuccessAt,
+    properties: [],
+    objectTemplates: [],
+    blockProperties: {},
+    domains: {},
+    blocks: sourcePage.blocks.map((block) => ({
+      stableId: block.id, parent: block.parent, position: block.position, content: block.content,
+      ...(block.revision === null ? {} : { revision: block.revision }),
+    })),
+    concept: null,
+    assets: view.media.map((asset) => ({ path: asset.path, url: asset.url, mediaType: asset.mediaType })),
+    blockRefs: [],
+    folded: [],
+    spokenOrigins: [],
+    authorship: Object.fromEntries(sourcePage.blocks.flatMap((block) => block.authoredBy === null ? [] : [[block.id, {
+      participant: block.authoredBy, kind: null, channel: 'federated_replica', writtenAt: view.subscription.createdAt,
+    }]])),
+    backlinks: [], references: [], propertyReferences: [], crossingsOut: [], crossingsIn: [],
+  };
+}
+
+async function openFederatedReplica(subscription: string, sourcePageId: string): Promise<void> {
+  stopJournalPull();
+  opening += 1;
+  pageDelivery?.abort(); pageDelivery = null;
+  graphDelivery?.abort();
+  workspace.activePage = null; workspace.focusRoot = null; openView = null; replica = null;
+  closeSettings(); setSpecialSurface(true);
+  const host = $('#text');
+  const loading = document.createElement('p'); loading.className = 'settings-note';
+  loading.textContent = 'Leyendo la réplica local…'; host.replaceChildren(loading);
+  try {
+    const view = await api.federationReplica(subscription);
+    const sourcePage = view.pages.find((page) => page.id === sourcePageId);
+    if (sourcePage === undefined) throw new Error('la página ya no está en esta réplica');
+    const page = replicaAsPage(view, sourcePage);
+    nameWindow(`${sourcePage.title} · réplica`);
+    renderOutliner(host, page, callbacksFor(page), null, null, true, false);
+    const custody = document.createElement('aside'); custody.className = 'federated-page-custody';
+    const label = document.createElement('strong');
+    label.textContent = `Sólo lectura · réplica de ${view.subscription.sourceName}`;
+    const facts = document.createElement('span');
+    facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${view.subscription.freshness}`;
+    const back = document.createElement('a'); back.className = 'settings-action'; back.href = '/compartir';
+    back.textContent = 'Volver a superficies';
+    custody.append(label, facts, back); host.prepend(custody);
+  } catch (error) {
+    const failure = document.createElement('p'); failure.className = 'participant-profile-error';
+    failure.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.';
+    host.replaceChildren(failure);
   }
 }
 

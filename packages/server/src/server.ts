@@ -363,6 +363,7 @@ import {
   followFederatedSurface,
   issueFederationInvitation,
   refreshFederatedSurface,
+  replicaMedia,
   replicaPages,
   replicaRetirements,
   resolveFederationInvitation,
@@ -5591,7 +5592,14 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const id = decodeURIComponent(path.split('/')[3] ?? '');
       const subscription = federationSubscription(store, id);
       if (subscription === null) { send(response, 404, { error: 'la suscripción no existe' }); return; }
-      send(response, 200, { subscription, pages: replicaPages(store, id), retirements: replicaRetirements(store, id) });
+      send(response, 200, {
+        subscription,
+        pages: replicaPages(store, id),
+        media: replicaMedia(store, id).map((asset) => ({
+          ...asset, url: `/media/${encodeURIComponent(asset.hash)}`,
+        })),
+        retirements: replicaRetirements(store, id),
+      });
       return;
     }
 

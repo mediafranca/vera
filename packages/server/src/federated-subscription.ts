@@ -450,6 +450,15 @@ export function replicaPages(store: Store, subscription: string): ReplicaPage[] 
   }));
 }
 
+export function replicaMedia(store: Store, subscription: string): {
+  path: string; hash: string; mediaType: string; byteSize: number;
+}[] {
+  return (store.db.prepare(`SELECT source_path,hash,media_type,byte_size
+    FROM federated_replica_media WHERE subscription_id=? ORDER BY source_path`)
+    .all(subscription) as { source_path: string; hash: string; media_type: string; byte_size: number }[])
+    .map((row) => ({ path: row.source_path, hash: row.hash, mediaType: row.media_type, byteSize: row.byte_size }));
+}
+
 export async function refreshFederatedSurface(input: {
   store: Store; objectsRoot: string | null; subscription: string;
 }): Promise<FederationSubscription> {

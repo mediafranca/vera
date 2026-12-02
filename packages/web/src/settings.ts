@@ -46,7 +46,6 @@ import {
   type ParsedDesignTokenPackage,
   type TokenImportMode,
 } from './tokens.ts';
-import { renderMarkdown } from '@vera/core';
 
 export type Section =
   | 'biblioteca'
@@ -1241,26 +1240,6 @@ function publicSiteAdministration(host: HTMLElement, site: PublicationSiteView, 
   body.append(intro, open, form, published, add); details.append(body); return details;
 }
 
-function replicaOutline(page: FederatedReplicaPage): HTMLElement {
-  const root = document.createElement('ol'); root.className = 'federated-replica-outline';
-  const children = (parent: string | null): FederatedReplicaPage['blocks'] => page.blocks
-    .filter((block) => block.parent === parent).sort((left, right) => left.position - right.position);
-  const append = (list: HTMLOListElement, parent: string | null): void => {
-    for (const block of children(parent)) {
-      const item = document.createElement('li');
-      const content = document.createElement('div'); content.className = 'federated-replica-content';
-      content.innerHTML = renderMarkdown(block.content);
-      const provenance = document.createElement('small'); provenance.className = 'settings-note';
-      provenance.textContent = `${block.authoredBy ?? 'autor no declarado'} · ${block.revision ?? 'sin revisión'}`;
-      item.append(content, provenance);
-      const nested = children(block.id);
-      if (nested.length > 0) { const held = document.createElement('ol'); append(held, block.id); item.append(held); }
-      list.append(item);
-    }
-  };
-  append(root, null); return root;
-}
-
 function federationSubscriptionsAdministration(
   host: HTMLElement,
   subscriptions: FederationSubscriptionView[],
@@ -1317,6 +1296,9 @@ function federationSubscriptionsAdministration(
             : 'Copia federada de sólo lectura; no es una página local de esta VERA.';
           const origin = document.createElement('p'); origin.className = 'settings-note';
           origin.textContent = `${subscription.sourceInstance} · ${page.id} · ${page.revision ?? 'sin revisión'}`;
+          const read = document.createElement('a'); read.className = 'settings-action';
+          read.href = `/replicas/${encodeURIComponent(subscription.id)}/pages/${encodeURIComponent(page.id)}`;
+          read.textContent = 'Leer réplica';
           const annotate = document.createElement('button'); annotate.type = 'button'; annotate.textContent = 'Anotar localmente';
           annotate.onclick = () => void (async () => {
             annotate.disabled = true;
@@ -1329,7 +1311,7 @@ function federationSubscriptionsAdministration(
             if (note.status === 'rejected') { annotate.disabled = false; await veraAlert(note.reason); return; }
             location.assign(`/p/${encodeURIComponent(made.subjectId)}`);
           })();
-          held.append(title, custody, origin, annotate, replicaOutline(page)); pages.append(held);
+          held.append(title, custody, origin, read, annotate); pages.append(held);
         }
         if (view.pages.length === 0) {
           const empty = document.createElement('p'); empty.className = 'settings-note';
