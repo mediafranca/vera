@@ -390,6 +390,15 @@ export async function followFederatedSurface(input: {
   const snapshot = await remoteJson<SurfaceSnapshot>(origin,
     `/federation/surfaces/${encodeURIComponent(slug)}/snapshot`, input.secret);
   validateSnapshot(snapshot);
+  const known = input.store.db.prepare(`SELECT * FROM federation_subscriptions
+    WHERE source_instance=? AND source_surface=?`).get(
+    snapshot.manifest.source.instance, snapshot.manifest.surface.id,
+  ) as SubscriptionRow | undefined;
+  if (known !== undefined) {
+    const subscription = subscriptionOf(known);
+    if (subscription.invitationId === snapshot.invitation) return subscription;
+    throw new Error('esta VERA ya sigue esa superficie');
+  }
   await retainMedia(input.objectsRoot, origin, slug, input.secret, snapshot.manifest);
   const now = Date.now();
   const id = `subscription:${randomUUID()}`;

@@ -703,7 +703,7 @@ export async function drawSharing(host: HTMLElement): Promise<void> {
   next.append(intro, status);
   next.append(participantDirectory(host, participants));
   next.append(publicSiteAdministration(host, publicSite, pages));
-  next.append(federationSubscriptionsAdministration(host, subscriptions));
+  next.append(federationSubscriptionsAdministration(host, subscriptions, pages));
   for (const space of spaces) {
     next.append(spaceAdministration(host, space, pages, publicSite.canonicalDomain));
   }
@@ -732,9 +732,6 @@ export async function renderSharingAdministration(host: HTMLElement): Promise<vo
   });
   body.classList.add('sharing-administration-body');
   await drawSharing(body);
-  // En la página completa las acciones no deben quedar escondidas detrás del
-  // resumen del espacio: la invitación y su botón se ven al llegar.
-  body.querySelectorAll<HTMLDetailsElement>('.sharing-space').forEach((space) => { space.open = true; });
 }
 
 /** Gobierno humano de la instancia: identidad primero; subgrafos después. */
@@ -1267,8 +1264,9 @@ function replicaOutline(page: FederatedReplicaPage): HTMLElement {
 function federationSubscriptionsAdministration(
   host: HTMLElement,
   subscriptions: FederationSubscriptionView[],
+  localPages: PageSummary[],
 ): HTMLElement {
-  const card = document.createElement('details'); card.className = 'sharing-space federation-subscriptions'; card.open = true;
+  const card = document.createElement('details'); card.className = 'sharing-space federation-subscriptions';
   card.dataset['sharingKey'] = 'federation-subscriptions';
   card.append(sharingSummary('authenticated', 'Superficies de otras VERAs', 'Sólo lectura',
     `${subscriptions.length} ${subscriptions.length === 1 ? 'suscripción' : 'suscripciones'}`));
@@ -1311,7 +1309,12 @@ function federationSubscriptionsAdministration(
         pages.replaceChildren();
         for (const page of view.pages) {
           const held = document.createElement('details'); held.className = 'federated-replica-page';
-          const title = document.createElement('summary'); title.textContent = page.title;
+          const title = document.createElement('summary');
+          title.textContent = `${page.title} · réplica de ${subscription.sourceName}`;
+          const custody = document.createElement('p'); custody.className = 'settings-note';
+          custody.textContent = localPages.some((local) => local.title === page.title)
+            ? 'Existe una página local con el mismo título. Son objetos distintos; ésta es la copia federada de sólo lectura.'
+            : 'Copia federada de sólo lectura; no es una página local de esta VERA.';
           const origin = document.createElement('p'); origin.className = 'settings-note';
           origin.textContent = `${subscription.sourceInstance} · ${page.id} · ${page.revision ?? 'sin revisión'}`;
           const annotate = document.createElement('button'); annotate.type = 'button'; annotate.textContent = 'Anotar localmente';
@@ -1326,7 +1329,7 @@ function federationSubscriptionsAdministration(
             if (note.status === 'rejected') { annotate.disabled = false; await veraAlert(note.reason); return; }
             location.assign(`/p/${encodeURIComponent(made.subjectId)}`);
           })();
-          held.append(title, origin, annotate, replicaOutline(page)); pages.append(held);
+          held.append(title, custody, origin, annotate, replicaOutline(page)); pages.append(held);
         }
         if (view.pages.length === 0) {
           const empty = document.createElement('p'); empty.className = 'settings-note';
@@ -1591,7 +1594,6 @@ function effectivePages(space: SharedAdministration, pages: PageSummary[]): HTML
 
 function participantDirectory(host: HTMLElement, participants: ParticipantIdentity[]): HTMLElement {
   const details = document.createElement('details'); details.className = 'sharing-people';
-  details.open = true;
   const humans = participants.filter((one) => one.kind === 'human');
   const summary = document.createElement('summary'); summary.textContent = `Identidades declaradas · ${humans.length}`; details.append(summary);
   const note = document.createElement('p'); note.className = 'settings-note';
@@ -2104,9 +2106,11 @@ async function drawDesktopUpdates(host: HTMLElement): Promise<void> {
   actions.className = 'settings-actions';
   const check = document.createElement('button');
   check.type = 'button';
+  check.className = 'settings-action';
   check.textContent = 'Buscar actualizaciones';
   const download = document.createElement('button');
   download.type = 'button';
+  download.className = 'settings-action';
   download.textContent = 'Descargar actualización';
   download.hidden = true;
   actions.append(check, download);
