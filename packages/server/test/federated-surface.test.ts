@@ -126,6 +126,7 @@ describe('banco reproducible de dos VERAs para F1', () => {
     const refused = await call(subscriberBase,
       `/federation/subscriptions/${encodeURIComponent(subscription)}/refresh`, 'POST', {});
     assert.equal(refused.status, 409);
-    assert.equal(refused.json.subscription.status, 'stale');
+    assert.equal(refused.json.subscription.status, 'active');
+    assert.equal(refused.json.subscription.freshness, 'revoked');
   });
 });

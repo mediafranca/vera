@@ -717,6 +717,24 @@ describe('migraciones', () => {
       ) STRICT;
       CREATE TABLE participant_contact_points (id TEXT PRIMARY KEY) STRICT;
       CREATE TABLE portable_human_identities (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE federation_subscriptions (
+        id TEXT PRIMARY KEY,
+        source_origin TEXT NOT NULL,
+        source_instance TEXT NOT NULL,
+        source_graph TEXT NOT NULL,
+        source_surface TEXT NOT NULL,
+        source_slug TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        invitation_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','stale','stopped')),
+        observed_cursor INTEGER NOT NULL,
+        observed_operation TEXT,
+        manifest_digest TEXT NOT NULL,
+        last_checked_at INTEGER NOT NULL,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE (source_instance, source_surface)
+      ) STRICT;
       INSERT INTO graphs VALUES ('graph:1','Vera');
       INSERT INTO participants VALUES ('participant:owner','Dueña');
       INSERT INTO instances VALUES ('instance:1','vera:one','graph:1','participant:owner','Vera','personal');

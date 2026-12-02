@@ -1,0 +1,298 @@
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+import { listen } from '../src/server.ts';
+import { verifySurfaceManifest, type SurfaceManifest } from '../src/federated-surface.ts';
+import { migrate } from '../../store/src/migrations.ts';
+
+const roots = [
+  mkdtempSync(join(tmpdir(), 'vera-lifecycle-source-')),
+  mkdtempSync(join(tmpdir(), 'vera-lifecycle-subscriber-')),
+];
+const servers: ReturnType<typeof listen>[] = [];
+
+async function call(base: string, path: string, method = 'GET', body?: unknown, secret?: string) {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json',
+      ...(secret === undefined ? {} : { authorization: `Bearer ${secret}` }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: response.status, json: await response.json() as any };
+}
+
+async function createSpaceWithPage(base: string, label: string, slug: string): Promise<{ manifest: SurfaceManifest; pageId: string }> {
+  const page = await call(base, '/operations', 'POST', {
+    originId: `${label}:page`,
+    change: { kind: 'create_page', title: `Superficie ${label}`, visibility: 'private' },
+  });
+  assert.equal(page.status, 201, JSON.stringify(page.json));
+  const pageId = page.json.subjectId as string;
+  assert.equal((await call(base, '/operations', 'POST', {
+    originId: `${label}:property`,
+    change: { kind: 'set_property', page: pageId, propertyKey: 'espacio', propertyValue: slug },
+  })).status, 201);
+  assert.equal((await call(base, '/shared-spaces', 'POST', {
+    name: label, slug, selectorKey: 'espacio', selectorValue: slug,
+  })).status, 201);
+  const manifest = await call(base, `/shared-spaces/${slug}/manifest`);
+  assert.equal(manifest.status, 200, JSON.stringify(manifest.json));
+  assert.equal(verifySurfaceManifest(manifest.json as SurfaceManifest), true);
+  return { manifest: manifest.json as SurfaceManifest, pageId };
+}
+
+const sourceBase = 'http://127.0.0.1:4393';
+const subscriberBase = 'http://127.0.0.1:4394';
+
+before(() => {
+  servers.push(
+    listen({ port: 4393, databasePath: join(roots[0]!, 'vera.sqlite'), objectsRoot: join(roots[0]!, 'objects'),
+      owner: { id: 'participant:source-owner', name: 'Fuente' } }),
+    listen({ port: 4394, databasePath: join(roots[1]!, 'vera.sqlite'), objectsRoot: join(roots[1]!, 'objects'),
+      owner: { id: 'participant:subscriber-owner', name: 'Suscriptora' } }),
+  );
+});
+
+after(async () => {
+  await Promise.all(servers.map((server) => server.close()));
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+describe('S5: freshness, revocación y detención', () => {
+  let subscriptionId: string;
+  let invitationId: string;
+
+  it('sigue una superficie y arranca con freshness=current y lastSuccessAt', async () => {
+    await createSpaceWithPage(sourceBase, 'Fuente', 'lifecycle');
+    await createSpaceWithPage(subscriberBase, 'Suscriptora', 'local');
+    const issued = await call(sourceBase, '/shared-spaces/lifecycle/federation-invitations', 'POST', {});
+    assert.equal(issued.status, 201);
+    invitationId = issued.json.invitation.id;
+
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'lifecycle', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201);
+    subscriptionId = followed.json.subscription.id;
+    assert.equal(followed.json.subscription.status, 'active');
+    assert.equal(followed.json.subscription.freshness, 'current');
+    assert.ok(followed.json.subscription.lastSuccessAt > 0);
+  });
+
+  it('un refresh exitoso mantiene freshness=current y avanza lastSuccessAt', async () => {
+    const sourceManifest = await call(sourceBase, `/shared-spaces/lifecycle/manifest`);
+    const sourcePage = sourceManifest.json.pages[0].id;
+    await call(sourceBase, '/operations', 'POST', {
+      originId: 'lifecycle:block-1',
+      change: { kind: 'create_block', page: sourcePage, parent: null, position: 2, content: 'Bloque de prueba' },
+    });
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.json.subscription.status, 'active');
+    assert.equal(refreshed.json.subscription.freshness, 'current');
+    assert.ok(refreshed.json.subscription.lastSuccessAt > 0);
+  });
+
+  it('un refresh idempotente conserva cursor, observedOperation y freshness', async () => {
+    const before = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    const cursorBefore = before.json.subscription.observedCursor;
+    const operationBefore = before.json.subscription.observedOperation;
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.json.subscription.observedCursor, cursorBefore);
+    assert.equal(refreshed.json.subscription.observedOperation, operationBefore,
+      'observedOperation no retrocede cuando el cursor no avanza');
+    assert.equal(refreshed.json.subscription.freshness, 'current');
+  });
+
+  it('revocar invitación marca freshness=revoked, no status=stale', async () => {
+    // @invariant RevocationAndWithdrawalAreNotSynonyms
+    assert.equal((await call(sourceBase,
+      `/federation-invitations/${encodeURIComponent(invitationId)}`, 'DELETE')).status, 200);
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 409);
+    assert.equal(refreshed.json.subscription.status, 'active');
+    assert.equal(refreshed.json.subscription.freshness, 'revoked');
+  });
+
+  it('detener una suscripción pone status=stopped y freshness=stale', async () => {
+    const stopped = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/stop`, 'POST', {});
+    assert.equal(stopped.status, 200);
+    assert.equal(stopped.json.subscription.status, 'stopped');
+    assert.equal(stopped.json.subscription.freshness, 'stale');
+  });
+});
+
+describe('S5: retiro de páginas (left_selection)', () => {
+  let subscriptionId: string;
+  let sourcePage: string;
+
+  it('una página fuera de la selección genera un retiro con left_selection', async () => {
+    const { pageId } = await createSpaceWithPage(sourceBase, 'Retiro', 'retiro');
+    sourcePage = pageId;
+    const issued = await call(sourceBase, '/shared-spaces/retiro/federation-invitations', 'POST', {});
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'retiro', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201);
+    subscriptionId = followed.json.subscription.id;
+    assert.equal(followed.json.pages.length, 1);
+
+    // Mover la página fuera de la selección
+    await call(sourceBase, '/operations', 'POST', {
+      originId: 'retiro:change-property',
+      change: { kind: 'set_property', page: sourcePage, propertyKey: 'espacio', propertyValue: 'otro' },
+    });
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200);
+
+    const detail = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    assert.equal(detail.json.pages.length, 0);
+    assert.ok(detail.json.retirements.length > 0);
+    assert.equal(detail.json.retirements[0].reason, 'left_selection');
+    assert.equal(detail.json.retirements[0].sourcePageId, sourcePage);
+  });
+});
+
+describe('S5: retiro de superficie (withdrawal)', () => {
+  let subscriptionId: string;
+
+  it('retirar la superficie marca status=withdrawn y purga autores, medios y credencial', async () => {
+    // @invariant SurfaceWithdrawalPurgesBodyKeepsWitness
+    const { pageId } = await createSpaceWithPage(sourceBase, 'Withdrawal', 'withdrawal');
+    const issued = await call(sourceBase, '/shared-spaces/withdrawal/federation-invitations', 'POST', {});
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'withdrawal', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201);
+    subscriptionId = followed.json.subscription.id;
+    assert.ok(followed.json.pages.length > 0);
+
+    // Insertar datos federados reales para que la purga no sea vacía
+    const sub = servers[1]!.vera.store;
+    sub.db.prepare(`INSERT INTO federated_replica_authors (subscription_id,source_author_id,name,kind) VALUES (?,?,?,?)`)
+      .run(subscriptionId, 'author:test', 'Autor de prueba', 'human');
+    sub.db.prepare(`INSERT INTO federated_replica_media (subscription_id,source_path,hash,media_type,byte_size) VALUES (?,?,?,?,?)`)
+      .run(subscriptionId, 'media/test.png', 'abc123', 'image/png', 1024);
+
+    // Verificar que existen antes del retiro
+    const authorsBefore = (sub.db.prepare('SELECT count(*) as n FROM federated_replica_authors WHERE subscription_id=?')
+      .get(subscriptionId) as { n: number }).n;
+    const mediaBefore = (sub.db.prepare('SELECT count(*) as n FROM federated_replica_media WHERE subscription_id=?')
+      .get(subscriptionId) as { n: number }).n;
+    const secretBefore = (sub.db.prepare('SELECT count(*) as n FROM federation_subscription_secrets WHERE subscription_id=?')
+      .get(subscriptionId) as { n: number }).n;
+    assert.ok(authorsBefore > 0, 'autores existen antes del retiro');
+    assert.ok(mediaBefore > 0, 'medios existen antes del retiro');
+    assert.ok(secretBefore > 0, 'credencial existe antes del retiro');
+
+    // Retirar la superficie vía endpoint de dominio (owner-only)
+    const withdrawn = await call(sourceBase, '/shared-spaces/withdrawal/withdraw', 'POST');
+    assert.equal(withdrawn.status, 200);
+    assert.equal(withdrawn.json.status, 'withdrawn');
+
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.json.subscription.status, 'withdrawn');
+    assert.equal(refreshed.json.subscription.freshness, 'stale');
+
+    const detail = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    assert.equal(detail.json.pages.length, 0);
+    assert.ok(detail.json.retirements.some(
+      (r: { reason: string }) => r.reason === 'surface_withdrawn'));
+
+    // Verificar purga completa
+    const authorsAfter = (sub.db.prepare('SELECT count(*) as n FROM federated_replica_authors WHERE subscription_id=?')
+      .get(subscriptionId) as { n: number }).n;
+    const mediaAfter = (sub.db.prepare('SELECT count(*) as n FROM federated_replica_media WHERE subscription_id=?')
+      .get(subscriptionId) as { n: number }).n;
+    const secretAfter = (sub.db.prepare('SELECT count(*) as n FROM federation_subscription_secrets WHERE subscription_id=?')
+      .get(subscriptionId) as { n: number }).n;
+    assert.equal(authorsAfter, 0, 'autores federados purgados');
+    assert.equal(mediaAfter, 0, 'medios federados purgados');
+    assert.equal(secretAfter, 0, 'credencial federada olvidada');
+  });
+
+  it('una suscripción retirada rechaza otro refresh', async () => {
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    assert.equal(refreshed.status, 409);
+    assert.match(refreshed.json.error, /retirada/);
+  });
+});
+
+describe('S5: migración — transforma active, stale y stopped via migrate()', () => {
+  it('las tres filas antiguas migran correctamente al modelo de dos ejes', () => {
+    const db = new DatabaseSync(':memory:');
+    // Base en v51: tabla federation_subscriptions con CHECK que admite stale.
+    // Las migraciones de identidad 49–51 ya se aplicaron; se ejecuta la 52 real.
+    db.exec(`
+      CREATE TABLE federation_subscriptions (
+        id TEXT PRIMARY KEY,
+        source_origin TEXT NOT NULL, source_instance TEXT NOT NULL, source_graph TEXT NOT NULL,
+        source_surface TEXT NOT NULL, source_slug TEXT NOT NULL, source_name TEXT NOT NULL,
+        invitation_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','stale','stopped')),
+        observed_cursor INTEGER NOT NULL, observed_operation TEXT, manifest_digest TEXT NOT NULL,
+        last_checked_at INTEGER NOT NULL, last_error TEXT, created_at INTEGER NOT NULL,
+        UNIQUE (source_instance, source_surface)
+      ) STRICT`);
+    db.exec('PRAGMA user_version = 51');
+    const now = Date.now();
+    db.prepare(`INSERT INTO federation_subscriptions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      'sub:1','http://a','inst:1','g:1','s:1','slug-1','name-1','inv:1','active',10,'op:10','digest:1',now,null,now);
+    db.prepare(`INSERT INTO federation_subscriptions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      'sub:2','http://b','inst:2','g:2','s:2','slug-2','name-2','inv:2','stale',5,'op:5','digest:2',now,'error',now);
+    db.prepare(`INSERT INTO federation_subscriptions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      'sub:3','http://c','inst:3','g:3','s:3','slug-3','name-3','inv:3','stopped',8,'op:8','digest:3',now,null,now);
+
+    // Ejecutar la migración real de producción
+    migrate(db, false);
+
+    type Row = { id: string; status: string; freshness: string; last_success_at: number | null };
+    const rows = db.prepare('SELECT id,status,freshness,last_success_at FROM federation_subscriptions ORDER BY id')
+      .all() as Row[];
+    assert.equal(rows.length, 3);
+    // active → (active, current, last_success_at = last_checked_at)
+    assert.equal(rows[0]!.status, 'active');
+    assert.equal(rows[0]!.freshness, 'current');
+    assert.equal(rows[0]!.last_success_at, now);
+    // stale → (active, stale, last_success_at = NULL)
+    assert.equal(rows[1]!.status, 'active');
+    assert.equal(rows[1]!.freshness, 'stale');
+    assert.equal(rows[1]!.last_success_at, null);
+    // stopped → (stopped, stale, last_success_at = NULL)
+    assert.equal(rows[2]!.status, 'stopped');
+    assert.equal(rows[2]!.freshness, 'stale');
+    assert.equal(rows[2]!.last_success_at, null);
+
+    // La migración también crea federated_replica_retirements
+    const tables = db.prepare(
+      "SELECT name FROM sqlite_schema WHERE type='table' AND name='federated_replica_retirements'",
+    ).all() as { name: string }[];
+    assert.equal(tables.length, 1);
+
+    const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+    assert.equal(version, 52);
+    db.close();
+  });
+
+  it('la tabla federated_replica_retirements existe en bases nuevas', () => {
+    const tables = (servers[0]!.vera.store.db.prepare(
+      "SELECT name FROM sqlite_schema WHERE type='table' AND name='federated_replica_retirements'",
+    ).all() as { name: string }[]);
+    assert.equal(tables.length, 1);
+  });
+});
