@@ -8,6 +8,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { listen } from '../src/server.ts';
 import { verifySurfaceManifest, type SurfaceManifest } from '../src/federated-surface.ts';
 import { migrate } from '../../store/src/migrations.ts';
+import { saveParticipant } from '../../store/src/store.ts';
+import { createPortableHumanRootPackage } from '../src/portable-human-identity.ts';
+import { createPairwiseHumanLinkPackage, importPairwiseHumanLink } from '../src/pairwise-human-identity.ts';
 
 const roots = [
   mkdtempSync(join(tmpdir(), 'vera-lifecycle-source-')),
@@ -368,6 +371,101 @@ describe('S7: contribución atribuida Vera→Vera', () => {
   });
 });
 
+describe('S8c: identidad humana confirmada en federación', () => {
+  it('reconoce a la persona invitada, evita duplicarla y conserva su procedencia remota', async () => {
+    const sourceStore = servers[0]!.vera.store;
+    const subscriberStore = servers[1]!.vera.store;
+    const sourceParticipant = 'participant:paul-source';
+    saveParticipant(sourceStore, { id: sourceParticipant, name: 'Paul Spencer', kind: 'human' });
+    servers[0]!.vera.graph.addParticipant({ id: sourceParticipant, name: 'Paul Spencer', kind: 'human' });
+    servers[0]!.vera.graph.admit(sourceParticipant);
+    const sourceVera = (sourceStore.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?')
+      .get(sourceStore.graphId) as { federation_id: string }).federation_id;
+    const subscriberVera = (subscriberStore.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?')
+      .get(subscriberStore.graphId) as { federation_id: string }).federation_id;
+    const kit = createPortableHumanRootPackage(100);
+    const link = createPairwiseHumanLinkPackage(
+      kit,
+      { vera: sourceVera, participant: sourceParticipant },
+      { vera: subscriberVera, participant: 'participant:subscriber-owner' },
+      101,
+    );
+    const sourceLink = importPairwiseHumanLink(sourceStore, link);
+    importPairwiseHumanLink(subscriberStore, link);
+
+    const made = await createSpaceWithPage(sourceBase, 'Identidad pareada', 'paired-identity');
+    const block = await call(sourceBase, '/operations', 'POST', {
+      originId: 'paired-identity:block',
+      change: { kind: 'create_block', page: made.pageId, parent: null, position: 0, content: 'Versión fuente' },
+    });
+    const links = await call(sourceBase, '/federation/identity-links');
+    assert.equal(links.status, 200, JSON.stringify(links.json));
+    assert.ok(links.json.links.some((one: { link: string }) => one.link === sourceLink.id));
+    const issued = await call(sourceBase, '/shared-spaces/paired-identity/federation-invitations', 'POST', {
+      permissions: ['read', 'contribute'], pairwiseLink: sourceLink.id,
+    });
+    assert.equal(issued.status, 201, JSON.stringify(issued.json));
+    assert.equal(issued.json.invitation.identity.localParticipant, sourceParticipant);
+    assert.equal(issued.json.invitation.identityRequired, true);
+
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'paired-identity', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201, JSON.stringify(followed.json));
+    assert.equal(followed.json.subscription.identity.participant, 'participant:subscriber-owner');
+    assert.equal(followed.json.subscription.identity.relationship, sourceLink.relationship);
+    const replica = followed.json.pages[0].blocks.find(
+      (one: { id: string }) => one.id === block.json.subjectId,
+    );
+    const federatedParticipantsBefore = (sourceStore.db.prepare(`SELECT count(*) AS n FROM federated_participants
+      WHERE source_instance=? AND source_participant=?`).get(
+      subscriberVera, 'participant:subscriber-owner',
+    ) as { n: number }).n;
+    const proposed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(followed.json.subscription.id)}/proposals`, 'POST', {
+        originId: 'paired-identity:proposal', block: block.json.subjectId, revision: replica.revision,
+        content: 'Versión propuesta por Paul', purpose: 'Confirmar identidad sin duplicarla',
+      });
+    assert.equal(proposed.status, 201, JSON.stringify(proposed.json));
+
+    const spaces = await call(sourceBase, '/shared-spaces');
+    const proposal = spaces.json.spaces.find((one: { slug: string }) => one.slug === 'paired-identity')
+      .proposals.find((one: { originId: string }) => one.originId === 'paired-identity:proposal');
+    assert.equal(proposal.author, sourceParticipant);
+    assert.equal(proposal.authorName, 'Paul Spencer');
+    assert.equal(proposal.federatedOrigin.relationship, sourceLink.relationship);
+    assert.equal(proposal.federatedOrigin.instance, subscriberVera);
+    assert.equal(proposal.federatedOrigin.participant, 'participant:subscriber-owner');
+    const duplicate = sourceStore.db.prepare(`SELECT count(*) AS n FROM federated_participants
+      WHERE source_instance=? AND source_participant=?`).get(
+      subscriberVera, 'participant:subscriber-owner',
+    ) as { n: number };
+    assert.equal(duplicate.n, federatedParticipantsBefore,
+      'la procedencia federada confirmada no crea otro participante');
+
+    const accepted = await call(sourceBase,
+      `/shared-spaces/paired-identity/proposals/${encodeURIComponent(proposed.json.proposal)}/accept`, 'POST', {});
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    const authorship = sourceStore.db.prepare('SELECT participant_id FROM block_authorship WHERE block_id=?')
+      .get(block.json.subjectId) as { participant_id: string };
+    assert.equal(authorship.participant_id, sourceParticipant);
+
+    subscriberStore.db.prepare(`UPDATE pairwise_human_identity_links SET status='revoked',revoked_at=?
+      WHERE graph_id=? AND relationship_id=?`).run(200, subscriberStore.graphId, sourceLink.relationship);
+    await createSpaceWithPage(sourceBase, 'Identidad revocada', 'revoked-paired-identity');
+    const revokedInvitation = await call(sourceBase,
+      '/shared-spaces/revoked-paired-identity/federation-invitations', 'POST', {
+        permissions: ['read', 'contribute'], pairwiseLink: sourceLink.id,
+      });
+    assert.equal(revokedInvitation.status, 201, JSON.stringify(revokedInvitation.json));
+    const refused = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'revoked-paired-identity', secret: revokedInvitation.json.secret,
+    });
+    assert.equal(refused.status, 409);
+    assert.match(refused.json.error, /identidad pareada/);
+  });
+});
+
 describe('S8: ronda explícita de convergencia', () => {
   it('registra cada operación remota una vez y un reintento converge sin duplicarla', async () => {
     const made = await createSpaceWithPage(sourceBase, 'Convergencia', 'convergence');
@@ -559,7 +657,7 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
     assert.equal(tables.length, 1);
 
     const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    assert.equal(version, 55);
+    assert.equal(version, 56);
     db.close();
   });
 
@@ -579,5 +677,14 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
       'federation_convergence_rounds',
       'federation_proposal_outbox',
     ]);
+    const invitationColumns = servers[0]!.vera.store.db.prepare('PRAGMA table_info(federation_invitations)')
+      .all() as Array<{ name: string }>;
+    const subscriptionColumns = servers[0]!.vera.store.db.prepare('PRAGMA table_info(federation_subscriptions)')
+      .all() as Array<{ name: string }>;
+    assert.ok(invitationColumns.some((one) => one.name === 'pairwise_link_id'));
+    assert.ok(subscriptionColumns.some((one) => one.name === 'identity_relationship'));
+    assert.ok(servers[0]!.vera.store.db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='shared_proposal_federated_origins'",
+    ).get());
   });
 });

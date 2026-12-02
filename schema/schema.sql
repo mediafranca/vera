@@ -480,6 +480,7 @@ CREATE TABLE IF NOT EXISTS federation_invitations (
     id              TEXT PRIMARY KEY,
     space_id        TEXT NOT NULL REFERENCES shared_spaces (id) ON DELETE CASCADE,
     issued_by       TEXT NOT NULL REFERENCES participants (id),
+    pairwise_link_id TEXT REFERENCES pairwise_human_identity_links (id),
     permissions     TEXT NOT NULL DEFAULT 'read',
     secret_digest   TEXT NOT NULL UNIQUE,
     status          TEXT NOT NULL CHECK (status IN ('active', 'revoked', 'expired')),
@@ -499,6 +500,10 @@ CREATE TABLE IF NOT EXISTS federation_subscriptions (
     source_slug        TEXT NOT NULL,
     source_name        TEXT NOT NULL,
     invitation_id      TEXT NOT NULL,
+    identity_relationship TEXT,
+    local_identity_subject TEXT,
+    remote_identity_subject TEXT,
+    local_identity_participant TEXT REFERENCES participants (id),
     permissions        TEXT NOT NULL DEFAULT 'read',
     status             TEXT NOT NULL CHECK (status IN ('active', 'stopped', 'withdrawn')),
     freshness          TEXT NOT NULL CHECK (freshness IN ('current', 'stale', 'unreachable', 'revoked')),
@@ -1030,6 +1035,17 @@ CREATE TABLE IF NOT EXISTS shared_proposals (
   reviewed_by TEXT REFERENCES participants (id),
   reviewed_at INTEGER,
   UNIQUE (space_id, author_id, origin_id)
+) STRICT;
+
+-- Una propuesta pareada se atribuye a la persona canónica local, pero conserva
+-- también la mano remota que la produjo. Vincular no reescribe procedencia.
+CREATE TABLE IF NOT EXISTS shared_proposal_federated_origins (
+  proposal_id TEXT PRIMARY KEY REFERENCES shared_proposals (id) ON DELETE CASCADE,
+  relationship_id TEXT NOT NULL,
+  source_instance TEXT NOT NULL,
+  source_participant TEXT NOT NULL,
+  source_subject TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL
 ) STRICT;
 
 CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5 (

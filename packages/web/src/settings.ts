@@ -557,7 +557,8 @@ interface SharedAdministration {
   proposals: { id: string; page: string; author: string; authorName: string; originId: string;
     channel: 'typed_text' | 'drawn' | 'walked'; change: Record<string, unknown>;
     status: 'awaiting_review' | 'accepted' | 'rejected';
-    proposedAt: number; reviewedBy: string | null; reviewedAt: number | null }[];
+    proposedAt: number; reviewedBy: string | null; reviewedAt: number | null;
+    federatedOrigin: { relationship: string; instance: string; participant: string; subject: string } | null }[];
   people: ParticipantIdentity[];
 }
 
@@ -570,6 +571,7 @@ interface FederationSubscriptionView {
   id: string; sourceOrigin: string; sourceInstance: string; sourceGraph: string; sourceSurface: string;
   sourceSlug: string; sourceName: string; status: 'active' | 'stopped' | 'withdrawn';
   permissions: Array<'read' | 'contribute'>;
+  identity: { relationship: string; localSubject: string; remoteSubject: string; participant: string } | null;
   freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
   observedCursor: number; observedOperation: string | null; manifestDigest: string;
   lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
@@ -1287,7 +1289,8 @@ function federationSubscriptionsAdministration(
       : ` · ${subscription.convergence.strategy} · ${subscription.convergence.operationCount} operaciones · cursor ${subscription.convergence.fromCursor}→${subscription.convergence.toCursor}`;
     const outbox = subscription.outbox === undefined ? ''
       : ` · salida ${subscription.outbox.queued} en espera / ${subscription.outbox.conflicted} en conflicto`;
-    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${convergence}${outbox}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+    const identity = subscription.identity === null ? '' : ` · identidad pareada ${subscription.identity.participant}`;
+    facts.textContent = `Fuente ${subscription.sourceOrigin} · cursor ${subscription.observedCursor} · comprobada ${new Date(subscription.lastCheckedAt).toLocaleString()}${subscription.lastSuccessAt !== null ? ` · exitosa ${new Date(subscription.lastSuccessAt).toLocaleString()}` : ''}${convergence}${outbox}${identity}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {
@@ -1367,6 +1370,15 @@ function federationSubscriptionsAdministration(
     try {
       const parsed = JSON.parse(invitation.value) as Record<string, unknown>;
       if (parsed['schema'] !== 'vera.follow-invitation' || parsed['version'] !== 1) throw new Error('la invitación no usa el contrato VERA v1');
+      const paired = parsed['identity'];
+      if (paired !== null && typeof paired === 'object') {
+        const identity = paired as Record<string, unknown>;
+        const name = typeof identity['localParticipantName'] === 'string'
+          ? identity['localParticipantName'] : 'la persona invitada';
+        if (!await veraConfirm(`Esta invitación afirma que ${name} en la VERA fuente corresponde a tu identidad pareada. VERA comprobará el vínculo antes de seguir. ¿Continuar?`)) {
+          accept.disabled = false; return;
+        }
+      }
       await sharingRequest('/federation/subscriptions', 'POST', {
         sourceOrigin: parsed['sourceOrigin'], slug: parsed['slug'], secret: parsed['secret'],
       });
@@ -1387,6 +1399,17 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
   const contribution = document.createElement('label'); contribution.className = 'sharing-public-choice';
   const contributionInput = document.createElement('input'); contributionInput.type = 'checkbox';
   contribution.append(contributionInput, document.createTextNode(' Permitir contribuciones sujetas a revisión'));
+  const identityLabel = document.createElement('label'); identityLabel.className = 'sharing-field';
+  const identityName = document.createElement('span'); identityName.textContent = 'Identidad humana invitada';
+  const identity = document.createElement('select');
+  const unbound = document.createElement('option'); unbound.value = ''; unbound.textContent = 'Sin vínculo pareado';
+  identity.append(unbound); identityLabel.append(identityName, identity);
+  void sharingRequest('/federation/identity-links').then((value) => {
+    for (const link of value.links as Array<{ link: string; localParticipantName: string; remoteVera: string }>) {
+      const option = document.createElement('option'); option.value = link.link;
+      option.textContent = `${link.localParticipantName} · ${link.remoteVera}`; identity.append(option);
+    }
+  }).catch(() => { identityName.textContent = 'Identidad humana invitada · vínculos no disponibles'; });
   const create = document.createElement('button'); create.type = 'button'; create.textContent = 'Crear invitación para otra VERA';
   const result = document.createElement('div'); result.className = 'sharing-invitation-result';
   const existing = document.createElement('ul'); existing.className = 'sharing-list';
@@ -1394,12 +1417,15 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
     try {
       const view = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`) as {
         invitations: { id: string; status: string; permissions: Array<'read' | 'contribute'>;
+          identity: { localParticipantName: string; remoteVera: string } | null;
           issuedAt: number; expiresAt: number; lastUsedAt: number | null }[];
       };
       existing.replaceChildren();
       for (const invitation of view.invitations) {
         const row = document.createElement('li'); const text = document.createElement('span');
-        text.textContent = `${invitation.status} · ${invitation.permissions.includes('contribute') ? 'lectura + contribución revisada' : 'sólo lectura'} · emitida ${new Date(invitation.issuedAt).toLocaleString()} · vence ${new Date(invitation.expiresAt).toLocaleString()}${invitation.lastUsedAt === null ? '' : ` · usada ${new Date(invitation.lastUsedAt).toLocaleString()}`}`;
+        const person = invitation.identity === null ? 'sin identidad pareada'
+          : `${invitation.identity.localParticipantName} · ${invitation.identity.remoteVera}`;
+        text.textContent = `${invitation.status} · ${person} · ${invitation.permissions.includes('contribute') ? 'lectura + contribución revisada' : 'sólo lectura'} · emitida ${new Date(invitation.issuedAt).toLocaleString()} · vence ${new Date(invitation.expiresAt).toLocaleString()}${invitation.lastUsedAt === null ? '' : ` · usada ${new Date(invitation.lastUsedAt).toLocaleString()}`}`;
         row.append(text);
         if (invitation.status === 'active') {
           const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revocar';
@@ -1415,10 +1441,13 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
     create.disabled = true;
     try {
       const permissions = contributionInput.checked ? ['read', 'contribute'] : ['read'];
-      const made = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`, 'POST', { permissions });
+      const made = await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/federation-invitations`, 'POST', {
+        permissions, pairwiseLink: identity.value || null,
+      });
       const envelope = JSON.stringify({
         schema: 'vera.follow-invitation', version: 1, sourceOrigin: new URL(publicOrigin).origin, slug: space.slug,
         invitation: made.invitation.id, permissions: made.invitation.permissions,
+        identity: made.invitation.identity,
         secret: made.secret, expiresAt: made.invitation.expiresAt,
       }, null, 2);
       const output = document.createElement('textarea'); output.readOnly = true; output.rows = 8; output.value = envelope;
@@ -1429,7 +1458,7 @@ function federationInvitationAdministration(host: HTMLElement, space: SharedAdmi
       result.replaceChildren(output, copy, warning); create.textContent = 'Crear otra invitación'; create.disabled = false; await load();
     } catch (error) { result.textContent = error instanceof Error ? error.message : 'No se pudo crear.'; create.disabled = false; }
   })();
-  box.append(heading, explanation, contribution, create, result, existing); return box;
+  box.append(heading, explanation, identityLabel, contribution, create, result, existing); return box;
 }
 
 function spaceAdministration(host: HTMLElement, space: SharedAdministration, pages: PageSummary[],
@@ -1543,7 +1572,9 @@ function proposals(host: HTMLElement, space: SharedAdministration, pages: PageSu
     const kind = String(proposal.change.kind ?? 'cambio');
     const text = document.createElement('span');
     text.textContent = `${proposal.authorName} propone ${kind} en ${page}`;
-    const detail = document.createElement('small'); detail.textContent = new Date(proposal.proposedAt).toLocaleString(); text.append(detail);
+    const remote = proposal.federatedOrigin === null ? ''
+      : ` · firmada en ${proposal.federatedOrigin.instance} como ${proposal.federatedOrigin.participant}`;
+    const detail = document.createElement('small'); detail.textContent = `${new Date(proposal.proposedAt).toLocaleString()}${remote}`; text.append(detail);
     const accept = document.createElement('button'); accept.type = 'button'; accept.textContent = 'Aceptar';
     accept.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/proposals/${encodeURIComponent(proposal.id)}/accept`, 'POST')
       .then(() => drawSharing(host));

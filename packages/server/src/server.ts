@@ -360,6 +360,7 @@ import {
   admitFederatedParticipant,
   federationConvergenceRounds,
   federationInvitations,
+  federationIdentityLinks,
   federationProposalOutbox,
   federationSubscription,
   federationSubscriptions,
@@ -3299,6 +3300,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const participant = typeof asserted['participant'] === 'string' ? asserted['participant'].trim() : '';
         const name = typeof asserted['name'] === 'string' ? asserted['name'].trim() : '';
         const kind = asserted['kind'];
+        const relationship = typeof asserted['relationship'] === 'string' ? asserted['relationship'].trim() : '';
+        const subject = typeof asserted['subject'] === 'string' ? asserted['subject'].trim() : '';
         if (!/^vera:[^\s]+$/.test(instance) || !/^participant:[^\s]+$/.test(participant) || name === '' ||
           (kind !== 'human' && kind !== 'agent')) {
           send(response, 400, { error: 'la identidad federada afirmada no es válida' }); return;
@@ -3312,10 +3315,28 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           send(response, 409, { error: 'la réplica quedó atrás; actualízala antes de proponer',
             current: { revision: current, content: block.content } }); return;
         }
-        const author = admitFederatedParticipant(store, graph, { instance, participant, name, kind });
+        let author: string;
+        if (invitation.identity !== null) {
+          const identity = invitation.identity;
+          if (kind !== 'human' || instance !== identity.remoteVera || participant !== identity.remoteParticipant ||
+            relationship !== identity.relationship || subject !== identity.remoteSubject) {
+            send(response, 403, { error: 'la contribución no corresponde a la identidad humana invitada' }); return;
+          }
+          author = identity.localParticipant;
+        } else {
+          author = admitFederatedParticipant(store, graph, { instance, participant, name, kind });
+        }
         const proposal = createSharedProposal(store, space, author, block.page, originId, 'typed_text',
           { kind: 'edit_block', block: blockId, content }, { target: revision, original: block.content });
-        send(response, 201, { status: 'awaiting_review', proposal: proposal.id, page: block.page });
+        if (invitation.identity !== null) {
+          store.db.prepare(`INSERT OR IGNORE INTO shared_proposal_federated_origins
+            (proposal_id,relationship_id,source_instance,source_participant,source_subject,recorded_at)
+            VALUES (?,?,?,?,?,?)`).run(
+            proposal.id, invitation.identity.relationship, instance, participant, subject, Date.now(),
+          );
+        }
+        send(response, 201, { status: 'awaiting_review', proposal: proposal.id, page: block.page,
+          identityBound: invitation.identity !== null });
       } catch (error) {
         send(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }
@@ -5598,6 +5619,13 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return;
     }
 
+    if (request.method === 'GET' && path === '/federation/identity-links') {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      send(response, 200, { links: federationIdentityLinks(store) });
+      return;
+    }
+
     if (request.method === 'POST' && /^\/shared-spaces\/[^/]+\/federation-invitations$/.test(path)) {
       const blocked = ownerOnly();
       if (blocked !== null) { send(response, 403, blocked); return; }
@@ -5609,7 +5637,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const permissions = Array.isArray(body['permissions'])
           ? body['permissions'].filter((one): one is FederationPermission => one === 'read' || one === 'contribute')
           : ['read'] satisfies FederationPermission[];
-        send(response, 201, issueFederationInvitation(store, space, who.participant, permissions, expiresAt));
+        const pairwiseLink = typeof body['pairwiseLink'] === 'string' && body['pairwiseLink'] !== ''
+          ? body['pairwiseLink'] : null;
+        send(response, 201, issueFederationInvitation(
+          store, space, who.participant, permissions, expiresAt, pairwiseLink,
+        ));
       } catch (error) {
         send(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }
@@ -5669,7 +5701,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const slug = typeof body['slug'] === 'string' ? body['slug'] : '';
         const secret = typeof body['secret'] === 'string' ? body['secret'] : '';
         if (sourceOrigin === '' || slug === '' || secret === '') throw new Error('origen, superficie e invitación son obligatorios');
-        const subscription = await followFederatedSurface({ store, objectsRoot, sourceOrigin, slug, secret });
+        const subscription = await followFederatedSurface({ store, objectsRoot, sourceOrigin, slug, secret,
+          localParticipant: graph.owner });
         send(response, 201, { subscription, pages: replicaPages(store, subscription.id) });
       } catch (error) {
         send(response, 409, { error: error instanceof Error ? error.message : String(error) });

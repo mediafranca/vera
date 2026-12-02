@@ -239,6 +239,7 @@ export interface FederatedReplicaView {
   subscription: {
     id: string; sourceOrigin: string; sourceInstance: string; sourceSlug: string; sourceName: string;
     permissions: Array<'read' | 'contribute'>;
+    identity: { relationship: string; localSubject: string; remoteSubject: string; participant: string } | null;
     status: 'active' | 'stopped' | 'withdrawn'; freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
     observedCursor: number; lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
     createdAt: number;

@@ -230,6 +230,23 @@ contract SovereignSubscription {
         -- que identifica a la persona que la porta. Vincular la misma persona
         -- entre dos Veras es otro acto, explícito y revocable.
 
+    @invariant ATargetedInvitationUsesThePairwiseHumanLink
+        -- Cuando la fuente dirige una invitación a una persona conocida en ambas
+        -- Veras, el sobre nombra el vínculo pareado activo y la receptora exige
+        -- su extremo local correspondiente. El nombre sólo ayuda a reconocer la
+        -- intención; nunca sustituye la prueba ni el consentimiento humano.
+
+    @invariant ConfirmedHumanContinuityDoesNotDuplicateThePerson
+        -- Una contribución que vuelve por el vínculo pareado se atribuye al
+        -- participante canónico ya existente en la fuente. Vera conserva aparte
+        -- la instancia, el participante y el sujeto remoto que la originaron; no
+        -- crea una segunda persona ni reescribe la procedencia federada.
+
+    @invariant RevokedPairwiseIdentityCannotDowngradeToBearerIdentity
+        -- Si el vínculo pareado dejó de estar activo, la invitación dirigida deja
+        -- de resolver y la suscripción no continúa como capacidad anónima. Volver
+        -- a colaborar requiere otro acto explícito y verificable.
+
     @invariant CachedReadingNeverPretendsToBeCurrent
         -- Una copia retenida sigue siendo legible durante una desconexión sólo
         -- con su última revisión comprobada y un estado de frescura visible. El

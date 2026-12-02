@@ -56,6 +56,7 @@ export interface SurfaceSnapshot {
   version: typeof FEDERATION_WIRE_VERSION;
   invitation: string;
   permissions?: FederationPermission[];
+  identity?: FederationIdentityBinding | null;
   capturedAt: number;
   manifest: SurfaceManifest;
   pages: ReplicaPage[];
@@ -66,6 +67,7 @@ export interface SurfaceChanges {
   version: typeof FEDERATION_WIRE_VERSION;
   invitation: string;
   permissions?: FederationPermission[];
+  identity?: FederationIdentityBinding | null;
   checkedAt: number;
   fromCursor: number;
   toCursor: number;
@@ -80,6 +82,8 @@ export interface FederationInvitation {
   spaceId: string;
   issuedBy: string;
   permissions: FederationPermission[];
+  identityRequired: boolean;
+  identity: FederationIdentityBinding | null;
   status: 'active' | 'revoked' | 'expired';
   issuedAt: number;
   expiresAt: number;
@@ -87,10 +91,22 @@ export interface FederationInvitation {
   lastUsedAt: number | null;
 }
 
+export interface FederationIdentityBinding {
+  link: string;
+  relationship: string;
+  localParticipant: string;
+  localParticipantName: string;
+  localSubject: string;
+  remoteVera: string;
+  remoteParticipant: string;
+  remoteSubject: string;
+}
+
 interface InvitationRow {
   id: string;
   space_id: string;
   issued_by: string;
+  pairwise_link_id: string | null;
   permissions: string;
   status: FederationInvitation['status'];
   issued_at: number;
@@ -99,11 +115,37 @@ interface InvitationRow {
   last_used_at: number | null;
 }
 
-const invitationOf = (row: InvitationRow): FederationInvitation => ({
+function federationIdentityBinding(store: Store, link: string | null): FederationIdentityBinding | null {
+  if (link === null) return null;
+  const row = store.db.prepare(`SELECT link.id,link.relationship_id,link.participant_id,p.name,
+      link.local_subject,link.remote_vera,link.remote_participant,link.remote_subject
+    FROM pairwise_human_identity_links link JOIN participants p ON p.id=link.participant_id
+    WHERE link.graph_id=? AND link.id=? AND link.status='active'`).get(store.graphId, link) as {
+      id: string; relationship_id: string; participant_id: string; name: string; local_subject: string;
+      remote_vera: string; remote_participant: string; remote_subject: string;
+    } | undefined;
+  if (row === undefined) return null;
+  return { link: row.id, relationship: row.relationship_id, localParticipant: row.participant_id,
+    localParticipantName: row.name, localSubject: row.local_subject, remoteVera: row.remote_vera,
+    remoteParticipant: row.remote_participant, remoteSubject: row.remote_subject };
+}
+
+export function federationIdentityLinks(store: Store): FederationIdentityBinding[] {
+  const ids = store.db.prepare(`SELECT id FROM pairwise_human_identity_links
+    WHERE graph_id=? AND status='active' ORDER BY linked_at DESC,id`).all(store.graphId) as Array<{ id: string }>;
+  return ids.flatMap(({ id }) => {
+    const binding = federationIdentityBinding(store, id);
+    return binding === null ? [] : [binding];
+  });
+}
+
+const invitationOf = (store: Store, row: InvitationRow): FederationInvitation => ({
   id: row.id,
   spaceId: row.space_id,
   issuedBy: row.issued_by,
   permissions: readPermissions(row.permissions),
+  identityRequired: row.pairwise_link_id !== null,
+  identity: federationIdentityBinding(store, row.pairwise_link_id),
   status: row.status,
   issuedAt: row.issued_at,
   expiresAt: row.expires_at,
@@ -117,6 +159,7 @@ export function issueFederationInvitation(
   issuedBy: string,
   permissions: FederationPermission[] = ['read'],
   expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000,
+  pairwiseLink: string | null = null,
 ): { invitation: FederationInvitation; secret: string } {
   if (space.status === 'withdrawn') throw new Error('la superficie fue retirada de la federación');
   const now = Date.now();
@@ -125,16 +168,17 @@ export function issueFederationInvitation(
   const secret = `vera_follow_${randomBytes(32).toString('base64url')}`;
   const granted = [...new Set<FederationPermission>(['read', ...permissions])]
     .filter((permission): permission is FederationPermission => permission === 'read' || permission === 'contribute');
+  if (pairwiseLink !== null && federationIdentityBinding(store, pairwiseLink) === null) {
+    throw new Error('el vínculo humano pareado no existe o fue revocado');
+  }
   store.db.prepare(`INSERT INTO federation_invitations
-    (id,space_id,issued_by,permissions,secret_digest,status,issued_at,expires_at,revoked_at,last_used_at)
-    VALUES (?,?,?,?,?,'active',?,?,NULL,NULL)`).run(
-    id, space.id, issuedBy, granted.join(','), digestOf(secret), now, expiresAt,
+    (id,space_id,issued_by,pairwise_link_id,permissions,secret_digest,status,issued_at,expires_at,revoked_at,last_used_at)
+    VALUES (?,?,?,?,?,?,'active',?,?,NULL,NULL)`).run(
+    id, space.id, issuedBy, pairwiseLink, granted.join(','), digestOf(secret), now, expiresAt,
   );
-  return {
-    secret,
-    invitation: { id, spaceId: space.id, issuedBy, permissions: granted, status: 'active', issuedAt: now,
-      expiresAt, revokedAt: null, lastUsedAt: null },
-  };
+  const invitation = invitationOf(store, store.db.prepare('SELECT * FROM federation_invitations WHERE id=?')
+    .get(id) as unknown as InvitationRow);
+  return { secret, invitation };
 }
 
 export function federationInvitations(store: Store, spaceId?: string): FederationInvitation[] {
@@ -142,7 +186,7 @@ export function federationInvitations(store: Store, spaceId?: string): Federatio
     ? store.db.prepare('SELECT * FROM federation_invitations ORDER BY issued_at DESC').all()
     : store.db.prepare('SELECT * FROM federation_invitations WHERE space_id=? ORDER BY issued_at DESC').all(spaceId)
   ) as unknown as InvitationRow[];
-  return rows.map(invitationOf);
+  return rows.map((row) => invitationOf(store, row));
 }
 
 export function revokeFederationInvitation(store: Store, id: string): FederationInvitation | null {
@@ -150,7 +194,7 @@ export function revokeFederationInvitation(store: Store, id: string): Federation
   const changed = store.db.prepare(`UPDATE federation_invitations
     SET status='revoked',revoked_at=? WHERE id=? AND status='active'`).run(now, id);
   if (Number(changed.changes) === 0) return null;
-  return invitationOf(store.db.prepare('SELECT * FROM federation_invitations WHERE id=?').get(id) as unknown as InvitationRow);
+  return invitationOf(store, store.db.prepare('SELECT * FROM federation_invitations WHERE id=?').get(id) as unknown as InvitationRow);
 }
 
 export function resolveFederationInvitation(
@@ -167,7 +211,9 @@ export function resolveFederationInvitation(
     return null;
   }
   store.db.prepare('UPDATE federation_invitations SET last_used_at=? WHERE id=?').run(now, row.id);
-  return { ...invitationOf(row), lastUsedAt: now };
+  const invitation = invitationOf(store, row);
+  if (invitation.identityRequired && invitation.identity === null) return null;
+  return { ...invitation, lastUsedAt: now };
 }
 
 function selection(graph: VeraGraph, space: SharedSpace): ReadonlySet<string> {
@@ -209,6 +255,7 @@ export function snapshotForSurface(input: {
     version: FEDERATION_WIRE_VERSION,
     invitation: input.invitation.id,
     permissions: input.invitation.permissions,
+    identity: input.invitation.identity,
     capturedAt: Date.now(),
     manifest,
     pages: manifest.pages.map((page) => replicaPage(input.graph, manifest, page.id)),
@@ -242,6 +289,7 @@ export function changesForSurface(input: {
     version: FEDERATION_WIRE_VERSION,
     invitation: input.invitation.id,
     permissions: input.invitation.permissions,
+    identity: input.invitation.identity,
     checkedAt: Date.now(),
     fromCursor: input.after,
     toCursor: Math.max(input.after, manifest.revision.cursor),
@@ -261,6 +309,10 @@ interface SubscriptionRow {
   source_slug: string;
   source_name: string;
   invitation_id: string;
+  identity_relationship: string | null;
+  local_identity_subject: string | null;
+  remote_identity_subject: string | null;
+  local_identity_participant: string | null;
   permissions: string;
   status: 'active' | 'stopped' | 'withdrawn';
   freshness: 'current' | 'stale' | 'unreachable' | 'revoked';
@@ -282,6 +334,7 @@ export interface FederationSubscription {
   sourceSlug: string;
   sourceName: string;
   invitationId: string;
+  identity: { relationship: string; localSubject: string; remoteSubject: string; participant: string } | null;
   permissions: FederationPermission[];
   status: SubscriptionRow['status'];
   freshness: SubscriptionRow['freshness'];
@@ -315,6 +368,13 @@ const subscriptionOf = (row: SubscriptionRow): FederationSubscription => ({
   sourceSlug: row.source_slug,
   sourceName: row.source_name,
   invitationId: row.invitation_id,
+  identity: row.identity_relationship === null || row.local_identity_subject === null ||
+      row.remote_identity_subject === null || row.local_identity_participant === null ? null : {
+        relationship: row.identity_relationship,
+        localSubject: row.local_identity_subject,
+        remoteSubject: row.remote_identity_subject,
+        participant: row.local_identity_participant,
+      },
   permissions: readPermissions(row.permissions),
   status: row.status,
   freshness: row.freshness,
@@ -425,6 +485,7 @@ function replaceReplica(store: Store, subscription: string, manifest: SurfaceMan
 
 export async function followFederatedSurface(input: {
   store: Store; objectsRoot: string | null; sourceOrigin: string; slug: string; secret: string;
+  localParticipant: string | null;
 }): Promise<FederationSubscription> {
   const origin = canonicalOrigin(input.sourceOrigin);
   const slug = input.slug.trim();
@@ -432,6 +493,29 @@ export async function followFederatedSurface(input: {
   const snapshot = await remoteJson<SurfaceSnapshot>(origin,
     `/federation/surfaces/${encodeURIComponent(slug)}/snapshot`, input.secret);
   validateSnapshot(snapshot);
+  const paired = (() => {
+    if (snapshot.identity == null) return null;
+    if (input.localParticipant === null) throw new Error('la invitación pareada necesita una persona local');
+    const localVera = input.store.db.prepare('SELECT federation_id FROM instances WHERE graph_id=?')
+      .get(input.store.graphId) as { federation_id: string } | undefined;
+    if (localVera?.federation_id !== snapshot.identity.remoteVera ||
+      snapshot.identity.remoteParticipant !== input.localParticipant) {
+      throw new Error('la invitación pareada está dirigida a otra persona o a otra VERA');
+    }
+    const link = input.store.db.prepare(`SELECT relationship_id,participant_id,local_subject,remote_vera,
+        remote_participant,remote_subject FROM pairwise_human_identity_links
+      WHERE graph_id=? AND relationship_id=? AND participant_id=? AND status='active'`).get(
+      input.store.graphId, snapshot.identity.relationship, input.localParticipant,
+    ) as { relationship_id: string; participant_id: string; local_subject: string; remote_vera: string;
+      remote_participant: string; remote_subject: string } | undefined;
+    if (link === undefined || link.local_subject !== snapshot.identity.remoteSubject ||
+      link.remote_vera !== snapshot.manifest.source.instance ||
+      link.remote_participant !== snapshot.identity.localParticipant ||
+      link.remote_subject !== snapshot.identity.localSubject) {
+      throw new Error('la identidad pareada de la invitación no coincide con esta persona');
+    }
+    return link;
+  })();
   const known = input.store.db.prepare(`SELECT * FROM federation_subscriptions
     WHERE source_instance=? AND source_surface=?`).get(
     snapshot.manifest.source.instance, snapshot.manifest.surface.id,
@@ -450,10 +534,12 @@ export async function followFederatedSurface(input: {
     const permissions = snapshot.permissions ?? ['read'];
     input.store.db.prepare(`INSERT INTO federation_subscriptions
       (id,source_origin,source_instance,source_graph,source_surface,source_slug,source_name,invitation_id,
+       identity_relationship,local_identity_subject,remote_identity_subject,local_identity_participant,
        permissions,status,freshness,observed_cursor,observed_operation,manifest_digest,last_checked_at,last_success_at,last_error,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,'active','current',?,?,?,?,?,NULL,?)`).run(
+      VALUES (?,?,?,?,?,?,?,?,?,?,?, ?,?,'active','current',?,?,?,?,?,NULL,?)`).run(
       id, origin, manifest.source.instance, manifest.source.graph, manifest.surface.id, manifest.surface.slug,
-      manifest.surface.name, snapshot.invitation, permissions.join(','), manifest.revision.cursor, manifest.revision.operation,
+      manifest.surface.name, snapshot.invitation, paired?.relationship_id ?? null, paired?.local_subject ?? null,
+      paired?.remote_subject ?? null, paired?.participant_id ?? null, permissions.join(','), manifest.revision.cursor, manifest.revision.operation,
       manifest.digest.value, now, now, now,
     );
     input.store.db.prepare(`INSERT INTO federation_subscription_secrets (subscription_id,secret,saved_at,last_used_at)
@@ -641,6 +727,9 @@ export function queueFederatedProposal(input: {
   if (!subscription.permissions.includes('contribute')) {
     throw new Error('esta invitación federada no concede contribuciones');
   }
+  if (subscription.identity !== null && subscription.identity.participant !== input.contributor.id) {
+    throw new Error('la contribución debe firmarla la persona vinculada a esta suscripción');
+  }
   const replica = input.store.db.prepare(`SELECT source_revision,content FROM federated_replica_blocks
     WHERE subscription_id=? AND source_block_id=?`).get(subscription.id, input.block) as
     { source_revision: string | null; content: string } | undefined;
@@ -711,7 +800,11 @@ export async function deliverFederatedProposalOutbox(input: {
           content: row.proposed_content,
           purpose: row.purpose,
           contributor: { instance: row.contributor_instance, participant: row.contributor_id,
-            name: row.contributor_name, kind: row.contributor_kind },
+            name: row.contributor_name, kind: row.contributor_kind,
+            ...(subscription.identity === null ? {} : {
+              relationship: subscription.identity.relationship,
+              subject: subscription.identity.localSubject,
+            }) },
         },
       },
     );
@@ -813,6 +906,15 @@ export async function refreshFederatedSurface(input: {
     if (changes.manifest.source.instance !== current.sourceInstance ||
       changes.manifest.surface.id !== current.sourceSurface || changes.fromCursor !== current.observedCursor) {
       throw new Error('la actualización no pertenece a esta suscripción');
+    }
+    if ((current.identity === null) !== (changes.identity == null) ||
+      (current.identity !== null && changes.identity != null && (
+        changes.identity.relationship !== current.identity.relationship ||
+        changes.identity.localSubject !== current.identity.remoteSubject ||
+        changes.identity.remoteSubject !== current.identity.localSubject ||
+        changes.identity.remoteParticipant !== current.identity.participant
+      ))) {
+      throw new Error('la identidad pareada de la superficie cambió');
     }
     if (changes.toCursor < changes.manifest.revision.cursor || changes.operations.some((operation) =>
       operation.sequence <= changes.fromCursor || operation.sequence > changes.manifest.revision.cursor)) {

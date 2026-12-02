@@ -2010,6 +2010,44 @@ const addFederationProposalOutbox: Migration = {
   },
 };
 
+/** 56 — identidad humana pareada en invitaciones, suscripciones y propuestas. */
+const bindFederatedHumanIdentity: Migration = {
+  version: 56,
+  name: 'identidad humana pareada en federación',
+  apply(db) {
+    const hasTable = (name: string): boolean => Boolean(db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
+    ).get(name));
+    if (hasTable('federation_invitations')) {
+      const invitationColumns = db.prepare('PRAGMA table_info(federation_invitations)').all() as Array<{ name: string }>;
+      if (!invitationColumns.some((column) => column.name === 'pairwise_link_id')) {
+        db.exec('ALTER TABLE federation_invitations ADD COLUMN pairwise_link_id TEXT REFERENCES pairwise_human_identity_links(id)');
+      }
+    }
+    if (hasTable('federation_subscriptions')) {
+      const subscriptionColumns = db.prepare('PRAGMA table_info(federation_subscriptions)').all() as Array<{ name: string }>;
+      for (const [name, declaration] of [
+        ['identity_relationship', 'TEXT'],
+        ['local_identity_subject', 'TEXT'],
+        ['remote_identity_subject', 'TEXT'],
+        ['local_identity_participant', 'TEXT REFERENCES participants(id)'],
+      ] as const) {
+        if (!subscriptionColumns.some((column) => column.name === name)) {
+          db.exec(`ALTER TABLE federation_subscriptions ADD COLUMN ${name} ${declaration}`);
+        }
+      }
+    }
+    if (hasTable('shared_proposals')) db.exec(`CREATE TABLE IF NOT EXISTS shared_proposal_federated_origins (
+      proposal_id TEXT PRIMARY KEY REFERENCES shared_proposals (id) ON DELETE CASCADE,
+      relationship_id TEXT NOT NULL,
+      source_instance TEXT NOT NULL,
+      source_participant TEXT NOT NULL,
+      source_subject TEXT NOT NULL,
+      recorded_at INTEGER NOT NULL
+    ) STRICT`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2066,6 +2104,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addFederatedContributions,
   addFederationConvergenceReceipts,
   addFederationProposalOutbox,
+  bindFederatedHumanIdentity,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

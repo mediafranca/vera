@@ -74,6 +74,15 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /parsed\['schema'\] !== 'vera\.follow-invitation'/);
   });
 
+  it('confirma el vínculo humano pareado y conserva la procedencia remota', () => {
+    assert.match(settings, /Identidad humana invitada/);
+    assert.match(settings, /sharingRequest\('\/federation\/identity-links'\)/);
+    assert.match(settings, /pairwiseLink: identity\.value \|\| null/);
+    assert.match(settings, /identity: made\.invitation\.identity/);
+    assert.match(settings, /VERA comprobará el vínculo antes de seguir/);
+    assert.match(settings, /firmada en \$\{proposal\.federatedOrigin\.instance\}/);
+  });
+
   it('hace visible origen, cursor, frescura y estado de la réplica', () => {
     assert.match(settings, /Fuente \$\{subscription\.sourceOrigin\} · cursor \$\{subscription\.observedCursor\}/);
     assert.match(settings, /Reconciliar ahora/);

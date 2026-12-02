@@ -33,6 +33,7 @@ export interface SharedProposal {
   targetRevision: string | null; originalContent: string | null;
   status: 'awaiting_review' | 'accepted' | 'rejected'; proposedAt: number;
   reviewedBy: string | null; reviewedAt: number | null;
+  federatedOrigin: { relationship: string; instance: string; participant: string; subject: string } | null;
 }
 
 const secret = (prefix: string): string => `${prefix}${randomBytes(32).toString('base64url')}`;
@@ -213,13 +214,17 @@ export function administrationOf(store: Store, space: SharedSpace,
 
 export function proposalsForSpace(store: Store, space: SharedSpace): SharedProposal[] {
   return (store.db.prepare(`SELECT q.id,q.page_id,q.author_id,p.name AS author_name,q.origin_id,q.channel,
-      q.change_json,q.target_revision,q.original_content,q.status,q.proposed_at,q.reviewed_by,q.reviewed_at
+      q.change_json,q.target_revision,q.original_content,q.status,q.proposed_at,q.reviewed_by,q.reviewed_at,
+      remote.relationship_id,remote.source_instance,remote.source_participant,remote.source_subject
     FROM shared_proposals q JOIN participants p ON p.id=q.author_id
+    LEFT JOIN shared_proposal_federated_origins remote ON remote.proposal_id=q.id
     WHERE q.space_id=? ORDER BY q.proposed_at DESC,q.id`).all(space.id) as any[]).map((row) => ({
       id: row.id, page: row.page_id, author: row.author_id, authorName: row.author_name,
       originId: row.origin_id, channel: row.channel, change: JSON.parse(row.change_json), status: row.status,
       targetRevision: row.target_revision, originalContent: row.original_content,
       proposedAt: row.proposed_at, reviewedBy: row.reviewed_by, reviewedAt: row.reviewed_at,
+      federatedOrigin: row.relationship_id == null ? null : { relationship: row.relationship_id,
+        instance: row.source_instance, participant: row.source_participant, subject: row.source_subject },
     }));
 }
 
@@ -240,7 +245,7 @@ export function createSharedProposal(store: Store, space: SharedSpace, author: s
   }
   return { id: proposalId, page, author, authorName: '', originId, channel, change,
     targetRevision: revision?.target ?? null, originalContent: revision?.original ?? null,
-    status: 'awaiting_review', proposedAt, reviewedBy: null, reviewedAt: null };
+    status: 'awaiting_review', proposedAt, reviewedBy: null, reviewedAt: null, federatedOrigin: null };
 }
 
 export function sharedProposal(store: Store, space: SharedSpace, proposal: string): SharedProposal | null {

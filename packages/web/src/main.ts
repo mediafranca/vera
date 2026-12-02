@@ -2308,7 +2308,7 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
       ? `Réplica de ${view.subscription.sourceName} · contribuciones sujetas a revisión`
       : `Sólo lectura · réplica de ${view.subscription.sourceName}`;
     const facts = document.createElement('span');
-    facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${view.subscription.freshness}`;
+    facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${view.subscription.freshness}${view.subscription.identity === null ? '' : ` · identidad pareada ${view.subscription.identity.participant}`}`;
     const back = document.createElement('a'); back.className = 'settings-action'; back.href = '/compartir';
     back.textContent = 'Gobernar superficie';
     custody.append(label, facts, back); host.prepend(custody);
