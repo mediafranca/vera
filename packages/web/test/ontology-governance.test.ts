@@ -59,7 +59,7 @@ describe('gobierno ontológico facetado', () => {
 
   it('edita rótulos multilingües sin cambiar la identidad del bloque', () => {
     assert.match(governing, /function labelsSays/);
-    assert.match(governing, /es: nombre · en: name/);
+    assert.match(governing, /es: nombre; en: name/);
     assert.match(governing, /currentKeys\[language\] \?\? `rótulo \$\{language\}`/);
     assert.match(governing, /api\.submitCanonicalBatch\(changes\.map/);
     assert.match(governing, /\['Objeto', 'Rótulos', 'Propiedades'/);

@@ -134,7 +134,7 @@ function labelsSays(labels: Readonly<Record<string, string>>): string {
   return Object.entries(labels)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([language, label]) => `${language}: ${label}`)
-    .join(' · ');
+    .join('; ');
 }
 
 /**
@@ -289,7 +289,7 @@ export async function renderGoverning(
   /**
    * Corrige los nombres visibles sin tocar la identidad estable del bloque.
    *
-   * La celda acepta `es: Persona · en: Person`. Conservamos la clave exacta que
+   * La celda acepta `es: Persona; en: Person`. Conservamos la clave exacta que
    * ya estaba escrita (`rótulo es`, `label en`, etc.) al quitar un idioma; al
    * crear uno nuevo usamos la forma canónica española del metamodelo.
    */
@@ -302,7 +302,7 @@ export async function renderGoverning(
     for (const part of next.split(/[·;]/u).map((one) => one.trim()).filter(Boolean)) {
       const match = /^([a-z]{2,3}(?:-[A-Za-z0-9]+)*)\s*:\s*(.+)$/u.exec(part);
       if (match === null) {
-        void veraAlert('Escribe cada rótulo como «es: nombre · en: name». No se cambió nada.');
+        void veraAlert('Escribe cada rótulo como «es: nombre; en: name». No se cambió nada.');
         return false;
       }
       const language = match[1]!.toLowerCase();
