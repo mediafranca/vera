@@ -53,6 +53,35 @@ export function configurationField(
   return field;
 }
 
+/**
+ * Un valor que explica estado derivado sin fingir que puede editarse.
+ *
+ * Un control deshabilitado sigue pareciendo un control y obliga a descubrir
+ * por qué no responde. Los valores calculados por VERA se leen como texto;
+ * sólo lo efectivo se representa con input, select o textarea.
+ */
+export function configurationValue(
+  label: string,
+  value: string,
+  note?: string,
+): HTMLDivElement {
+  const field = document.createElement('div');
+  field.className = 'configuration-field configuration-derived-value';
+  const heading = document.createElement('span');
+  heading.className = 'configuration-field-heading';
+  const name = document.createElement('span'); name.textContent = label;
+  heading.append(name, configurationState('derived'));
+  const output = document.createElement('p');
+  output.className = 'configuration-value';
+  output.textContent = value;
+  field.append(heading, output);
+  if (note !== undefined) {
+    const explanation = document.createElement('small'); explanation.textContent = note;
+    field.append(explanation);
+  }
+  return field;
+}
+
 export function createConfigurationSurface(
   host: HTMLElement,
   options: ConfigurationSurfaceOptions,
