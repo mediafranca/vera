@@ -129,6 +129,15 @@ describe('arquitectura de configuración', () => {
     assert.match(main, /focus\(\{ preventScroll: true \}\)/);
   });
 
+  it('actualiza espacios compartidos sin volver arriba ni releer el catálogo completo', () => {
+    assert.match(settings, /sharingPageCatalogues = new WeakMap/);
+    assert.match(settings, /host\.closest<HTMLElement>\('#text'\)/);
+    assert.match(settings, /details\[data-sharing-key\]/);
+    assert.match(settings, /host\.replaceChildren\(next\)/);
+    assert.match(settings, /state\.scrollContainer\.scrollTop = state\.scrollTop/);
+    assert.match(settings, /sharingPageCatalogues\.has\(host\)[\s\S]*Promise\.resolve/);
+  });
+
   it('reúne identidad, materiales y continuidad en Biblioteca', () => {
     assert.match(settings, /async function drawLibrary[\s\S]*drawDesktopUpdates[\s\S]*drawInstanceConfiguration[\s\S]*drawPortability/);
     assert.doesNotMatch(settings, /function drawSystem/);

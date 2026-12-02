@@ -3213,6 +3213,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         ? null : resolveFederationInvitation(store, secret, space.id);
       if (space === null) { send(response, 404, { error: 'la superficie no existe' }); return; }
       if (invitation === null) { send(response, 401, { error: 'la invitación federada no está vigente' }); return; }
+      // Una suscripción existente debe poder observar el manifiesto retirado y
+      // purgar su réplica. Una suscripción nueva jamás nace desde contenido que
+      // la fuente ya retiró.
+      if (parts[4] === 'snapshot' && space.status === 'withdrawn') {
+        send(response, 410, { error: 'la superficie fue retirada por la fuente' }); return;
+      }
       try {
         if (parts[4] === 'snapshot') {
           send(response, 200, snapshotForSurface({ store, graph, space, invitation })); return;
