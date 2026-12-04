@@ -8,6 +8,7 @@ import {
   governanceNodeSize,
   reflectOntologyChange,
 } from '../src/ontology-governance-map.ts';
+import { planPropertyAxiom } from '../src/ontology-axioms.ts';
 
 const ontology: OntologyView = {
   objects: [
@@ -37,6 +38,7 @@ const table = readFileSync(new URL('../src/table.ts', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const map = readFileSync(new URL('../src/ontology-governance-map.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const axioms = readFileSync(new URL('../src/ontology-axioms.ts', import.meta.url), 'utf8');
 
 describe('gobierno ontológico facetado', () => {
   it('conserva las tres páginas rectoras como facetas operativas', () => {
@@ -48,6 +50,53 @@ describe('gobierno ontológico facetado', () => {
     assert.match(styles, /governing-facet\.selected[\s\S]*?color-mix\(in srgb, var\(--ontology-kind\)/);
     assert.match(readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8'),
       /header\.after\(facets\)/);
+  });
+
+  it('añade Axiomas como notación derivada y no como cuarta página rectora', () => {
+    assert.match(governing, /axiomTab\.textContent = 'Axiomas'/);
+    assert.match(governing, /renderOntologyAxioms\(said\)/);
+    assert.doesNotMatch(governing, /key: 'axioms'.*mode: 'rectora'/s);
+    assert.match(axioms, /constructor de axioma/);
+    assert.match(axioms, /Agregar a la ontología/);
+    assert.match(styles, /ontology-axiom-pill\[data-status='novel'\]/);
+  });
+
+  it('trata un axioma existente como no-op visible', () => {
+    const plan = planPropertyAxiom(ontology, {
+      objectName: 'Persona', many: false, propertyName: 'nombre',
+      target: { kind: 'field', value: 'texto' },
+    }, { objects: 'objects-page', properties: 'properties-page' }, {
+      object: 'new-object', property: 'new-property',
+    });
+    assert.equal(plan.state, 'existing');
+    assert.equal(plan.changes.length, 0);
+    assert.match(plan.reason ?? '', /ya pertenece/);
+  });
+
+  it('compila un axioma nuevo como lote canónico de objeto y propiedad', () => {
+    const plan = planPropertyAxiom(ontology, {
+      objectName: 'Banda musical', many: true, propertyName: 'integrantes',
+      target: { kind: 'object', value: 'Persona' },
+    }, { objects: 'objects-page', properties: 'properties-page' }, {
+      object: 'new-object', property: 'new-property',
+    });
+    assert.equal(plan.state, 'novel');
+    assert.ok(plan.changes.some((one) => one.kind === 'create_block' && one.stableId === 'new-object'));
+    assert.ok(plan.changes.some((one) => one.kind === 'create_block' && one.stableId === 'new-property'));
+    assert.ok(plan.changes.some((one) => one.kind === 'set_property' && one.block === 'new-property' && one.propertyKey === 'rango' && one.propertyValue === 'Persona'));
+    assert.ok(plan.changes.some((one) => one.kind === 'set_property' && one.block === 'new-object' && one.propertyKey === 'propiedades'));
+  });
+
+  it('bloquea una frase que contradice la cardinalidad gobernada', () => {
+    const plan = planPropertyAxiom(ontology, {
+      objectName: 'Persona', many: true, propertyName: 'nombre',
+      target: { kind: 'field', value: 'texto' },
+    }, { objects: 'objects-page', properties: 'properties-page' }, {
+      object: 'new-object', property: 'new-property',
+    });
+    assert.equal(plan.state, 'conflicting');
+    assert.equal(plan.changes.length, 0);
+    assert.match(plan.reason ?? '', /cardinalidad/);
   });
 
   it('trata renombrar una propiedad como migración previsualizada y atómica', () => {

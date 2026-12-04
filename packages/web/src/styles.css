@@ -6168,6 +6168,7 @@ body.settings-open #text {
 .governing-facet.facet-objects { --ontology-kind: var(--link-in); }
 .governing-facet.facet-properties { --ontology-kind: var(--warm); }
 .governing-facet.facet-relations { --ontology-kind: var(--accent); }
+.governing-facet.facet-axioms { --ontology-kind: var(--success); }
 
 .governing-facet:hover,
 .governing-facet:focus-visible {
@@ -6210,6 +6211,59 @@ body.settings-open #text {
   overscroll-behavior-inline: contain;
   scrollbar-gutter: stable;
 }
+
+.ontology-axioms {
+  max-width: 58rem;
+  padding: .35rem 0 1.5rem;
+}
+.ontology-axioms[hidden],
+.governing-declarations[hidden] { display: none; }
+.ontology-axioms header h2 { margin: 0 0 .25rem; font: 700 1.05rem/1.3 var(--font-ui); }
+.ontology-axioms header p { margin: 0 0 1rem; color: var(--text-dim); }
+.ontology-axiom-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  align-items: center;
+  padding: .85rem;
+  border: 1px solid var(--rule);
+  border-radius: .65rem;
+  background: var(--bg-raised);
+}
+.ontology-axiom-pill {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  padding: .16rem .45rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg);
+  font: 600 .86rem/1.2 var(--font-ui);
+}
+.ontology-axiom-pill[data-status='novel'] {
+  border-color: color-mix(in srgb, var(--success) 62%, var(--rule));
+  background: color-mix(in srgb, var(--success) 12%, var(--bg));
+}
+.ontology-axiom-pill[data-status='conflicting'] {
+  border-color: color-mix(in srgb, var(--warning) 62%, var(--rule));
+  background: color-mix(in srgb, var(--warning) 10%, var(--bg));
+}
+.ontology-axiom-pill[data-status='incomplete'] { border-style: dashed; color: var(--text-dim); }
+.ontology-axiom-pill input,
+.ontology-axiom-pill select {
+  width: auto;
+  max-width: 14rem;
+  min-width: 6rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: 0;
+}
+.ontology-axiom-pill.connector { border-color: transparent; background: transparent; padding-inline: .1rem; }
+.ontology-axiom-feedback { min-height: 1.5rem; margin-top: .75rem; color: var(--text-dim); }
+.ontology-axioms ul { margin: .25rem 0 .8rem 1.25rem; }
+.ontology-axioms > button { min-height: 2.35rem; }
 
 .governing-cols-2 { min-width: 32rem; }
 .governing-cols-3 { min-width: 42rem; }
