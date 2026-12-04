@@ -25,6 +25,7 @@ import { DEFAULT_PROPERTY_NAMES } from '@vera/core';
 import { api, type Change, type OntologyView } from './api.ts';
 import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import type { Choice } from './fields.ts';
+import { renderOntologyAxioms } from './ontology-axioms.ts';
 import {
   cellIn,
   chipsCell,
@@ -174,6 +175,10 @@ export async function renderGoverning(
   const nameEditors = new Map<string, EditableCellController>();
   const element = document.createElement('div');
   element.className = 'governing-tables';
+  const declarations = document.createElement('div');
+  declarations.className = 'governing-declarations';
+  const axioms = await renderOntologyAxioms(said);
+  axioms.hidden = true;
 
   /*
    * Un gobierno, tres páginas canónicas.
@@ -205,9 +210,34 @@ export async function renderGoverning(
     button.disabled = destination === undefined && facet.kind !== kind;
     if (destination !== undefined && facet.kind !== kind) {
       button.addEventListener('click', () => openFacet?.(destination.id));
+    } else if (facet.kind === kind) {
+      button.addEventListener('click', () => {
+        declarations.hidden = false;
+        axioms.hidden = true;
+        facets.querySelectorAll('button').forEach((one) => one.classList.remove('selected'));
+        button.classList.add('selected');
+        button.setAttribute('aria-current', 'page');
+      });
     }
     facets.append(button);
   }
+  const axiomTab = document.createElement('button');
+  axiomTab.type = 'button';
+  axiomTab.className = 'governing-facet facet-axioms';
+  axiomTab.textContent = 'Axiomas';
+  axiomTab.setAttribute('aria-current', 'false');
+  axiomTab.addEventListener('click', () => {
+    declarations.hidden = true;
+    axioms.hidden = false;
+    facets.querySelectorAll('button').forEach((one) => {
+      one.classList.remove('selected');
+      one.setAttribute('aria-current', 'false');
+    });
+    axiomTab.classList.add('selected');
+    axiomTab.setAttribute('aria-current', 'page');
+    axioms.querySelector<HTMLElement>('input, select')?.focus();
+  });
+  facets.append(axiomTab);
   element.append(facets);
 
   const mobileMirror = document.createElement('nav');
@@ -228,7 +258,7 @@ export async function renderGoverning(
     }));
   });
   mobileMirror.append(declaration, scheme);
-  element.append(mobileMirror);
+  element.append(mobileMirror, axioms, declarations);
 
   const sectionIn = (
     title: string | null,
@@ -237,7 +267,7 @@ export async function renderGoverning(
   ): TableBody =>
     // `governing-properties` marca las que se visten como declaraciones: la mono
     // atenuada en las columnas de estructura. Ver `section` y la hoja de estilos.
-    section(element, { title, note, headers, className: 'governing-properties', sortable: true });
+    section(declarations, { title, note, headers, className: 'governing-properties', sortable: true });
 
   /** Las propiedades declaradas, ofrecidas para constituir un objeto. */
   const declaredChoices: Choice[] = said.properties.map((one) => ({

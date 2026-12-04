@@ -105,6 +105,7 @@ enum NotationKind { text | map | sentence }
 enum DraftStatus { editing | valid | invalid | published | discarded }
 enum IssueSeverity { notice | warning | blocking }
 enum SentenceTokenStatus { existing | novel | conflicting | incomplete }
+enum SentencePattern { object_property_expectation }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -140,6 +141,7 @@ entity OntologyDraft {
 entity OntologySentenceDraft {
     governed: ontology/Ontology
     sentence: String
+    pattern: SentencePattern
     token_statuses: List<SentenceTokenStatus>
     original: List<DeclarationSnapshot>
     proposed: List<DeclarationSnapshot>
@@ -221,6 +223,7 @@ rule ParticipantProposesFromSentence {
     let meaning = meaning_of_sentence(sentence)
     let original = current_declarations(governed, meaning)
     let issues = validate_declarations(governed, meaning)
+    let pattern = sentence_pattern(sentence)
     let token_statuses = classify_sentence_tokens(governed, sentence)
 
     requires: exists membership
@@ -229,6 +232,7 @@ rule ParticipantProposesFromSentence {
     ensures: OntologySentenceDraft.created(
         governed: governed,
         sentence: sentence,
+        pattern: pattern,
         token_statuses: token_statuses,
         original: original,
         proposed: meaning,
@@ -350,6 +354,7 @@ surface RoundTripLibraryGovernment {
             draft.impact
         for sentence_draft in OntologySentenceDrafts where governed = governed:
             sentence_draft.sentence
+            sentence_draft.pattern
             sentence_draft.token_statuses
             sentence_draft.proposed
             sentence_draft.status
@@ -392,6 +397,27 @@ surface RoundTripLibraryGovernment {
         -- explícitos, por ejemplo «Una bitácora tiene una fecha» o «Una banda
         -- musical tiene varios integrantes que son personas». Antes de publicar,
         -- Vera muestra los bloques y propiedades canónicas que cambiarán.
+
+    @guarantee NaturalLanguageDoesNotRequireOntologyProgramming
+        -- La persona escribe nombres ordinarios o elige continuaciones ofrecidas
+        -- por autocompletado. Cada elección reduce las siguientes a conectores,
+        -- cardinalidades, tipos y rangos compatibles. La superficie nunca exige
+        -- conocer `campo::`, `rango::`, identificadores, sintaxis OWL/SHACL ni
+        -- otra notación de programación para formular un axioma válido.
+
+    @guarantee AxiomsIsADerivedFacetNotAFourthRectorPage
+        -- «Axiomas» aparece junto a Objetos, Propiedades y Relaciones, pero lee
+        -- y escribe esas tres páginas canónicas. No tiene página especial,
+        -- bloques privados ni historia separada; quitar la pestaña deja intacto
+        -- todo lo que haya declarado.
+
+    @guarantee TheFirstAxiomCutHasOneCompletePattern
+        -- El corte inicial implementa sólo `object_property_expectation`:
+        -- «[Objeto] tiene [una|varias] [propiedad] de tipo [dato|Objeto]».
+        -- Compila la expectativa del objeto y, cuando corresponde, crea o
+        -- completa la definición de la propiedad, su cardinalidad y su rango.
+        -- Subtipos, inversas y roles permanecen visibles como trabajo posterior;
+        -- la interfaz nunca finge aceptarlos mediante este patrón.
 
     @guarantee TheComposerShowsTheSemanticDeltaBeforeWriting
         -- Cada pieza seleccionable de la frase muestra además su estado: una
