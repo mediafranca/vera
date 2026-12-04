@@ -76,7 +76,7 @@ function draw(session: ExternalEditSession): void {
   const status = document.createElement('p');
   status.className = 'external-editing-status';
   const plan = subject.kind === 'page'
-    ? planExternalPageEdits(session.base, session.draft, page.blocks)
+    ? planExternalPageEdits(session.base, session.draft, page.blocks, page.id)
     : planExternalBlockEdit(
         session.base,
         session.draft,
@@ -88,7 +88,7 @@ function draw(session: ExternalEditSession): void {
     ? `Requiere atención: ${plan.reason}`
     : changed === 0
       ? 'El editor puede guardar este archivo. Vera todavía no tiene cambios que aceptar.'
-      : `${changed} ${changed === 1 ? 'bloque cambiado' : 'bloques cambiados'} · listo para aceptar como un lote.`;
+      : `${changed} ${changed === 1 ? 'cambio' : 'cambios'} · listo para aceptar como un lote.`;
 
   const actions = document.createElement('div');
   actions.className = 'external-editing-actions';

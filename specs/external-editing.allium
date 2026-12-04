@@ -5,7 +5,8 @@
 --   convertir el archivo de trabajo ni el editor externo en autoridad del grafo
 -- Includes: asociaciones locales por tipo, sesiones temporal-durables, manifiesto
 --   lateral, observación del borrador, aceptación explícita y atómica, descarte,
---   recuperación tras reinicio y divergencias llevadas al Registro de actividad
+--   creación inequívoca de bloques, recuperación tras reinicio y divergencias
+--   llevadas al Registro de actividad
 -- Excludes:
 --   - Edición externa de binarios como raster, audio o PDF
 --   - Sincronización permanente entre un archivo elegido por el usuario y el grafo
@@ -60,6 +61,13 @@ contract LinkedExternalEditing {
         -- Una página completa se reabsorbe como un único lote. Todas sus decisiones
         -- de divergencia se validan contra la misma revisión y se aplican juntas, o
         -- ninguna modifica el grafo.
+
+    @invariant NewBlocksReceiveIdentityAtAcceptance
+        -- Un bullet nuevo que puede distinguirse inequívocamente de todos los
+        -- bloques existentes se convierte en create_block dentro del lote. Vera
+        -- acuña su stable_id antes de enviarlo para que también pueda ser padre
+        -- de otros bloques nuevos. Si dos correspondencias son igualmente
+        -- plausibles, no adivina: exige conciliación.
 
     @invariant UnknownSourceSurvivesRoundTrip
         -- El editor puede previsualizar lo que entiende, pero conserva sintaxis,
@@ -299,6 +307,9 @@ rule AcceptExternalChangesAtomically {
     @guidance
         -- Si el grafo avanzó desde la última revisión, Vera recalcula antes de
         -- aplicar. No acepta un prefijo ni deja media página actualizada.
+        -- En este corte el lote puede editar bloques existentes y crear bloques
+        -- nuevos, incluso anidados. Quitar, mover, reparentar o cambiar
+        -- propiedades desde el archivo continúa requiriendo conciliación.
 }
 
 rule RejectStaleAcceptance {
