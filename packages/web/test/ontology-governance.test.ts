@@ -8,7 +8,7 @@ import {
   governanceNodeSize,
   reflectOntologyChange,
 } from '../src/ontology-governance-map.ts';
-import { planPropertyAxiom } from '../src/ontology-axioms.ts';
+import { compatibleAxiomTargets, planPropertyAxiom } from '../src/ontology-axioms.ts';
 
 const ontology: OntologyView = {
   objects: [
@@ -71,6 +71,17 @@ describe('gobierno ontológico facetado', () => {
     assert.equal(plan.state, 'existing');
     assert.equal(plan.changes.length, 0);
     assert.match(plan.reason ?? '', /ya pertenece/);
+  });
+
+  it('ofrece continuaciones naturales compatibles con la propiedad elegida', () => {
+    assert.deepEqual(compatibleAxiomTargets(ontology, 'nombre'), {
+      fields: ['texto'], objects: [],
+    });
+    const unknown = compatibleAxiomTargets(ontology, 'integrantes');
+    assert.ok(unknown.fields.includes('fecha'));
+    assert.deepEqual(unknown.objects, ['Persona', 'Unidad']);
+    assert.match(axioms, /elige una continuación…/);
+    assert.match(axioms, /una página de tipo/);
   });
 
   it('compila un axioma nuevo como lote canónico de objeto y propiedad', () => {

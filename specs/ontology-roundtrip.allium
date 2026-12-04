@@ -398,6 +398,13 @@ surface RoundTripLibraryGovernment {
         -- musical tiene varios integrantes que son personas». Antes de publicar,
         -- Vera muestra los bloques y propiedades canónicas que cambiarán.
 
+    @guarantee NaturalLanguageDoesNotRequireOntologyProgramming
+        -- La persona escribe nombres ordinarios o elige continuaciones ofrecidas
+        -- por autocompletado. Cada elección reduce las siguientes a conectores,
+        -- cardinalidades, tipos y rangos compatibles. La superficie nunca exige
+        -- conocer `campo::`, `rango::`, identificadores, sintaxis OWL/SHACL ni
+        -- otra notación de programación para formular un axioma válido.
+
     @guarantee AxiomsIsADerivedFacetNotAFourthRectorPage
         -- «Axiomas» aparece junto a Objetos, Propiedades y Relaciones, pero lee
         -- y escribe esas tres páginas canónicas. No tiene página especial,

@@ -31,6 +31,24 @@ export interface PropertyAxiomPlan {
 const same = (left: string, right: string): boolean =>
   left.trim().localeCompare(right.trim(), 'es', { sensitivity: 'base' }) === 0;
 
+export function compatibleAxiomTargets(
+  ontology: OntologyView,
+  propertyName: string,
+): { fields: string[]; objects: string[] } {
+  const declared = ontology.properties.find((one) => same(one.name, propertyName));
+  const fields = declared?.field !== null && declared?.field !== undefined
+    ? (declared.field === 'enlace' ? [] : [declared.field])
+    : FIELD_KINDS.filter((field) => field !== 'enlace');
+  const objects = declared?.field !== null && declared?.field !== undefined && declared.field !== 'enlace'
+    ? []
+    : declared?.field === 'enlace' && declared.range.length > 0
+      ? ontology.objects
+        .filter((object) => declared.range.some((range) => same(range, object.name)))
+        .map((object) => object.name)
+      : ontology.objects.map((object) => object.name);
+  return { fields: [...fields], objects };
+}
+
 export function planPropertyAxiom(
   ontology: OntologyView,
   input: PropertyAxiomInput,
@@ -170,15 +188,24 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   const targetPill = pill('target');
   const target = document.createElement('select');
   target.setAttribute('aria-label', 'tipo o rango de la propiedad');
-  target.append(new Option('elige…', ''));
-  const scalar = document.createElement('optgroup');
-  scalar.label = 'Tipo de dato';
-  for (const field of FIELD_KINDS) scalar.append(new Option(field, `field:${field}`));
-  const objects = document.createElement('optgroup');
-  objects.label = 'Objeto referenciado';
-  for (const object of ontology.objects) objects.append(new Option(object.name, `object:${object.name}`));
-  target.append(scalar, objects);
   targetPill.append(target);
+
+  const fillTargets = (): void => {
+    const selected = target.value;
+    const admitted = compatibleAxiomTargets(ontology, propertyInput.value);
+    target.replaceChildren(new Option('elige una continuación…', ''));
+    const scalar = document.createElement('optgroup');
+    scalar.label = 'un valor como';
+    for (const field of admitted.fields) scalar.append(new Option(field, `field:${field}`));
+    if (scalar.childElementCount > 0) target.append(scalar);
+
+    const referenced = document.createElement('optgroup');
+    referenced.label = 'una página de tipo';
+    for (const object of admitted.objects) referenced.append(new Option(object, `object:${object}`));
+    if (referenced.childElementCount > 0) target.append(referenced);
+    if ([...target.options].some((option) => option.value === selected)) target.value = selected;
+  };
+  fillTargets();
 
   const objectList = document.createElement('datalist');
   objectList.id = 'ontology-axiom-objects';
@@ -233,7 +260,11 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     feedback.textContent = current.reason ?? (current.state === 'novel' ? 'Este axioma ampliará la ontología:' : '');
     apply.disabled = current.state !== 'novel';
   };
-  for (const control of [objectInput, quantity, propertyInput, target]) control.addEventListener('input', redraw);
+  for (const control of [objectInput, quantity, target]) control.addEventListener('input', redraw);
+  propertyInput.addEventListener('input', () => {
+    fillTargets();
+    redraw();
+  });
   apply.addEventListener('click', () => {
     if (current?.state !== 'novel') return;
     apply.disabled = true;
