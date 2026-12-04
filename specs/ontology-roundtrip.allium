@@ -2,11 +2,12 @@
 -- ontology-roundtrip.allium
 
 -- Scope: Gobierno reversible de la ontología de la biblioteca, enriqueciendo
---   las tres páginas rectoras (Objetos, Propiedades y Relaciones) con dos
---   equally authoritative notations: readable declarations and a spatial map
+--   las tres páginas rectoras (Objetos, Propiedades y Relaciones) con tres
+--   notaciones igualmente autoritativas: declaraciones legibles, un mapa
+--   espacial y frases ontológicas controladas
 -- Includes: Shared focus, proposals from either notation, validation, impact,
---   publication through Vera's canonical operation history, and lossless
---   projection back to both notations
+--   publicación por la historia canónica de operaciones de Vera y proyección
+--   reversible hacia las tres notaciones
 -- Excludes:
 --   - A fourth governing page, a parallel application or replacement routes
 --   - Layout algorithms and rendering technology
@@ -48,8 +49,10 @@ value ImpactSummary {
 contract RoundTripNotation {
     read_text: (governed: ontology/Ontology) -> String
     read_map: (governed: ontology/Ontology) -> String
+    read_sentences: (governed: ontology/Ontology) -> List<String>
     meaning_of_text: (text: String) -> DeclarationSnapshot
     meaning_of_gesture: (gesture: String) -> DeclarationSnapshot
+    meaning_of_sentence: (sentence: String) -> List<DeclarationSnapshot>
 
     @invariant TwoSurfacesOneMeaning
         -- A declaration selected or changed in one notation resolves to the
@@ -76,6 +79,21 @@ contract RoundTripNotation {
         -- biblioteca decidió reconocer. Page, Block, Operation, D4, ejecución,
         -- federación y demás piezas internas de Vera no aparecen por pertenecer
         -- al software ni pueden editarse desde esta superficie.
+
+    @invariant SentencesAreControlledLanguageNotGuessedProse
+        -- La superficie ofrece patrones y vocabulario seleccionable. Una frase
+        -- incompleta, ambigua o fuera de la gramática conserva lo escrito y
+        -- explica el problema; nunca pide a un modelo que adivine una ontología.
+
+    @invariant SentencesCompileToCanonicalDeclarations
+        -- La frase es una notación, no un cuarto almacén. Su significado se
+        -- proyecta a bloques de Objetos, Propiedades y Relaciones, y cualquier
+        -- estado canónico equivalente puede volver a mostrarse como frase.
+
+    @invariant OneSentenceCanBeOneAtomicBatch
+        -- Una frase que constituye varias declaraciones se publica completa o
+        -- no publica ninguna. Nunca queda un objeto esperando una propiedad que
+        -- la misma frase prometía declarar.
 }
 
 ------------------------------------------------------------
@@ -83,7 +101,7 @@ contract RoundTripNotation {
 ------------------------------------------------------------
 
 enum DeclarationKind { object | property | relation }
-enum NotationKind { text | map }
+enum NotationKind { text | map | sentence }
 enum DraftStatus { editing | valid | invalid | published | discarded }
 enum IssueSeverity { notice | warning | blocking }
 
@@ -96,6 +114,33 @@ entity OntologyDraft {
     original: DeclarationSnapshot
     proposed: DeclarationSnapshot
     origin: NotationKind
+    status: DraftStatus
+    issues: List<ValidationIssue>
+    impact: ImpactSummary
+    source_revision: Integer
+    proposed_by: core/Participant
+
+    transitions status {
+        editing -> valid
+        editing -> invalid
+        valid -> editing
+        invalid -> editing
+        valid -> published
+        editing -> discarded
+        valid -> discarded
+        invalid -> discarded
+        terminal: published, discarded
+    }
+}
+
+-- Una frase se separa del borrador unitario porque puede constituir varias
+-- declaraciones. La revisión sigue siendo humana y el lote conserva una sola
+-- procedencia, aunque escriba en más de una página rectora.
+entity OntologySentenceDraft {
+    governed: ontology/Ontology
+    sentence: String
+    original: List<DeclarationSnapshot>
+    proposed: List<DeclarationSnapshot>
     status: DraftStatus
     issues: List<ValidationIssue>
     impact: ImpactSummary
@@ -167,6 +212,30 @@ rule ParticipantProposesFromMap {
     )
 }
 
+rule ParticipantProposesFromSentence {
+    when: ProposeFromSentence(participant, governed, sentence, source_revision)
+
+    let membership = core/Membership{graph: governed.graph, participant: participant}
+    let meaning = meaning_of_sentence(sentence)
+    let original = current_declarations(governed, meaning)
+    let issues = validate_declarations(governed, meaning)
+
+    requires: exists membership
+    requires: membership.status = active
+
+    ensures: OntologySentenceDraft.created(
+        governed: governed,
+        sentence: sentence,
+        original: original,
+        proposed: meaning,
+        status: if issues.count = 0: valid else: invalid,
+        issues: issues,
+        impact: impact_of_many(governed, original, meaning),
+        source_revision: source_revision,
+        proposed_by: participant
+    )
+}
+
 rule ParticipantRevisesDraft {
     when: ReviseOntologyDraft(participant, draft, proposed)
 
@@ -211,6 +280,28 @@ rule HumanPublishesValidDraft {
         -- review with a visible difference; it is never silently rebased.
 }
 
+rule HumanPublishesValidSentenceDraft {
+    when: PublishOntologySentenceDraft(participant, draft)
+
+    requires: participant.kind = human
+    requires: draft.status = valid
+    requires: draft.source_revision = current_revision(draft.governed)
+
+    ensures:
+        core/ParticipantSubmits(
+            participant: participant,
+            graph: draft.governed.graph,
+            origin_id: draft.id,
+            change: patch_declarations(draft.original, draft.proposed),
+            channel: notation_channel(sentence)
+        )
+        draft.status = published
+
+    @invariant SentencePublicationIsAtomic
+        -- Aunque toque Objetos y Propiedades, la frase se acepta como un lote
+        -- canónico: cualquier rechazo deja intactas todas las declaraciones.
+}
+
 rule ParticipantDiscardsDraft {
     when: DiscardOntologyDraft(participant, draft)
 
@@ -253,13 +344,21 @@ surface RoundTripLibraryGovernment {
             draft.status
             draft.issues
             draft.impact
+        for sentence_draft in OntologySentenceDrafts where governed = governed:
+            sentence_draft.sentence
+            sentence_draft.proposed
+            sentence_draft.status
+            sentence_draft.issues
+            sentence_draft.impact
 
     provides:
         ProposeFromText(participant, governed, original, edited, source_revision)
         ProposeFromMap(participant, governed, original, gesture, source_revision)
+        ProposeFromSentence(participant, governed, sentence, source_revision)
         ReviseOntologyDraft(participant, draft, proposed) when draft.governed = governed
         PublishOntologyDraft(participant, draft) when draft.governed = governed and draft.status = valid
         DiscardOntologyDraft(participant, draft) when draft.governed = governed
+        PublishOntologySentenceDraft(participant, sentence_draft) when sentence_draft.governed = governed and sentence_draft.status = valid
         FocusDeclaration(participant, governed, declaration)
 
     @guarantee FocusIsMirrored
@@ -277,10 +376,17 @@ surface RoundTripLibraryGovernment {
         -- write only through the canonical operations that already edit the
         -- declaring blocks. They keep no private semantic store.
 
-    @guarantee TextAndMapHaveEqualAgency
-        -- Every semantic change available from one notation is available from
-        -- the other, including object, property and relation changes. Personal
-        -- layout gestures remain visual preferences rather than semantic acts.
+    @guarantee TextMapAndSentencesHaveEqualAgency
+        -- Cada cambio semántico disponible desde una notación puede expresarse
+        -- en las otras, incluidos objetos, propiedades y relaciones. Las frases
+        -- pueden combinar declaraciones; los gestos de disposición personal
+        -- siguen siendo preferencias visuales y no actos semánticos.
+
+    @guarantee TheComposerMakesLogicReadable
+        -- La persona construye frases mediante vocabulario y conectores
+        -- explícitos, por ejemplo «Una bitácora tiene una fecha» o «Una banda
+        -- musical tiene varios integrantes que son personas». Antes de publicar,
+        -- Vera muestra los bloques y propiedades canónicas que cambiarán.
 
     @guarantee EveryProposalShowsImpactBeforePublication
         -- A participant sees affected declarations and corpus content before a
@@ -307,3 +413,4 @@ surface RoundTripLibraryGovernment {
 
 open question "When a text edit temporarily makes one declaration syntactically incomplete, does its existing valid map remain selectable for comparison or become a read-only ghost until the text is valid again?"
 open question "Are personal map positions worth preserving between sessions, or should the experimental surface always derive a fresh deterministic layout until spatial memory has been evaluated with participants?"
+open question "When someone says ‘Una banda musical es una organización’, does Vera introduce subtype inheritance between object templates, or only offer both classifications for an instance? The current canonical ontology has no object-template inheritance, so the sentence composer must not guess this distinction."
