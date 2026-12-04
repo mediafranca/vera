@@ -1330,6 +1330,29 @@ describe('POST /mcp/discards', () => {
 });
 
 describe('lecturas', () => {
+  it('cuenta una vez el índice completo y conserva entradas, salidas y autoenlaces', async () => {
+    const source = await write({
+      kind: 'create_page', stableId: 'page:test-fast-index-source',
+      title: 'Fuente del índice rápido', visibility: 'private',
+    });
+    const target = await write({
+      kind: 'create_page', stableId: 'page:test-fast-index-target',
+      title: 'Destino del índice rápido', visibility: 'private',
+    });
+    await write({
+      kind: 'create_block', page: source, parent: null, position: 0,
+      content: 'Va a [[Destino del índice rápido]].',
+    });
+    await write({
+      kind: 'create_block', page: source, parent: null, position: 1,
+      content: 'También vuelve a [[Fuente del índice rápido]].',
+    });
+
+    const pages = await get('/pages') as Array<{ id: string; linkCount: number }>;
+    assert.equal(pages.find((page) => page.id === source)?.linkCount, 3);
+    assert.equal(pages.find((page) => page.id === target)?.linkCount, 1);
+  });
+
   it('entrega una página con sus bloques, propiedades y backlinks', async () => {
     const page = await write({ kind: 'create_page', title: 'Travesia', visibility: 'private' });
     await write({ kind: 'create_block', page, parent: null, position: 0, content: 'al desierto' });

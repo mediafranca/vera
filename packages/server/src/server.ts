@@ -10800,6 +10800,31 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
       if (path === '/pages') {
         const visible = graph.pages().filter((page) => isReadablePage(page.id));
+        const readable = new Set(visible.map((page) => page.id));
+        const linkCounts = new Map<string, number>();
+        const touch = (page: string): void => {
+          linkCounts.set(page, (linkCounts.get(page) ?? 0) + 1);
+        };
+        /*
+         * Una sola pasada por las aristas.
+         *
+         * Antes cada página volvía a calcular todos sus retroenlaces y cada
+         * bloque sus enlaces salientes. Con más de dos mil páginas eso hacía
+         * miles de recorridos del grafo para entregar un índice de 340 KB: la
+         * base estaba sana, pero el arranque parecía detenido durante varios
+         * segundos. Una arista legible cuenta en sus dos extremos; un
+         * autoenlace cuenta dos veces, igual que la suma histórica de entrada
+         * y salida.
+         */
+        for (const link of graph.links()) {
+          if (
+            link.target === null ||
+            !readable.has(link.sourcePage) ||
+            !readable.has(link.target)
+          ) continue;
+          touch(link.sourcePage);
+          touch(link.target);
+        }
         send(
           response,
           200,
@@ -10815,17 +10840,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             blockCount: graph.blocksOf(page.id).length,
             // Cuántas aristas toca. El cliente lo usa para no abrir de entrada
             // una página aislada, que se vería como un grafo vacío.
-            linkCount:
-              graph.backlinks(page.id).filter((link) => isReadablePage(link.sourcePage)).length +
-              graph
-                .blocksOf(page.id)
-                .reduce(
-                  (n, block) =>
-                    n + graph.linksOf(block.stableId).filter(
-                      (link) => link.target !== null && isReadablePage(link.target),
-                    ).length,
-                  0,
-                ),
+            linkCount: linkCounts.get(page.id) ?? 0,
           })),
         );
         return;
