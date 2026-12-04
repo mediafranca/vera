@@ -104,6 +104,7 @@ enum DeclarationKind { object | property | relation }
 enum NotationKind { text | map | sentence }
 enum DraftStatus { editing | valid | invalid | published | discarded }
 enum IssueSeverity { notice | warning | blocking }
+enum SentenceTokenStatus { existing | novel | conflicting | incomplete }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -139,6 +140,7 @@ entity OntologyDraft {
 entity OntologySentenceDraft {
     governed: ontology/Ontology
     sentence: String
+    token_statuses: List<SentenceTokenStatus>
     original: List<DeclarationSnapshot>
     proposed: List<DeclarationSnapshot>
     status: DraftStatus
@@ -219,6 +221,7 @@ rule ParticipantProposesFromSentence {
     let meaning = meaning_of_sentence(sentence)
     let original = current_declarations(governed, meaning)
     let issues = validate_declarations(governed, meaning)
+    let token_statuses = classify_sentence_tokens(governed, sentence)
 
     requires: exists membership
     requires: membership.status = active
@@ -226,6 +229,7 @@ rule ParticipantProposesFromSentence {
     ensures: OntologySentenceDraft.created(
         governed: governed,
         sentence: sentence,
+        token_statuses: token_statuses,
         original: original,
         proposed: meaning,
         status: if issues.count = 0: valid else: invalid,
@@ -346,6 +350,7 @@ surface RoundTripLibraryGovernment {
             draft.impact
         for sentence_draft in OntologySentenceDrafts where governed = governed:
             sentence_draft.sentence
+            sentence_draft.token_statuses
             sentence_draft.proposed
             sentence_draft.status
             sentence_draft.issues
@@ -387,6 +392,25 @@ surface RoundTripLibraryGovernment {
         -- explícitos, por ejemplo «Una bitácora tiene una fecha» o «Una banda
         -- musical tiene varios integrantes que son personas». Antes de publicar,
         -- Vera muestra los bloques y propiedades canónicas que cambiarán.
+
+    @guarantee TheComposerShowsTheSemanticDeltaBeforeWriting
+        -- Cada pieza seleccionable de la frase muestra además su estado: una
+        -- afirmación ya gobernada es `existing` y queda neutra; una definición
+        -- nueva es `novel`, se anuncia positivamente y habilita «Agregar a la
+        -- ontología»; una contradicción es `conflicting` y una pieza incompleta
+        -- es `incomplete`. Conflicto e incompletitud bloquean la publicación.
+        -- Color nunca es la única señal: texto, nombre accesible y estado
+        -- programático expresan la misma diferencia.
+
+    @guarantee AnExistingSentenceIsAVisibleNoOp
+        -- Si toda la frase ya está implicada por las declaraciones vigentes,
+        -- Vera confirma «ya pertenece a la ontología» y no produce operaciones,
+        -- revisiones ni una falsa ampliación del vocabulario.
+
+    @guarantee NovelMeaningNeedsAnExplicitAdd
+        -- Detectar algo nuevo no lo incorpora. El botón de agregar aparece sólo
+        -- cuando la frase completa es válida y la vista previa puede enumerar
+        -- todos sus cambios; activarlo publica el lote atómico ya descrito.
 
     @guarantee EveryProposalShowsImpactBeforePublication
         -- A participant sees affected declarations and corpus content before a
