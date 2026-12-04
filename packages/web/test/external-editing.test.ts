@@ -223,6 +223,89 @@ describe('aceptación atómica de una página Markdown', () => {
     });
   });
 
+  it('crea un bloque raíz nuevo entre bloques existentes sin mudar sus identidades', () => {
+    const external = base.replace('- Otro', '- Nuevo desde Luca\n- Otro');
+    assert.deepEqual(planExternalPageEdits(
+      base,
+      external,
+      blocks,
+      'page:prueba',
+      () => 'block:nuevo',
+    ), {
+      kind: 'ready',
+      edits: [{
+        kind: 'create_block', stableId: 'block:nuevo', page: 'page:prueba',
+        parent: null, position: 1, content: 'Nuevo desde Luca',
+      }],
+    });
+  });
+
+  it('crea el primer bloque de una página vacía', () => {
+    assert.deepEqual(planExternalPageEdits(
+      'tipo:: nota\n',
+      'tipo:: nota\n\n- Primera inscripción\n',
+      [],
+      'page:vacia',
+      () => 'block:primero',
+    ), {
+      kind: 'ready',
+      edits: [{
+        kind: 'create_block', stableId: 'block:primero', page: 'page:vacia',
+        parent: null, position: 0, content: 'Primera inscripción',
+      }],
+    });
+  });
+
+  it('crea hijos bajo un bloque existente y bajo otro bloque nuevo', () => {
+    let next = 0;
+    const external = base.replace(
+      '- Otro',
+      '- Sección nueva\n\t- Descendiente nuevo\n- Otro',
+    );
+    assert.deepEqual(planExternalPageEdits(
+      base,
+      external,
+      blocks,
+      'page:prueba',
+      () => `block:nuevo-${++next}`,
+    ), {
+      kind: 'ready',
+      edits: [
+        {
+          kind: 'create_block', stableId: 'block:nuevo-1', page: 'page:prueba',
+          parent: null, position: 1, content: 'Sección nueva',
+        },
+        {
+          kind: 'create_block', stableId: 'block:nuevo-2', page: 'page:prueba',
+          parent: 'block:nuevo-1', position: 0, content: 'Descendiente nuevo',
+        },
+      ],
+    });
+  });
+
+  it('crea un hijo nuevo después de los hijos existentes', () => {
+    const external = base.replace('\t  con segunda línea', '\t  con segunda línea\n\t- Segundo hijo');
+    assert.deepEqual(planExternalPageEdits(
+      base,
+      external,
+      blocks,
+      'page:prueba',
+      () => 'block:segundo-hijo',
+    ), {
+      kind: 'ready',
+      edits: [{
+        kind: 'create_block', stableId: 'block:segundo-hijo', page: 'page:prueba',
+        parent: 'block:raiz', position: 1, content: 'Segundo hijo',
+      }],
+    });
+  });
+
+  it('rechaza quitar bloques o una inserción indistinguible de un bloque editado', () => {
+    assert.equal(planExternalPageEdits(base, base.replace('- Otro\n', ''), blocks).kind, 'divergent');
+    const ambiguous = base.replace('- Otro', '- Otro editado\n- Bloque nuevo');
+    assert.equal(planExternalPageEdits(base, ambiguous, blocks).kind, 'divergent');
+  });
+
   it('lleva a conciliación una alteración estructural', () => {
     const plan = planExternalPageEdits(base, base.replace('\t- Hijo', '- Hijo'), blocks);
     assert.equal(plan.kind, 'divergent');

@@ -152,7 +152,20 @@ export type ExternalPageBlock = {
 };
 
 export type ExternalPageEditPlan =
-  | { kind: 'ready'; edits: { kind: 'edit_block'; block: string; content: string }[] }
+  | {
+      kind: 'ready';
+      edits: (
+        | { kind: 'edit_block'; block: string; content: string }
+        | {
+            kind: 'create_block';
+            stableId: string;
+            page: string;
+            parent: string | null;
+            position: number;
+            content: string;
+          }
+      )[];
+    }
   | { kind: 'divergent'; reason: string };
 
 export function planExternalBlockEdit(
@@ -447,6 +460,11 @@ export function targetsMatch(left: ExternalEditTarget, right: ExternalEditTarget
 
 type ProjectedBlock = { depth: number; lines: string[] };
 
+type ProjectedAlignment = {
+  /** Índice del bloque canónico al que corresponde cada bloque externo. */
+  externalToBase: (number | null)[];
+};
+
 function projectedBlocks(source: string): { preamble: string[]; blocks: ProjectedBlock[] } | null {
   const lines = source.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
   const bulletIndents = lines.flatMap((line) => {
@@ -493,6 +511,12 @@ function projectedBlocks(source: string): { preamble: string[]; blocks: Projecte
   return { preamble, blocks };
 }
 
+const projectedPreamble = (lines: readonly string[]): string => {
+  let end = lines.length;
+  while (end > 0 && lines[end - 1] === '') end -= 1;
+  return lines.slice(0, end).join('\n');
+};
+
 /** Orden de la proyección: profundidad primero, hermanos por posición. */
 function projectedOrder(blocks: readonly ExternalPageBlock[]): ExternalPageBlock[] | null {
   const children = new Map<string | null, ExternalPageBlock[]>();
@@ -526,17 +550,128 @@ export function externalPageBlockOrder(blocks: readonly ExternalPageBlock[]): st
   return projectedOrder(blocks)?.map((block) => block.stableId) ?? null;
 }
 
+const sameProjectedBlock = (left: ProjectedBlock, right: ProjectedBlock): boolean =>
+  left.depth === right.depth
+  && left.lines.length === right.lines.length
+  && left.lines.every((line, at) => line === right.lines[at]);
+
+/**
+ * Inserta bloques sin convertir una conjetura en identidad.
+ *
+ * Todos los bloques de la base tienen que sobrevivir, en el mismo orden. El
+ * algoritmo prefiere coincidencias byte a byte y permite que una coincidencia
+ * cambie de texto, pero sólo devuelve un resultado cuando existe una única
+ * alineación de coste mínimo. Si «bloque editado + bloque nuevo» admite dos
+ * lecturas igualmente plausibles, la sesión se lleva a conciliación.
+ */
+function alignProjectedBlocks(
+  base: readonly ProjectedBlock[],
+  external: readonly ProjectedBlock[],
+): ProjectedAlignment | null {
+  if (external.length < base.length) return null;
+  const additions = external.length - base.length;
+  const width = additions + 1;
+  const cells = (base.length + 1) * width;
+  const unreachable = 0x3fffffff;
+  const cost = new Int32Array(cells);
+  cost.fill(unreachable);
+  const paths = new Uint8Array(cells);
+  const previous = new Uint8Array(cells); // 1 = inserción, 2 = correspondencia
+  const cell = (matched: number, inserted: number): number => matched * width + inserted;
+  cost[cell(0, 0)] = 0;
+  paths[cell(0, 0)] = 1;
+
+  const offer = (
+    matched: number,
+    inserted: number,
+    candidate: number,
+    ways: number,
+    action: 1 | 2,
+  ): void => {
+    const at = cell(matched, inserted);
+    if (candidate < cost[at]!) {
+      cost[at] = candidate;
+      paths[at] = ways;
+      previous[at] = action;
+      return;
+    }
+    if (candidate === cost[at]!) {
+      paths[at] = Math.min(2, paths[at]! + ways);
+      previous[at] = 0;
+    }
+  };
+
+  for (let matched = 0; matched <= base.length; matched += 1) {
+    for (let inserted = 0; inserted <= additions; inserted += 1) {
+      const at = cell(matched, inserted);
+      if (paths[at] === 0) continue;
+      const externalAt = matched + inserted;
+      if (inserted < additions && externalAt < external.length) {
+        offer(matched, inserted + 1, cost[at]! + 1, paths[at]!, 1);
+      }
+      const before = base[matched];
+      const after = external[externalAt];
+      if (before !== undefined && after !== undefined && before.depth === after.depth) {
+        offer(
+          matched + 1,
+          inserted,
+          cost[at]! + (sameProjectedBlock(before, after) ? 0 : 2),
+          paths[at]!,
+          2,
+        );
+      }
+    }
+  }
+
+  let matched = base.length;
+  let inserted = additions;
+  const end = cell(matched, inserted);
+  if (paths[end] !== 1) return null;
+  const externalToBase: (number | null)[] = Array.from({ length: external.length }, () => null);
+  while (matched > 0 || inserted > 0) {
+    const action = previous[cell(matched, inserted)];
+    if (action === 1) {
+      inserted -= 1;
+      continue;
+    }
+    if (action === 2) {
+      matched -= 1;
+      externalToBase[matched + inserted] = matched;
+      continue;
+    }
+    return null;
+  }
+  return { externalToBase };
+}
+
+/** Padre de cada bloque en una proyección preorder; null si el árbol es inválido. */
+function projectedParents(blocks: readonly ProjectedBlock[]): (number | null)[] | null {
+  const parents: (number | null)[] = [];
+  const stack: number[] = [];
+  for (let at = 0; at < blocks.length; at += 1) {
+    const depth = blocks[at]!.depth;
+    if (depth > stack.length) return null;
+    parents.push(depth === 0 ? null : stack[depth - 1] ?? null);
+    stack.length = depth;
+    stack.push(at);
+  }
+  return parents;
+}
+
 /**
  * Traduce una página Markdown aceptada al primer lote seguro de edición.
  *
- * Este corte sólo cambia el texto de bloques existentes. Estructura,
- * propiedades y número de bloques deben permanecer byte por byte; si no, el
- * cambio se lleva a conciliación en vez de adivinar identidades.
+ * Cambia el texto de bloques existentes y puede crear bloques nuevos cuando la
+ * correspondencia con el árbol de partida es única. Quitar, mover o reparentar
+ * bloques existentes sigue requiriendo conciliación: la proyección no incrusta
+ * identidades en el Markdown y por ello no debe adivinarlas.
  */
 export function planExternalPageEdits(
   baseMarkdown: string,
   externalMarkdown: string,
   pageBlocks: readonly ExternalPageBlock[],
+  page = '',
+  identify: () => string = () => `block:${crypto.randomUUID()}`,
 ): ExternalPageEditPlan {
   const base = projectedBlocks(baseMarkdown);
   const external = projectedBlocks(externalMarkdown);
@@ -544,23 +679,51 @@ export function planExternalPageEdits(
   if (base === null || external === null || ordered === null) {
     return { kind: 'divergent', reason: 'la estructura Markdown no se puede relacionar con el árbol de Vera' };
   }
-  if (base.preamble.join('\n') !== external.preamble.join('\n')) {
+  if (projectedPreamble(base.preamble) !== projectedPreamble(external.preamble)) {
     return { kind: 'divergent', reason: 'cambiaron propiedades de la página; este corte sólo acepta texto de bloques' };
   }
-  if (base.blocks.length !== ordered.length || external.blocks.length !== ordered.length) {
-    return { kind: 'divergent', reason: 'se agregaron o quitaron bloques; hace falta conciliar la estructura' };
+  if (base.blocks.length !== ordered.length) {
+    return { kind: 'divergent', reason: 'la base no corresponde al manifiesto de bloques de Vera' };
   }
 
-  const edits: { kind: 'edit_block'; block: string; content: string }[] = [];
-  for (let at = 0; at < ordered.length; at += 1) {
-    const block = ordered[at];
-    const before = base.blocks[at];
-    const after = external.blocks[at];
-    if (block === undefined || before === undefined || after === undefined) {
+  const alignment = alignProjectedBlocks(base.blocks, external.blocks);
+  const parents = projectedParents(external.blocks);
+  if (alignment === null || parents === null) {
+    return {
+      kind: 'divergent',
+      reason: external.blocks.length < base.blocks.length
+        ? 'se quitaron bloques; hace falta conciliar sus identidades'
+        : 'los bloques nuevos no se distinguen con certeza de los bloques editados',
+    };
+  }
+
+  const ids = alignment.externalToBase.map((baseAt) =>
+    baseAt === null ? identify() : ordered[baseAt]!.stableId);
+  const positions = new Map<string | null, number>();
+  const edits: ExternalPageEditPlan & { kind: 'ready' } = { kind: 'ready', edits: [] };
+
+  for (let at = 0; at < external.blocks.length; at += 1) {
+    const after = external.blocks[at]!;
+    const parentAt = parents[at]!;
+    const parent = parentAt === null ? null : ids[parentAt] ?? null;
+    const position = positions.get(parent) ?? 0;
+    positions.set(parent, position + 1);
+    const baseAt = alignment.externalToBase[at];
+
+    if (baseAt === undefined) {
       return { kind: 'divergent', reason: 'la correspondencia de bloques está incompleta' };
     }
-    if (before.depth !== after.depth) {
-      return { kind: 'divergent', reason: 'cambió la jerarquía de los bloques' };
+    if (baseAt === null) {
+      edits.edits.push({
+        kind: 'create_block', stableId: ids[at]!, page, parent, position,
+        content: after.lines.join('\n'),
+      });
+      continue;
+    }
+    const block = ordered[baseAt]!;
+    const before = base.blocks[baseAt]!;
+    if (block.parent !== parent) {
+      return { kind: 'divergent', reason: `cambió la jerarquía de ${block.stableId}` };
     }
 
     const original = block.content.split('\n');
@@ -576,7 +739,7 @@ export function planExternalPageEdits(
     }
     const contentLines = metadata.length === 0 ? after.lines : after.lines.slice(0, -metadata.length);
     const content = contentLines.join('\n');
-    if (content !== block.content) edits.push({ kind: 'edit_block', block: block.stableId, content });
+    if (content !== block.content) edits.edits.push({ kind: 'edit_block', block: block.stableId, content });
   }
-  return { kind: 'ready', edits };
+  return edits;
 }
