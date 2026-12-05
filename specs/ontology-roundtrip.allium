@@ -105,7 +105,7 @@ enum NotationKind { text | map | sentence }
 enum DraftStatus { editing | valid | invalid | published | discarded }
 enum IssueSeverity { notice | warning | blocking }
 enum SentenceTokenStatus { existing | novel | conflicting | incomplete }
-enum SentencePattern { object_property_expectation }
+enum SentencePattern { object_property_expectation | object_relation_object }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -471,6 +471,49 @@ surface RoundTripLibraryGovernment {
         -- la cuenta y la nombra como no representable en vez de omitirla o
         -- perder significado. La proyección usa identidades y declaraciones
         -- vigentes; nunca reescribe texto, orden, autoría ni historia ajenos.
+
+    @guarantee AxiomsUsesSpecializedComposers
+        -- La persona elige una forma en un catálogo finito de estructuras
+        -- axiomáticas: constituir un objeto con una propiedad, definir una
+        -- relación, declarar tipo/subtipo o condicionar una propiedad. Cada
+        -- forma explica qué establece y obtiene su propio compositor breve;
+        -- VERA no acumula todos los conectores en una gramática única. Las
+        -- formas futuras pueden anunciarse como trabajo pendiente, pero nunca
+        -- aceptan datos antes de tener patrón canónico, Allium, consecuencias,
+        -- impacto y round-trip propios.
+
+    @guarantee AxiomsIsANamedOperationalView
+        -- Axiomas no es una cuarta página del corpus: es una vista operativa que
+        -- reúne declaraciones de Objetos, Propiedades y Relaciones. La vista se
+        -- presenta con el título propio «Gobierno axiomático», explica de qué
+        -- páginas deriva y enlaza su página documental canónica. Nunca hereda
+        -- silenciosamente el título de la página rectora desde la que se abrió.
+
+    @guarantee StructuresComeBeforeInstances
+        -- Cada compositor comienza vacío y enseña la estructura de la frase con
+        -- conectores estables y huecos tipados. Las reglas vigentes y los
+        -- ejemplos concretos viven después, en una biblioteca secundaria que
+        -- puede cargar una regla para inspeccionarla. Ninguna frase específica
+        -- aparece como valor inicial ni se confunde con la forma del patrón.
+
+    @guarantee TheRelationPatternHasTheSameGovernmentContract
+        -- `object_relation_object` verbaliza «[Dominio] se relaciona con
+        -- [Rango] mediante [relación], cuya inversa es [inversa]». Dominio y
+        -- rango deben ser objetos vigentes; la relación puede ser nueva. La
+        -- vista previa publica un único bloque en Relaciones con `dominio`,
+        -- `rango` e `inversa`; una relación ya equivalente es un no-op y una
+        -- discrepancia es conflicto. Ejemplos, acción primaria, lote atómico y
+        -- round-trip se comportan como en el primer patrón. Sólo relaciones con
+        -- un dominio, un rango y una inversa caben de vuelta en este compositor;
+        -- las demás se nombran como no representables, sin pérdida silenciosa.
+
+    @guarantee GoverningPagesTeachTheirOwnOperation
+        -- Objetos, Propiedades y Relaciones no son meros depósitos. Sus bloques
+        -- introductorios explican qué gobierna cada página, muestran un ejemplo
+        -- válido y un contraste frecuente, y enlazan el acto equivalente en
+        -- Axiomas. El caso rector distingue subtipo, relación y rol contextual:
+        -- una banda puede ser una organización, tener integrantes Persona y
+        -- hacer de Músico un rol en esa participación, no un atributo universal.
 
     @guarantee HumanEvidenceIsNotSimulated
         -- Superar pruebas automatizadas demuestra que la evaluación funciona,

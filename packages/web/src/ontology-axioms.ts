@@ -1,5 +1,6 @@
 import { FIELD_KINDS } from '@vera/core';
 import { api, type Change, type OntologyView } from './api.ts';
+import { renderOntologyRelationAxioms } from './ontology-relation-axioms.ts';
 
 export type AxiomTokenStatus = 'existing' | 'novel' | 'conflicting' | 'incomplete';
 
@@ -342,12 +343,21 @@ const pill = (className: string): HTMLSpanElement => {
 
 export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTMLElement> {
   const panel = document.createElement('section');
-  panel.className = 'ontology-axioms';
+  panel.className = 'ontology-axiom-action-pane';
   const heading = document.createElement('header');
-  heading.innerHTML = '<h2>Axiomas</h2><p>Construye una afirmación gobernada. Las piezas neutras ya existen; las positivas ampliarían la ontología.</p>';
+  heading.className = 'ontology-axiom-heading';
+  heading.innerHTML = '<p class="ontology-axiom-kicker">Vista operativa</p><h2>Gobierno axiomático</h2>' +
+    '<p>Compone reglas desde las páginas rectoras de Objetos, Propiedades y Relaciones. ' +
+    '<a href="/p/VERA%20%E2%80%94%20Gobierno%20Axiom%C3%A1tico">Lee sus principios y alcance</a>.</p>';
+  const structureHeading = document.createElement('div');
+  structureHeading.className = 'ontology-axiom-structure-heading';
+  structureHeading.innerHTML = '<h3>Define un objeto y una propiedad</h3>' +
+    '<p>Completa los huecos de la estructura. La regla parte vacía; los ejemplos y las reglas vigentes aparecen después.</p>';
   const roundTrip = derivePropertyAxioms(ontology);
-  const existing = document.createElement('section');
+  const existing = document.createElement('details');
   existing.className = 'ontology-axiom-existing';
+  const existingSummary = document.createElement('summary');
+  existingSummary.textContent = 'Reglas vigentes y ejemplos';
   const existingLabel = document.createElement('label');
   existingLabel.textContent = 'Cargar una frase vigente';
   const existingSelect = document.createElement('select');
@@ -358,7 +368,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   existingLabel.append(existingSelect);
   const existingNote = document.createElement('p');
   existingNote.textContent = `${roundTrip.axioms.length} ${roundTrip.axioms.length === 1 ? 'frase vigente puede' : 'frases vigentes pueden'} volver al compositor sin escribir.`;
-  existing.append(existingLabel, existingNote);
+  existing.append(existingSummary, existingLabel, existingNote);
   if (roundTrip.unsupported.length > 0) {
     const limits = document.createElement('details');
     const summary = document.createElement('summary');
@@ -757,6 +767,57 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     });
   });
   redraw();
-  panel.append(heading, existing, sentence, feedback, preview, trialStart, trial, cases, impactStart, impact, publication);
-  return panel;
+  panel.append(structureHeading, sentence, feedback, preview, trialStart, trial, cases, impactStart, impact, publication, existing);
+
+  const relationPanel = await renderOntologyRelationAxioms(ontology);
+  const actionsHeading = document.createElement('div');
+  actionsHeading.className = 'ontology-axiom-form-heading';
+  actionsHeading.innerHTML = '<h3>Formas axiomáticas</h3><p>Elige qué clase de regla quieres establecer. Cada forma abre una estructura vacía y explica sus consecuencias.</p>';
+  const actions = document.createElement('nav');
+  actions.className = 'ontology-axiom-actions';
+  actions.setAttribute('aria-label', 'formas axiomáticas');
+  const describeAction = (button: HTMLButtonElement, title: string, description: string): void => {
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const span = document.createElement('span');
+    span.textContent = description;
+    button.append(strong, span);
+  };
+  const propertyAction = document.createElement('button');
+  propertyAction.type = 'button';
+  describeAction(propertyAction, 'Constituir un objeto con una propiedad', 'Nombra la propiedad y fija cardinalidad y tipo o rango.');
+  propertyAction.className = 'selected';
+  propertyAction.setAttribute('aria-pressed', 'true');
+  const relationAction = document.createElement('button');
+  relationAction.type = 'button';
+  describeAction(relationAction, 'Definir una relación', 'Fija dominio, rango, nombre y lectura inversa.');
+  relationAction.setAttribute('aria-pressed', 'false');
+  const subtypeAction = document.createElement('button');
+  subtypeAction.type = 'button';
+  describeAction(subtypeAction, 'Declarar tipo o subtipo', 'Expresa que una clase especializa a otra.');
+  subtypeAction.disabled = true;
+  subtypeAction.title = 'Requiere un patrón canónico propio antes de aceptar datos.';
+  const conditionAction = document.createElement('button');
+  conditionAction.type = 'button';
+  describeAction(conditionAction, 'Condicionar una propiedad', 'Restringe cardinalidad, valores o una dependencia contextual.');
+  conditionAction.disabled = true;
+  conditionAction.title = 'Requiere un patrón canónico propio antes de aceptar datos.';
+  const show = (which: 'property' | 'relation'): void => {
+    const propertySelected = which === 'property';
+    panel.hidden = !propertySelected;
+    relationPanel.hidden = propertySelected;
+    propertyAction.classList.toggle('selected', propertySelected);
+    relationAction.classList.toggle('selected', !propertySelected);
+    propertyAction.setAttribute('aria-pressed', String(propertySelected));
+    relationAction.setAttribute('aria-pressed', String(!propertySelected));
+    (propertySelected ? panel : relationPanel).querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true });
+  };
+  propertyAction.addEventListener('click', () => show('property'));
+  relationAction.addEventListener('click', () => show('relation'));
+  actions.append(propertyAction, relationAction, subtypeAction, conditionAction);
+
+  const workbench = document.createElement('section');
+  workbench.className = 'ontology-axioms';
+  workbench.append(heading, actionsHeading, actions, panel, relationPanel);
+  return workbench;
 }
