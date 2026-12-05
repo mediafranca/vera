@@ -607,6 +607,19 @@ export interface PropertyRenameImpact {
   ifRevisions: Record<string, string>;
 }
 
+export interface PropertyAxiomImpact {
+  observedSequence: number;
+  total: number;
+  counts: { conforming: number; missing: number; incompatible: number };
+  pages: Array<{
+    id: string;
+    title: string;
+    state: 'conforming' | 'missing' | 'incompatible';
+    says: string;
+  }>;
+  truncated: boolean;
+}
+
 /** Lo que se sabe de una clave guardada sin enseñarla. */
 export interface ServiceSecret {
   name: string;
@@ -1630,6 +1643,23 @@ export const api = {
    * principio de la sesión diría lo de antes.
    */
   ontology: () => json<OntologyView>('/ontology'),
+
+  propertyAxiomImpact: (said: {
+    object: string;
+    property: string;
+    many: boolean;
+    targetKind: 'field' | 'object';
+    target: string;
+  }) => {
+    const query = new URLSearchParams({
+      object: said.object,
+      property: said.property,
+      many: String(said.many),
+      targetKind: said.targetKind,
+      target: said.target,
+    });
+    return json<PropertyAxiomImpact>(`/ontology/axiom-impact?${query}`);
+  },
 
   /**
    * Qué cambiaría al renombrar una propiedad por su identidad de declaración.

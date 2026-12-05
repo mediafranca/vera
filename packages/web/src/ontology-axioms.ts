@@ -343,6 +343,23 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   casesNote.textContent = 'Sirven para anticipar la regla; todavía no son un análisis de páginas reales del corpus.';
   const casesList = document.createElement('div');
   cases.append(casesHeading, casesNote, casesList);
+  const impactStart = document.createElement('button');
+  impactStart.type = 'button';
+  impactStart.className = 'ontology-axiom-impact-start';
+  impactStart.textContent = 'Contrastar con páginas reales';
+  impactStart.hidden = true;
+  const impact = document.createElement('section');
+  impact.className = 'ontology-axiom-impact';
+  impact.hidden = true;
+  const impactHeading = document.createElement('h3');
+  impactHeading.textContent = 'Impacto en el corpus';
+  const impactNote = document.createElement('p');
+  impactNote.setAttribute('aria-live', 'polite');
+  const impactSummary = document.createElement('div');
+  impactSummary.className = 'ontology-axiom-impact-summary';
+  const impactPages = document.createElement('ul');
+  impactPages.className = 'ontology-axiom-impact-pages';
+  impact.append(impactHeading, impactNote, impactSummary, impactPages);
   const trialStart = document.createElement('button');
   trialStart.type = 'button';
   trialStart.className = 'ontology-axiom-trial-start';
@@ -409,6 +426,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   let current: PropertyAxiomPlan | null = null;
   let trialPlan: PropertyAxiomPlan | null = null;
   let publishing = false;
+  let impactVersion = 0;
   let ids: AxiomIds = {
     object: `block:ontology-object:${crypto.randomUUID()}`,
     property: `block:ontology-property:${crypto.randomUUID()}`,
@@ -459,6 +477,13 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     }));
     cases.hidden = current.cases.length === 0;
     trialStart.hidden = current.cases.length === 0;
+    impactStart.hidden = current.cases.length === 0;
+    impactStart.disabled = false;
+    impact.hidden = true;
+    impactNote.textContent = '';
+    impactSummary.replaceChildren();
+    impactPages.replaceChildren();
+    impactVersion += 1;
     if (!trial.hidden && trialPlan !== current) {
       trial.hidden = true;
       trialPlan = null;
@@ -477,6 +502,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     trialPlan = current;
     trial.hidden = false;
     cases.hidden = true;
+    impact.hidden = true;
     trialResult.replaceChildren();
     admittedQuestion.replaceChildren(admittedLegend);
     const shuffled = [...current.cases].sort((left, right) => left.value.localeCompare(right.value, 'es'));
@@ -517,6 +543,66 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     trialResult.replaceChildren(summary, detail, findings);
     cases.hidden = false;
   });
+  impactStart.addEventListener('click', () => {
+    if (current === null || current.cases.length === 0) return;
+    const encoded = target.value;
+    const colon = encoded.indexOf(':');
+    if (colon < 0) return;
+    const requestVersion = impactVersion;
+    impactStart.disabled = true;
+    impact.hidden = false;
+    impactNote.textContent = 'Analizando las páginas reales sin modificar el corpus…';
+    impactSummary.replaceChildren();
+    impactPages.replaceChildren();
+    void api.propertyAxiomImpact({
+      object: objectInput.value,
+      property: propertyInput.value,
+      many: quantity.value === 'many',
+      targetKind: encoded.slice(0, colon) as 'field' | 'object',
+      target: encoded.slice(colon + 1),
+    }).then((result) => {
+      if (requestVersion !== impactVersion) return;
+      impactStart.disabled = false;
+      impactNote.textContent = result.total === 0
+        ? `No hay páginas reales de tipo «${objectInput.value.trim()}» en la secuencia ${result.observedSequence}.`
+        : `Lectura de ${result.total} ${result.total === 1 ? 'página real' : 'páginas reales'} en la secuencia ${result.observedSequence}; no produce escrituras.`;
+      const count = (label: string, value: number, state: string): HTMLElement => {
+        const card = document.createElement('article');
+        card.dataset['state'] = state;
+        const number = document.createElement('strong');
+        number.textContent = String(value);
+        const says = document.createElement('span');
+        says.textContent = label;
+        card.append(number, says);
+        return card;
+      };
+      impactSummary.replaceChildren(
+        count('cumplen', result.counts.conforming, 'conforming'),
+        count('sin la propiedad', result.counts.missing, 'missing'),
+        count('incompatibles', result.counts.incompatible, 'incompatible'),
+      );
+      impactPages.replaceChildren(...result.pages.map((one) => {
+        const item = document.createElement('li');
+        item.dataset['state'] = one.state;
+        const link = document.createElement('a');
+        link.href = `/p/${encodeURIComponent(one.title)}`;
+        link.textContent = one.title;
+        const says = document.createElement('span');
+        says.textContent = one.says;
+        item.append(link, says);
+        return item;
+      }));
+      if (result.truncated) {
+        const omitted = document.createElement('li');
+        omitted.textContent = 'La lista muestra hasta 10 páginas de cada estado; los conteos incluyen todas.';
+        impactPages.append(omitted);
+      }
+    }).catch(() => {
+      if (requestVersion !== impactVersion) return;
+      impactStart.disabled = false;
+      impactNote.textContent = 'No se pudo calcular el impacto real.';
+    });
+  });
   const setPublishing = (busy: boolean): void => {
     publishing = busy;
     panel.setAttribute('aria-busy', String(busy));
@@ -524,6 +610,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     apply.textContent = busy ? 'Agregando a la ontología…' : 'Agregar a la ontología';
     for (const control of [objectInput, propertyInput, quantity, target]) control.disabled = busy;
     trialStart.disabled = busy;
+    impactStart.disabled = busy;
     trialCheck.disabled = busy;
     apply.disabled = busy || current?.state !== 'novel';
   };
@@ -551,6 +638,6 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     });
   });
   redraw();
-  panel.append(heading, sentence, feedback, preview, trialStart, trial, cases, publication);
+  panel.append(heading, sentence, feedback, preview, trialStart, trial, cases, impactStart, impact, publication);
   return panel;
 }

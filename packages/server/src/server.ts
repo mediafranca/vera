@@ -2605,6 +2605,118 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     return readPropertyNames(declared(/^Nombres de propiedades/i));
   };
 
+  type AxiomImpactState = 'conforming' | 'missing' | 'incompatible';
+  type AxiomImpactPage = {
+    id: string;
+    title: string;
+    state: AxiomImpactState;
+    says: string;
+  };
+
+  /**
+   * Contrasta una frase completa con las páginas reales del objeto elegido.
+   *
+   * Leer no corrige: el resultado conserva la diferencia entre ausencia y
+   * contradicción, nombra páginas concretas y fija la secuencia observada para
+   * que la vista no parezca una verdad eterna del corpus.
+   */
+  const propertyAxiomImpact = (said: {
+    object: string;
+    property: string;
+    many: boolean;
+    targetKind: 'field' | 'object';
+    target: string;
+  }, canRead: (page: string) => boolean) => {
+    const objectName = said.object.trim();
+    const propertyName = said.property.trim();
+    const target = said.target.trim();
+    if (objectName === '' || propertyName === '' || target === '') return null;
+    const declarations = declaredProperties();
+    const definition = propertyDeclarationForKey(declarations, propertyName);
+    const field = said.targetKind === 'field'
+      ? FIELD_KINDS.find((one) => titleKey(one) === titleKey(target)) ?? null
+      : null;
+    if (said.targetKind === 'field' && field === null) return null;
+
+    const matchesProperty = (key: string): boolean => {
+      const held = propertyDeclarationForKey(declarations, key);
+      return definition === undefined
+        ? titleKey(key) === titleKey(propertyName)
+        : held?.block === definition.block;
+    };
+    const candidates = graph.pages()
+      .filter((page) => canRead(page.id))
+      .filter((page) => pageTypesOf(page.id).some((one) => titleKey(one) === titleKey(objectName)))
+      .sort((left, right) => left.title.localeCompare(right.title, 'es'));
+
+    const pages: AxiomImpactPage[] = candidates.map((page) => {
+      const assignments = graph.propertiesOf(page.id).filter((one) => matchesProperty(one.key));
+      if (assignments.length === 0) {
+        return {
+          id: page.id, title: page.title, state: 'missing',
+          says: `No declara «${propertyName}».`,
+        };
+      }
+      const values = assignments.flatMap((one) =>
+        said.many ? answersIn(one.value) : [one.value.trim()].filter(Boolean));
+      if (values.length === 0) {
+        return {
+          id: page.id, title: page.title, state: 'missing',
+          says: `Declara «${propertyName}» sin valor.`,
+        };
+      }
+      if (!said.many && (assignments.length !== 1 || values.length !== 1)) {
+        return {
+          id: page.id, title: page.title, state: 'incompatible',
+          says: `Declara más de un valor para «${propertyName}».`,
+        };
+      }
+      if (said.targetKind === 'field') {
+        const problem = values
+          .map((value) => readFieldValue(field, value, definition?.values ?? []))
+          .find((one) => one.state === 'invalid' || one.state === 'unlisted');
+        return problem === undefined
+          ? {
+              id: page.id, title: page.title, state: 'conforming',
+              says: `«${propertyName}» cumple el tipo «${target}».`,
+            }
+          : {
+              id: page.id, title: page.title, state: 'incompatible',
+              says: problem.reason ?? `«${propertyName}» no cumple el tipo «${target}».`,
+            };
+      }
+      const incompatible = values.find((value) => {
+        const referenced = graph.pageTitled(value);
+        return referenced === undefined || !canRead(referenced.id) ||
+          !pageTypesOf(referenced.id).some((one) => titleKey(one) === titleKey(target));
+      });
+      return incompatible === undefined
+        ? {
+            id: page.id, title: page.title, state: 'conforming',
+            says: `«${propertyName}» referencia ${said.many ? 'páginas' : 'una página'} de tipo «${target}».`,
+          }
+        : {
+            id: page.id, title: page.title, state: 'incompatible',
+            says: `«${incompatible}» no resuelve a una página legible de tipo «${target}».`,
+          };
+    });
+    const counts = {
+      conforming: pages.filter((one) => one.state === 'conforming').length,
+      missing: pages.filter((one) => one.state === 'missing').length,
+      incompatible: pages.filter((one) => one.state === 'incompatible').length,
+    };
+    const sample = (['incompatible', 'missing', 'conforming'] as const)
+      .flatMap((state) => pages.filter((one) => one.state === state).slice(0, 10));
+    const latest = graph.operations().slice(-1)[0];
+    return {
+      observedSequence: latest?.sequence ?? 0,
+      total: pages.length,
+      counts,
+      pages: sample,
+      truncated: pages.length > sample.length,
+    };
+  };
+
   /*
    * Qué páginas vinieron de fuera, y de qué ítem cada una.
    *
@@ -9237,6 +9349,27 @@ export function createVeraServer(options: ServerOptions): VeraServer {
        * se editan como cualquier otra página y cambiarlas no debería pedir
        * reiniciar. Ver specs/controlled-ontology.allium.
        */
+      if (request.method === 'GET' && path === '/ontology/axiom-impact') {
+        const targetKind = url.searchParams.get('targetKind');
+        if (targetKind !== 'field' && targetKind !== 'object') {
+          send(response, 400, { error: 'targetKind debe ser field u object' });
+          return;
+        }
+        const impact = propertyAxiomImpact({
+          object: url.searchParams.get('object') ?? '',
+          property: url.searchParams.get('property') ?? '',
+          many: url.searchParams.get('many') === 'true',
+          targetKind,
+          target: url.searchParams.get('target') ?? '',
+        }, isReadablePage);
+        if (impact === null) {
+          send(response, 400, { error: 'el axioma está incompleto o usa un tipo desconocido' });
+          return;
+        }
+        send(response, 200, impact);
+        return;
+      }
+
       if (request.method === 'GET' && path.startsWith('/ontology/properties/') && path.endsWith('/rename')) {
         const blockId = decodeURIComponent(
           path.slice('/ontology/properties/'.length, -'/rename'.length),

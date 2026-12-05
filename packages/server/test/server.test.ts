@@ -617,6 +617,52 @@ describe('dominios declarados de propiedades', () => {
     );
   });
 
+  it('separa el impacto real del ejemplo hipotético sin escribir', async () => {
+    const object = await write({
+      kind: 'create_block', stableId: 'block:test-impact-project-object',
+      page: 'page:test-kind-objects', parent: null, position: 20, content: 'Proyecto de impacto',
+    });
+    await write({
+      kind: 'set_property', block: object,
+      propertyKey: 'propiedades', propertyValue: 'fecha de término',
+    });
+    const property = await write({
+      kind: 'create_block', stableId: 'block:test-impact-end-date',
+      page: 'page:test-properties-governing', parent: null, position: 20, content: 'fecha de término',
+    });
+    await write({ kind: 'set_property', block: property, propertyKey: 'campo', propertyValue: 'fecha' });
+    const valid = await write({ kind: 'create_page', title: 'Proyecto conforme', visibility: 'private' });
+    await write({ kind: 'set_property', page: valid, propertyKey: 'tipo', propertyValue: 'Proyecto de impacto' });
+    await write({ kind: 'set_property', page: valid, propertyKey: 'fecha de término', propertyValue: '2026-12-05' });
+    const invalid = await write({ kind: 'create_page', title: 'Proyecto incompatible', visibility: 'private' });
+    await write({ kind: 'set_property', page: invalid, propertyKey: 'tipo', propertyValue: 'Proyecto de impacto' });
+    await write({ kind: 'set_property', page: invalid, propertyKey: 'fecha de término', propertyValue: 'mañana' });
+    const missing = await write({ kind: 'create_page', title: 'Proyecto incompleto', visibility: 'private' });
+    await write({ kind: 'set_property', page: missing, propertyKey: 'tipo', propertyValue: 'Proyecto de impacto' });
+
+    const before = await get('/health') as { operations: number };
+    const query = new URLSearchParams({
+      object: 'Proyecto de impacto', property: 'fecha de término', many: 'false',
+      targetKind: 'field', target: 'fecha',
+    });
+    const impact = await get(`/ontology/axiom-impact?${query}`) as {
+      observedSequence: number;
+      total: number;
+      counts: { conforming: number; missing: number; incompatible: number };
+      pages: { id: string; state: string; says: string }[];
+      truncated: boolean;
+    };
+    const after = await get('/health') as { operations: number };
+    assert.equal(impact.total, 3);
+    assert.deepEqual(impact.counts, { conforming: 1, missing: 1, incompatible: 1 });
+    assert.equal(impact.pages.find((one) => one.id === valid)?.state, 'conforming');
+    assert.match(impact.pages.find((one) => one.id === invalid)?.says ?? '', /fecha AAAA/);
+    assert.equal(impact.pages.find((one) => one.id === missing)?.state, 'missing');
+    assert.equal(impact.truncated, false);
+    assert.equal(after.operations, before.operations);
+    assert.ok(impact.observedSequence > 0);
+  });
+
   it('ofrece el dominio de una propiedad constitutiva antes de que tenga valor', async () => {
     const maturity = await write({
       kind: 'create_block',

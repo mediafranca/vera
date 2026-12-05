@@ -450,6 +450,17 @@ surface RoundTripLibraryGovernment {
         -- respuestas del mismo plan canónico, revela explicaciones y nunca
         -- produce operaciones, telemetría ni una calificación persistida.
 
+    @guarantee RealImpactIsSeparateFromHypotheticalCases
+        -- Para una frase completa, la persona puede pedir un contraste de sólo
+        -- lectura contra las páginas reales cuyo tipo coincide con el objeto.
+        -- VERA cuenta y nombra por separado las páginas conformes, las que no
+        -- tienen la propiedad y las que tienen un valor incompatible; explica
+        -- cada incompatibilidad desde el mismo tipo, rango y cardinalidad del
+        -- plan. La vista se rotula como impacto del corpus, conserva la revisión
+        -- observada, muestra explícitamente un resultado vacío y nunca confunde
+        -- una página existente con los ejemplos hipotéticos ni escribe para
+        -- «repararla» por el mero hecho de analizarla.
+
     @guarantee HumanEvidenceIsNotSimulated
         -- Superar pruebas automatizadas demuestra que la evaluación funciona,
         -- no que una interfaz sea comprensible. El corte sólo cruza su puerta

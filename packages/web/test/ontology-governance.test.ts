@@ -44,6 +44,7 @@ const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const map = readFileSync(new URL('../src/ontology-governance-map.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const axioms = readFileSync(new URL('../src/ontology-axioms.ts', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
 
 describe('gobierno ontológico facetado', () => {
   it('conserva las tres páginas rectoras como facetas operativas', () => {
@@ -75,6 +76,19 @@ describe('gobierno ontológico facetado', () => {
     assert.match(axioms, /panel\.setAttribute\('aria-busy'/);
     assert.match(styles, /ontology-axiom-apply[\s\S]*background: var\(--accent\)/);
     assert.match(styles, /ontology-axiom-publication-progress/);
+  });
+
+  it('separa los casos hipotéticos del impacto de sólo lectura sobre páginas reales', () => {
+    assert.match(api, /propertyAxiomImpact/);
+    assert.match(api, /\/ontology\/axiom-impact/);
+    assert.match(axioms, /Contrastar con páginas reales/);
+    assert.match(axioms, /Impacto en el corpus/);
+    assert.match(axioms, /Analizando las páginas reales sin modificar el corpus/);
+    assert.match(axioms, /cumplen/);
+    assert.match(axioms, /sin la propiedad/);
+    assert.match(axioms, /incompatibles/);
+    assert.match(axioms, /result\.observedSequence/);
+    assert.match(styles, /ontology-axiom-impact-summary/);
   });
 
   it('trata un axioma existente como no-op visible', () => {

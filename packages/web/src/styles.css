@@ -6274,6 +6274,23 @@ body.settings-open #text {
 .ontology-axiom-cases article p { margin: 0; }
 .ontology-axiom-cases code { overflow-wrap: anywhere; white-space: normal; }
 .ontology-axiom-repair { color: var(--text-dim); }
+.ontology-axiom-impact-start { margin-block: .2rem .6rem; }
+.ontology-axiom-impact { display: grid; gap: .55rem; margin: .5rem 0 .9rem; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ontology-axiom-impact[hidden] { display: none; }
+.ontology-axiom-impact h3, .ontology-axiom-impact p { margin: 0; }
+.ontology-axiom-impact > p { color: var(--text-dim); }
+.ontology-axiom-impact-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.ontology-axiom-impact-summary article { display: grid; gap: .1rem; padding: .55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ontology-axiom-impact-summary article[data-state='conforming'] { border-inline-start: .25rem solid var(--success); }
+.ontology-axiom-impact-summary article[data-state='missing'] { border-inline-start: .25rem solid var(--text-dim); }
+.ontology-axiom-impact-summary article[data-state='incompatible'] { border-inline-start: .25rem solid var(--warning); }
+.ontology-axiom-impact-summary strong { font-size: 1.25rem; }
+.ontology-axiom-impact-pages { display: grid; gap: .4rem; margin: .2rem 0 0; padding: 0; list-style: none; }
+.ontology-axiom-impact-pages li { display: grid; gap: .1rem; padding-inline-start: .65rem; border-inline-start: .2rem solid var(--text-dim); }
+.ontology-axiom-impact-pages li[data-state='conforming'] { border-inline-start-color: var(--success); }
+.ontology-axiom-impact-pages li[data-state='incompatible'] { border-inline-start-color: var(--warning); }
+.ontology-axiom-impact-pages a { color: var(--accent); font-weight: 650; text-decoration-thickness: .08em; }
+.ontology-axiom-impact-pages span { color: var(--text-dim); }
 .ontology-axiom-trial-start { margin-block: .2rem .5rem; }
 .ontology-axiom-trial { display: grid; gap: .65rem; margin: .5rem 0 .9rem; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .ontology-axiom-trial[hidden] { display: none; }
@@ -6297,6 +6314,9 @@ body.settings-open #text {
 }
 .ontology-axiom-apply:disabled { opacity: .55; cursor: not-allowed; }
 .ontology-axiom-publication-progress { width: min(14rem, 100%); accent-color: var(--accent); }
+@media (max-width: 42rem) {
+  .ontology-axiom-impact-summary { grid-template-columns: 1fr; }
+}
 
 .governing-cols-2 { min-width: 32rem; }
 .governing-cols-3 { min-width: 42rem; }
