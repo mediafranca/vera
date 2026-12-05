@@ -52,8 +52,84 @@ export interface AxiomComprehensionResult {
   };
 }
 
+export interface DerivedPropertyAxiom {
+  key: string;
+  says: string;
+  input: PropertyAxiomInput;
+}
+
+export interface UnsupportedPropertyAxiom {
+  objectName: string;
+  propertyName: string;
+  reason: string;
+}
+
+export interface PropertyAxiomRoundTrip {
+  axioms: DerivedPropertyAxiom[];
+  unsupported: UnsupportedPropertyAxiom[];
+}
+
 const same = (left: string, right: string): boolean =>
   left.trim().localeCompare(right.trim(), 'es', { sensitivity: 'base' }) === 0;
+
+const propertyNamed = (ontology: OntologyView, name: string): OntologyView['properties'][number] | undefined =>
+  ontology.properties.find((one) => same(one.name, name) || Object.values(one.labels).some((label) => same(label, name)));
+
+export function derivePropertyAxioms(ontology: OntologyView): PropertyAxiomRoundTrip {
+  const axioms: DerivedPropertyAxiom[] = [];
+  const unsupported: UnsupportedPropertyAxiom[] = [];
+  const seen = new Set<string>();
+  for (const object of ontology.objects) {
+    for (const propertyName of object.properties) {
+      const property = propertyNamed(ontology, propertyName);
+      const reject = (reason: string): void => {
+        unsupported.push({ objectName: object.name, propertyName, reason });
+      };
+      if (property === undefined) {
+        reject('la propiedad todavía no tiene declaración canónica');
+        continue;
+      }
+      if (property.field === null) {
+        reject('la propiedad todavía no declara su tipo de dato');
+        continue;
+      }
+      let target: PropertyAxiomInput['target'];
+      if (property.field === 'enlace') {
+        if (property.range.length === 0) {
+          reject('el enlace todavía no declara un rango');
+          continue;
+        }
+        if (property.range.length > 1) {
+          reject('el enlace declara varios rangos y este patrón admite uno');
+          continue;
+        }
+        const range = property.range[0]!;
+        if (!ontology.objects.some((one) => same(one.name, range))) {
+          reject(`el rango «${range}» todavía no es un objeto declarado`);
+          continue;
+        }
+        target = { kind: 'object', value: range };
+      } else {
+        target = { kind: 'field', value: property.field };
+      }
+      const key = `${object.block}\u0000${property.block}\u0000${target.kind}\u0000${target.value}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const input: PropertyAxiomInput = {
+        objectName: object.name,
+        propertyName: property.name,
+        many: property.many,
+        target,
+      };
+      axioms.push({
+        key,
+        input,
+        says: `${object.name} tiene la propiedad ${property.name} con ${property.many ? 'varios valores' : 'un valor'} de tipo ${target.value}`,
+      });
+    }
+  }
+  return { axioms, unsupported };
+}
 
 const fieldExample = (field: string): string => ({
   texto: '«un ejemplo»',
@@ -146,7 +222,7 @@ export function compatibleAxiomTargets(
   ontology: OntologyView,
   propertyName: string,
 ): { fields: string[]; objects: string[] } {
-  const declared = ontology.properties.find((one) => same(one.name, propertyName));
+  const declared = propertyNamed(ontology, propertyName);
   const fields = declared?.field !== null && declared?.field !== undefined
     ? (declared.field === 'enlace' ? [] : [declared.field])
     : FIELD_KINDS.filter((field) => field !== 'enlace');
@@ -183,7 +259,7 @@ export function planPropertyAxiom(
   }
 
   const object = ontology.objects.find((one) => same(one.name, objectName));
-  const property = ontology.properties.find((one) => same(one.name, propertyName));
+  const property = propertyNamed(ontology, propertyName);
   const expectedField = input.target.kind === 'object' ? 'enlace' : target;
   if (input.target.kind === 'object' && !ontology.objects.some((one) => same(one.name, target))) {
     return {
@@ -269,6 +345,33 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   panel.className = 'ontology-axioms';
   const heading = document.createElement('header');
   heading.innerHTML = '<h2>Axiomas</h2><p>Construye una afirmación gobernada. Las piezas neutras ya existen; las positivas ampliarían la ontología.</p>';
+  const roundTrip = derivePropertyAxioms(ontology);
+  const existing = document.createElement('section');
+  existing.className = 'ontology-axiom-existing';
+  const existingLabel = document.createElement('label');
+  existingLabel.textContent = 'Cargar una frase vigente';
+  const existingSelect = document.createElement('select');
+  existingSelect.setAttribute('aria-label', 'frase axiomática vigente');
+  existingSelect.append(new Option('Elige una frase…', ''));
+  roundTrip.axioms.forEach((one, index) => existingSelect.append(new Option(one.says, String(index))));
+  existingSelect.disabled = roundTrip.axioms.length === 0;
+  existingLabel.append(existingSelect);
+  const existingNote = document.createElement('p');
+  existingNote.textContent = `${roundTrip.axioms.length} ${roundTrip.axioms.length === 1 ? 'frase vigente puede' : 'frases vigentes pueden'} volver al compositor sin escribir.`;
+  existing.append(existingLabel, existingNote);
+  if (roundTrip.unsupported.length > 0) {
+    const limits = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `${roundTrip.unsupported.length} ${roundTrip.unsupported.length === 1 ? 'expectativa no cabe' : 'expectativas no caben'} en este primer patrón`;
+    const list = document.createElement('ul');
+    list.append(...roundTrip.unsupported.map((one) => {
+      const item = document.createElement('li');
+      item.textContent = `${one.objectName} · ${one.propertyName}: ${one.reason}.`;
+      return item;
+    }));
+    limits.append(summary, list);
+    existing.append(limits);
+  }
   const sentence = document.createElement('div');
   sentence.className = 'ontology-axiom-sentence';
   sentence.setAttribute('aria-label', 'constructor de axioma');
@@ -492,10 +595,26 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     feedback.textContent = current.reason ?? (current.state === 'novel' ? 'Este axioma ampliará la ontología:' : '');
     apply.disabled = publishing || current.state !== 'novel';
   };
-  for (const control of [objectInput, quantity, target]) control.addEventListener('input', redraw);
+  for (const control of [objectInput, quantity, target]) control.addEventListener('input', () => {
+    existingSelect.value = '';
+    redraw();
+  });
   propertyInput.addEventListener('input', () => {
+    existingSelect.value = '';
     fillTargets();
     redraw();
+  });
+  existingSelect.addEventListener('change', () => {
+    if (existingSelect.value === '') return;
+    const selected = roundTrip.axioms[Number(existingSelect.value)];
+    if (selected === undefined || selected.input.target === null) return;
+    objectInput.value = selected.input.objectName;
+    propertyInput.value = selected.input.propertyName;
+    quantity.value = selected.input.many ? 'many' : 'one';
+    fillTargets();
+    target.value = `${selected.input.target.kind}:${selected.input.target.value}`;
+    redraw();
+    objectInput.focus({ preventScroll: true });
   });
   trialStart.addEventListener('click', () => {
     if (current === null || current.cases.length === 0) return;
@@ -638,6 +757,6 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     });
   });
   redraw();
-  panel.append(heading, sentence, feedback, preview, trialStart, trial, cases, impactStart, impact, publication);
+  panel.append(heading, existing, sentence, feedback, preview, trialStart, trial, cases, impactStart, impact, publication);
   return panel;
 }

@@ -11,6 +11,7 @@ import {
 import {
   compatibleAxiomTargets,
   consequenceCases,
+  derivePropertyAxioms,
   evaluateAxiomComprehension,
   planPropertyAxiom,
 } from '../src/ontology-axioms.ts';
@@ -89,6 +90,36 @@ describe('gobierno ontológico facetado', () => {
     assert.match(axioms, /incompatibles/);
     assert.match(axioms, /result\.observedSequence/);
     assert.match(styles, /ontology-axiom-impact-summary/);
+  });
+
+  it('vuelve de declaraciones canónicas al primer patrón sin escribir ni perder límites', () => {
+    const roundTrip = derivePropertyAxioms(ontology);
+    assert.deepEqual(roundTrip.axioms.map((one) => one.says), [
+      'Persona tiene la propiedad nombre con un valor de tipo texto',
+      'Unidad tiene la propiedad nombre con un valor de tipo texto',
+    ]);
+    for (const one of roundTrip.axioms) {
+      const plan = planPropertyAxiom(ontology, one.input, {
+        objects: 'objects-page', properties: 'properties-page',
+      }, { object: 'new-object', property: 'new-property' });
+      assert.equal(plan.state, 'existing');
+      assert.deepEqual(plan.changes, []);
+    }
+    const withUnsupported: OntologyView = {
+      ...ontology,
+      objects: [{ ...ontology.objects[0]!, properties: ['relación abierta'] }],
+      properties: [{
+        ...ontology.properties[0]!, block: 'open-link', name: 'relación abierta',
+        field: 'enlace', range: [],
+      }],
+    };
+    assert.deepEqual(derivePropertyAxioms(withUnsupported).unsupported, [{
+      objectName: 'Persona', propertyName: 'relación abierta',
+      reason: 'el enlace todavía no declara un rango',
+    }]);
+    assert.match(axioms, /Cargar una frase vigente/);
+    assert.match(axioms, /volver al compositor sin escribir/);
+    assert.match(axioms, /expectativas no caben/);
   });
 
   it('trata un axioma existente como no-op visible', () => {

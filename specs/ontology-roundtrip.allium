@@ -461,6 +461,17 @@ surface RoundTripLibraryGovernment {
         -- una página existente con los ejemplos hipotéticos ni escribe para
         -- «repararla» por el mero hecho de analizarla.
 
+    @guarantee TheFirstPatternMakesAnHonestRoundTrip
+        -- Toda expectativa vigente que cabe en
+        -- `object_property_expectation` puede volver desde Objetos y
+        -- Propiedades a la misma frase tipada. Cargarla en el compositor
+        -- produce un `existing` visible, cero cambios y ninguna operación. Si
+        -- una declaración canónica exige algo que el primer patrón no puede
+        -- expresar —por ejemplo, un enlace sin rango o con varios rangos— VERA
+        -- la cuenta y la nombra como no representable en vez de omitirla o
+        -- perder significado. La proyección usa identidades y declaraciones
+        -- vigentes; nunca reescribe texto, orden, autoría ni historia ajenos.
+
     @guarantee HumanEvidenceIsNotSimulated
         -- Superar pruebas automatizadas demuestra que la evaluación funciona,
         -- no que una interfaz sea comprensible. El corte sólo cruza su puerta
