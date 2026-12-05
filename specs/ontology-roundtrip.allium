@@ -428,6 +428,15 @@ surface RoundTripLibraryGovernment {
         -- Color nunca es la única señal: texto, nombre accesible y estado
         -- programático expresan la misma diferencia.
 
+    @guarantee EveryValidPlanShowsExamplesAndCounterexamples
+        -- Antes de publicar, todo plan válido muestra al menos un caso
+        -- hipotético que admitiría y uno que rechazaría. Ambos se derivan del
+        -- tipo, rango y cardinalidad del plan canónico, no de prosa inventada
+        -- por un modelo. El contraejemplo explica además cómo repararlo. Estos
+        -- casos se rotulan como hipotéticos: no afirman que existan páginas o
+        -- valores equivalentes en el corpus ni sustituyen el futuro cálculo de
+        -- impacto sobre instancias reales.
+
     @guarantee AnExistingSentenceIsAVisibleNoOp
         -- Si toda la frase ya está implicada por las declaraciones vigentes,
         -- Vera confirma «ya pertenece a la ontología» y no produce operaciones,

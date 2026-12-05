@@ -25,11 +25,68 @@ export interface PropertyAxiomPlan {
   tokenStates: AxiomTokenStatus[];
   preview: string[];
   changes: Change[];
+  cases: AxiomConsequenceCase[];
   reason: string | null;
+}
+
+export interface AxiomConsequenceCase {
+  outcome: 'admitted' | 'rejected';
+  value: string;
+  says: string;
+  repair: string | null;
 }
 
 const same = (left: string, right: string): boolean =>
   left.trim().localeCompare(right.trim(), 'es', { sensitivity: 'base' }) === 0;
+
+const fieldExample = (field: string): string => ({
+  texto: '«un ejemplo»',
+  número: '42',
+  fecha: '2026-12-05',
+  url: 'https://ejemplo.org',
+  'sí/no': 'sí',
+  'una de': '«una opción permitida»',
+  'posición geográfica': '-33.0, -71.6',
+  participante: 'una persona participante',
+}[field] ?? `un valor de tipo ${field}`);
+
+export function consequenceCases(input: PropertyAxiomInput): AxiomConsequenceCase[] {
+  const objectName = input.objectName.trim();
+  const propertyName = input.propertyName.trim();
+  const target = input.target?.value.trim() ?? '';
+  if (objectName === '' || propertyName === '' || input.target === null || target === '') return [];
+  const list = (value: string): string => input.many ? `[${value}, ${value}]` : value;
+  if (input.target.kind === 'object') {
+    return [
+      {
+        outcome: 'admitted',
+        value: `${objectName} · ${propertyName} = ${list(target)}`,
+        says: `El valor referencia ${input.many ? 'páginas' : 'una página'} de tipo «${target}».`,
+        repair: null,
+      },
+      {
+        outcome: 'rejected',
+        value: `${objectName} · ${propertyName} = «texto libre»`,
+        says: `La propiedad espera ${input.many ? 'páginas' : 'una página'} de tipo «${target}», no texto.`,
+        repair: `Reemplaza el valor por ${input.many ? 'páginas' : 'una página'} declarada como «${target}».`,
+      },
+    ];
+  }
+  return [
+    {
+      outcome: 'admitted',
+      value: `${objectName} · ${propertyName} = ${list(fieldExample(target))}`,
+      says: `El valor tiene el tipo «${target}» y la cardinalidad esperada.`,
+      repair: null,
+    },
+    {
+      outcome: 'rejected',
+      value: `${objectName} · ${propertyName} = una página enlazada`,
+      says: `La propiedad espera ${input.many ? 'valores' : 'un valor'} de tipo «${target}», no una página.`,
+      repair: `Usa ${input.many ? 'valores' : 'un valor'} como ${fieldExample(target)}.`,
+    },
+  ];
+}
 
 export function compatibleAxiomTargets(
   ontology: OntologyView,
@@ -61,13 +118,13 @@ export function planPropertyAxiom(
   if (objectName === '' || propertyName === '' || input.target === null || target === '') {
     return {
       state: 'incomplete', tokenStates: ['incomplete', 'existing', 'incomplete', 'incomplete', 'existing', 'incomplete'],
-      preview: [], changes: [], reason: 'Completa el objeto, la propiedad y su tipo.',
+      preview: [], changes: [], cases: [], reason: 'Completa el objeto, la propiedad y su tipo.',
     };
   }
   if (pages === null) {
     return {
       state: 'conflicting', tokenStates: ['conflicting', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
-      preview: [], changes: [], reason: 'VERA no encontró las páginas rectoras de Objetos y Propiedades.',
+      preview: [], changes: [], cases: [], reason: 'VERA no encontró las páginas rectoras de Objetos y Propiedades.',
     };
   }
 
@@ -77,28 +134,28 @@ export function planPropertyAxiom(
   if (input.target.kind === 'object' && !ontology.objects.some((one) => same(one.name, target))) {
     return {
       state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
-      preview: [], changes: [], reason: `El rango «${target}» todavía no es un objeto declarado.`,
+      preview: [], changes: [], cases: [], reason: `El rango «${target}» todavía no es un objeto declarado.`,
     };
   }
   if (property !== undefined) {
     if (property.field !== null && property.field !== expectedField) {
       return {
         state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
-        preview: [], changes: [],
+        preview: [], changes: [], cases: [],
         reason: `«${property.name}» ya es ${property.field}; esta frase la usaría como ${expectedField}.`,
       };
     }
     if (property.many !== input.many) {
       return {
         state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
-        preview: [], changes: [],
+        preview: [], changes: [], cases: [],
         reason: `«${property.name}» ya tiene cardinalidad ${property.many ? 'varias' : 'una'}.`,
       };
     }
     if (input.target.kind === 'object' && property.range.length > 0 && !property.range.some((one) => same(one, target))) {
       return {
         state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
-        preview: [], changes: [], reason: `«${property.name}» ya referencia ${property.range.join(', ')}.`,
+        preview: [], changes: [], cases: [], reason: `«${property.name}» ya referencia ${property.range.join(', ')}.`,
       };
     }
   }
@@ -142,6 +199,7 @@ export function planPropertyAxiom(
     tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'existing', property === undefined ? 'novel' : 'existing', 'existing', state],
     preview,
     changes,
+    cases: consequenceCases(input),
     reason: changes.length === 0 ? 'Este axioma ya pertenece a la ontología.' : null,
   };
 }
@@ -219,6 +277,15 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   feedback.className = 'ontology-axiom-feedback';
   feedback.setAttribute('aria-live', 'polite');
   const preview = document.createElement('ul');
+  const cases = document.createElement('section');
+  cases.className = 'ontology-axiom-cases';
+  cases.hidden = true;
+  const casesHeading = document.createElement('h3');
+  casesHeading.textContent = 'Casos hipotéticos';
+  const casesNote = document.createElement('p');
+  casesNote.textContent = 'Sirven para anticipar la regla; todavía no son un análisis de páginas reales del corpus.';
+  const casesList = document.createElement('div');
+  cases.append(casesHeading, casesNote, casesList);
   const apply = document.createElement('button');
   apply.type = 'button';
   apply.textContent = 'Agregar a la ontología';
@@ -257,6 +324,25 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
       item.textContent = line;
       return item;
     }));
+    casesList.replaceChildren(...current.cases.map((one) => {
+      const article = document.createElement('article');
+      article.dataset['outcome'] = one.outcome;
+      const title = document.createElement('strong');
+      title.textContent = one.outcome === 'admitted' ? 'Admitiría' : 'Rechazaría';
+      const value = document.createElement('code');
+      value.textContent = one.value;
+      const explanation = document.createElement('p');
+      explanation.textContent = one.says;
+      article.append(title, value, explanation);
+      if (one.repair !== null) {
+        const repair = document.createElement('p');
+        repair.className = 'ontology-axiom-repair';
+        repair.textContent = `Cómo repararlo: ${one.repair}`;
+        article.append(repair);
+      }
+      return article;
+    }));
+    cases.hidden = current.cases.length === 0;
     feedback.textContent = current.reason ?? (current.state === 'novel' ? 'Este axioma ampliará la ontología:' : '');
     apply.disabled = current.state !== 'novel';
   };
@@ -286,6 +372,6 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     });
   });
   redraw();
-  panel.append(heading, sentence, feedback, preview, apply);
+  panel.append(heading, sentence, feedback, preview, cases, apply);
   return panel;
 }
