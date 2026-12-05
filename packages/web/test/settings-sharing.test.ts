@@ -164,11 +164,16 @@ describe('suscripción entre VERAs', () => {
 
   it('muestra la divergencia en dos vistas y deja la base común como referencia secundaria', () => {
     assert.match(main, /federated-conflict-split/);
-    assert.match(main, /Estado actual de la fuente/);
-    assert.match(main, /Tu propuesta/);
+    assert.match(main, /Estado canónico de la fuente/);
+    assert.match(main, /Tu copia local/);
     assert.match(main, /Ver base común/);
     assert.match(styles, /\.federated-conflict-split \{[\s\S]*grid-template-columns: repeat\(2/);
     assert.doesNotMatch(main, /federated-conflict-versions/);
+    assert.match(main, /Adoptar versión de la fuente/);
+    assert.match(main, /Conservar y reenviar versión local/);
+    assert.match(main, /federated-conflict-editor/);
+    assert.match(main, /api\.resolveFederatedConflict/);
+    assert.match(styles, /\.federated-conflict-editor/);
   });
 });
 

@@ -711,6 +711,43 @@ export function federationProposalOutbox(store: Store, subscription: string): Fe
     .map(outboxItem);
 }
 
+export function resolveFederatedProposalConflict(input: {
+  store: Store;
+  subscription: string;
+  item: string;
+  decision: 'source' | 'local';
+  content?: string;
+}): FederationProposalOutboxItem | null {
+  const row = input.store.db.prepare(`SELECT * FROM federation_proposal_outbox
+    WHERE id=? AND subscription_id=?`).get(input.item, input.subscription) as ProposalOutboxRow | undefined;
+  if (row === undefined) throw new Error('la propuesta divergente no existe en esta suscripción');
+  if (row.status !== 'conflicted') throw new Error('la propuesta ya no está esperando conciliación');
+  const replica = input.store.db.prepare(`SELECT source_revision,content FROM federated_replica_blocks
+    WHERE subscription_id=? AND source_block_id=?`).get(input.subscription, row.source_block_id) as
+    { source_revision: string | null; content: string } | undefined;
+  if (replica === undefined || replica.source_revision === null) {
+    throw new Error('el bloque ya no pertenece a la réplica actual');
+  }
+  if (row.current_revision !== replica.source_revision) {
+    throw new Error('la fuente volvió a cambiar; actualiza antes de decidir');
+  }
+  if (input.decision === 'source') {
+    input.store.db.prepare('DELETE FROM federation_proposal_outbox WHERE id=?').run(row.id);
+    return null;
+  }
+  if (typeof input.content !== 'string') throw new Error('la versión local conciliada necesita contenido');
+  if (input.content === replica.content) {
+    input.store.db.prepare('DELETE FROM federation_proposal_outbox WHERE id=?').run(row.id);
+    return null;
+  }
+  input.store.db.prepare(`UPDATE federation_proposal_outbox
+    SET base_revision=?,base_content=?,proposed_content=?,status='queued',remote_proposal_id=NULL,
+      current_revision=NULL,current_content=NULL,last_error=NULL,updated_at=? WHERE id=?`).run(
+    replica.source_revision, replica.content, input.content, Date.now(), row.id,
+  );
+  return federationProposalOutbox(input.store, input.subscription).find((one) => one.id === row.id)!;
+}
+
 export function queueFederatedProposal(input: {
   store: Store;
   subscription: string;

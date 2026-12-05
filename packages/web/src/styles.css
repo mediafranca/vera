@@ -13951,6 +13951,9 @@ html[data-working-slow='true']::after {
 .federated-conflict-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .65rem; border: 1px solid var(--rule); border-radius: .45rem; overflow: clip; }
 .federated-conflict-split section { min-width: 0; padding: .7rem; background: var(--bg); }
 .federated-conflict-split section + section { border-inline-start: 1px solid var(--rule); }
+.federated-conflict-split section { display: grid; align-content: start; gap: var(--space-sm); }
+.federated-conflict-split button { justify-self: start; }
+.federated-conflict-editor { width: 100%; min-height: 8rem; resize: vertical; }
 .federated-conflict-split pre,
 .federated-conflict-base pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
 .federated-conflict-base { margin-top: .5rem; color: var(--text-dim); }

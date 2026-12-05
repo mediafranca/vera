@@ -640,6 +640,20 @@ describe('S8b: salida durable y divergencia simultánea', () => {
       .proposals.filter((one: { originId: string }) => one.originId === body.originId);
     assert.equal(proposals.length, 0, 'una divergencia nunca se envía a ciegas');
 
+    const resolved = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/outbox/${encodeURIComponent(conflict.id)}/resolve`,
+      'POST', { decision: 'local', content: 'Propuesta local conciliada y editable' });
+    assert.equal(resolved.status, 200, JSON.stringify(resolved.json));
+    assert.equal(resolved.json.status, 'awaiting_review');
+    assert.equal(resolved.json.outbox.status, 'sent');
+    const afterResolution = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}`);
+    assert.equal(afterResolution.json.outbox.some((one: { status: string }) => one.status === 'conflicted'), false);
+    const received = (await call(sourceBase, '/shared-spaces')).json.spaces
+      .find((one: { slug: string }) => one.slug === 'simultaneous-divergence').proposals
+      .find((one: { originId: string }) => one.originId === body.originId);
+    assert.equal(received.change.content, 'Propuesta local conciliada y editable');
+
     const detail = await call(subscriberBase,
       `/federation/subscriptions/${encodeURIComponent(setup.subscription)}`);
     const current = detail.json.pages[0].blocks.find((one: { id: string }) => one.id === setup.block);
@@ -650,6 +664,35 @@ describe('S8b: salida durable y divergencia simultánea', () => {
       });
     assert.equal(continued.status, 201, JSON.stringify(continued.json));
     assert.equal(continued.json.status, 'awaiting_review');
+  });
+
+  it('adopta la fuente y elimina de forma durable sólo la propuesta local divergente', async () => {
+    const setup = await prepared('Adoptar fuente', 'adopt-source');
+    sourceOf(setup.subscription, 'http://127.0.0.1:1');
+    const body = { originId: 'adopt-source:edit', block: setup.block, revision: setup.revision,
+      content: 'Copia local que se descartará' };
+    assert.equal((await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/proposals`, 'POST', body)).status, 202);
+    const changed = await call(sourceBase, '/operations', 'POST', {
+      originId: 'adopt-source:source-edit',
+      change: { kind: 'edit_block', block: setup.block, content: 'Versión canónica elegida' },
+    });
+    assert.equal(changed.status, 201, JSON.stringify(changed.json));
+    sourceOf(setup.subscription, sourceBase);
+    const refreshed = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/refresh`, 'POST', {});
+    const conflict = refreshed.json.outbox.find((one: { status: string }) => one.status === 'conflicted');
+    assert.ok(conflict);
+    const resolved = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/outbox/${encodeURIComponent(conflict.id)}/resolve`,
+      'POST', { decision: 'source' });
+    assert.equal(resolved.status, 200, JSON.stringify(resolved.json));
+    assert.equal(resolved.json.status, 'adopted_source');
+    const detail = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}`);
+    assert.equal(detail.json.outbox.length, 0);
+    assert.equal(detail.json.pages[0].blocks.find((one: { id: string }) => one.id === setup.block).content,
+      'Versión canónica elegida');
   });
 });
 

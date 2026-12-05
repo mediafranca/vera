@@ -1390,6 +1390,15 @@ export const api = {
     `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`,
     { method: 'POST', body: JSON.stringify(said) },
   ),
+  resolveFederatedConflict: (subscription: string, item: string, resolution: {
+    decision: 'source' | 'local'; content?: string;
+  }) => json<{
+    status: 'adopted_source' | 'awaiting_review' | 'queued' | 'conflicted';
+    outbox: FederationProposalOutboxItem | null;
+  }>(
+    `/federation/subscriptions/${encodeURIComponent(subscription)}/outbox/${encodeURIComponent(item)}/resolve`,
+    { method: 'POST', body: JSON.stringify(resolution) },
+  ),
   decideSharedProposal: (space: string, proposal: string, decision: 'accept' | 'reject') =>
     json<{ status: string }>(
       `/shared-spaces/${encodeURIComponent(space)}/proposals/${encodeURIComponent(proposal)}/${decision}`,
