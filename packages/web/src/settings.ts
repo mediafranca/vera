@@ -21,6 +21,7 @@ import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import { formatDateTime, locale, setLocale, t, tn, type InterfaceLocale, type MessageKey } from './i18n.ts';
 import { icon, type IconName } from './icons.ts';
 import { administrationIconButton } from './administration-controls.ts';
+import { pendingSharedChangeSummary, proposedSharedContent } from './shared-change-summary.ts';
 import { openMediaDetails } from './media-dialog.ts';
 import { configurationField, configurationValue, createConfigurationSurface } from './configuration-surface.ts';
 import {
@@ -733,6 +734,7 @@ export async function drawSharing(host: HTMLElement): Promise<void> {
   status.textContent = `${spaces.length + 1} ${spaces.length === 0 ? 'forma' : 'formas'} de compartir: una pública y ${spaces.length} con acceso autenticado.`;
   const next = document.createDocumentFragment();
   next.append(intro, status);
+  next.append(pendingSharedChangesOverview(spaces, pages));
   next.append(participantDirectory(host, participants));
   next.append(publicSiteAdministration(host, publicSite, pages));
   next.append(federationSubscriptionsAdministration(host, subscriptions, pages));
@@ -753,6 +755,33 @@ export async function drawSharing(host: HTMLElement): Promise<void> {
   host.replaceChildren(next);
   host.removeAttribute('aria-busy');
   restoreSharingViewState(host, state);
+}
+
+function pendingSharedChangesOverview(spaces: SharedAdministration[], pages: PageSummary[]): HTMLElement {
+  const summary = pendingSharedChangeSummary(spaces);
+  const section = document.createElement('section'); section.className = 'shared-change-overview';
+  section.hidden = summary.total === 0;
+  const heading = document.createElement('h3'); heading.textContent = `Cambios recibidos · ${summary.total}`;
+  const explanation = document.createElement('p'); explanation.className = 'settings-note';
+  explanation.textContent = summary.total > summary.recent.length
+    ? `Los ${summary.recent.length} más recientes. Los demás siguen disponibles dentro de cada superficie.`
+    : 'Cambios pendientes entre todas las superficies, ordenados del más reciente al más antiguo.';
+  const list = document.createElement('ol'); list.className = 'shared-change-overview-list';
+  for (const { space, proposal } of summary.recent) {
+    const item = document.createElement('li');
+    const pageTitle = pages.find((page) => page.id === proposal.page)?.title ?? proposal.page;
+    const link = document.createElement('a'); link.href = `/p/${encodeURIComponent(pageTitle)}`;
+    link.textContent = pageTitle;
+    const context = document.createElement('span');
+    context.textContent = `${proposal.authorName} · ${space.name} · ${new Date(proposal.proposedAt).toLocaleString()}`;
+    const difference = document.createElement('span'); difference.className = 'shared-change-overview-difference';
+    const before = proposal.originalContent ?? '';
+    const after = proposedSharedContent(proposal);
+    difference.textContent = before === after ? after : `${before || '∅'} → ${after || '∅'}`;
+    item.append(link, context, difference); list.append(item);
+  }
+  section.append(heading, explanation, list);
+  return section;
 }
 
 /** Compartir tiene suficiente profundidad para ser una página, no una pestaña. */

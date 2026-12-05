@@ -72,6 +72,13 @@ contract SovereignSharing {
         -- page. Synchronisation presents the differences to the sovereign owner,
         -- who accepts or rejects them before they join the source history.
 
+    @invariant PendingContributionsAreSummarisedWithoutFloodingGovernment
+        -- Gobierno muestra primero una bandeja breve de los cinco cambios
+        -- pendientes más recientes entre todas las superficies. Cada aviso
+        -- nombra persona, superficie, página, momento y diferencia, conserva el
+        -- total pendiente y conduce al detalle; una comunidad numerosa no
+        -- convierte la portada de gobierno en una lista ilimitada.
+
     @invariant AcceptanceAndRejectionStayAttributed
         -- Accepting records the remote author and the owner who accepted; it
         -- never reattributes the contribution to the owner. Rejecting preserves

@@ -13892,6 +13892,31 @@ html[data-working-slow='true']::after {
 
 .shared-proposal-review small { display: block; color: var(--text-dim); }
 
+.shared-change-overview {
+  display: grid;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0 var(--space-lg);
+  padding: var(--space-lg);
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--rule));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+}
+.shared-change-overview[hidden] { display: none; }
+.shared-change-overview > h3,
+.shared-change-overview > p { margin: 0; }
+.shared-change-overview-list { display: grid; gap: var(--space-sm); margin: 0; padding-left: 1.4rem; }
+.shared-change-overview-list li { min-width: 0; padding-left: var(--space-xs); }
+.shared-change-overview-list a { color: var(--accent); font-weight: 600; }
+.shared-change-overview-list span { display: block; color: var(--text-dim); font-size: .85em; overflow-wrap: anywhere; }
+.shared-change-overview-list .shared-change-overview-difference {
+  display: -webkit-box;
+  margin-top: .2rem;
+  overflow: hidden;
+  color: var(--text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .shared-proposal-diff {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

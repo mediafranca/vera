@@ -131,6 +131,15 @@ describe('suscripción entre VERAs', () => {
     assert.match(styles, /\.shared-proposal-review/);
   });
 
+  it('resume arriba hasta cinco cambios pendientes sin ocultar el total ni el detalle', () => {
+    assert.match(settings, /next\.append\(pendingSharedChangesOverview\(spaces, pages\)\)/);
+    assert.match(settings, /Cambios recibidos · \$\{summary\.total\}/);
+    assert.match(settings, /Los \$\{summary\.recent\.length\} más recientes/);
+    assert.match(settings, /demás siguen disponibles dentro de cada superficie/);
+    assert.match(settings, /`\/p\/\$\{encodeURIComponent\(pageTitle\)\}`/);
+    assert.match(styles, /\.shared-change-overview/);
+  });
+
   it('integra las réplicas en el grafo y reserva Configuración para gobernarlas', () => {
     assert.match(settings, /t\('federation\.governanceExplanation'\)/);
     assert.match(i18n, /Its pages live in the regular graph and search/);
