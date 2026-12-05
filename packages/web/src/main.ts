@@ -2407,15 +2407,41 @@ function showFederatedConflicts(
     const summary = document.createElement('summary');
     summary.textContent = 'Copia local divergente · conciliación pendiente';
     const comparison = document.createElement('div'); comparison.className = 'federated-conflict-split';
-    for (const [label, content] of [
-      ['Estado actual de la fuente', conflict.currentContent ?? ''],
-      ['Tu propuesta', conflict.proposedContent],
-    ] as const) {
-      const version = document.createElement('section');
-      const heading = document.createElement('b'); heading.textContent = label;
-      const text = document.createElement('pre'); text.textContent = content;
-      version.append(heading, text); comparison.append(version);
-    }
+    const source = document.createElement('section');
+    const sourceHeading = document.createElement('b'); sourceHeading.textContent = 'Estado canónico de la fuente';
+    const sourceText = document.createElement('pre'); sourceText.textContent = conflict.currentContent ?? '';
+    const adoptSource = document.createElement('button'); adoptSource.type = 'button';
+    adoptSource.textContent = 'Adoptar versión de la fuente';
+    source.append(sourceHeading, sourceText, adoptSource);
+    const local = document.createElement('section');
+    const localHeading = document.createElement('b'); localHeading.textContent = 'Tu copia local';
+    const localText = document.createElement('textarea'); localText.className = 'federated-conflict-editor';
+    localText.value = conflict.proposedContent;
+    localText.rows = Math.min(24, Math.max(4, conflict.proposedContent.split('\n').length + 1));
+    const keepLocal = document.createElement('button'); keepLocal.type = 'button';
+    keepLocal.textContent = 'Conservar y reenviar versión local';
+    local.append(localHeading, localText, keepLocal); comparison.append(source, local);
+    const decide = async (decision: 'source' | 'local'): Promise<void> => {
+      adoptSource.disabled = true; keepLocal.disabled = true; localText.disabled = true;
+      try {
+        const result = await api.resolveFederatedConflict(view.subscription.id, conflict.id, {
+          decision, ...(decision === 'local' ? { content: localText.value } : {}),
+        });
+        await openFederatedReplica(view.subscription.id, sourcePage.id);
+        notice(result.status === 'adopted_source'
+          ? 'La copia local adoptó la versión canónica de la fuente.'
+          : result.status === 'awaiting_review'
+            ? `La versión local conciliada fue enviada a ${view.subscription.sourceName} para revisión.`
+            : result.status === 'queued'
+              ? 'La versión local conciliada quedó guardada y se enviará al recuperar conexión.'
+              : 'La fuente volvió a cambiar; la divergencia sigue visible.');
+      } catch (error) {
+        adoptSource.disabled = false; keepLocal.disabled = false; localText.disabled = false;
+        notice(error instanceof Error ? error.message : 'No se pudo resolver la divergencia.');
+      }
+    };
+    adoptSource.onclick = () => void decide('source');
+    keepLocal.onclick = () => void decide('local');
     const base = document.createElement('details'); base.className = 'federated-conflict-base';
     const baseLabel = document.createElement('summary'); baseLabel.textContent = 'Ver base común';
     const baseText = document.createElement('pre'); baseText.textContent = conflict.baseContent;

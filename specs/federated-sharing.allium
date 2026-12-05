@@ -358,6 +358,22 @@ contract ReplicaConvergence {
         -- La persona compara el estado actual de la fuente a la izquierda y su
         -- propuesta completa a la derecha. La base común queda disponible como
         -- referencia secundaria para explicar y resolver la divergencia.
+
+    @invariant DivergenceEndsOnlyWithAnExplicitChoice
+        -- La vista de conflicto permite adoptar el estado canónico de la fuente
+        -- o conservar una copia local editable y reenviarla sobre la revisión
+        -- actual. Cerrar, reabrir o refrescar no finge haber conciliado nada.
+
+    @invariant AdoptingTheSourceClearsOnlyTheDivergentLocalProposal
+        -- Elegir la fuente retira de la salida local la propuesta en conflicto y
+        -- revela la réplica ya actualizada. No borra la página, otras propuestas
+        -- ni ninguna operación que la fuente haya aceptado previamente.
+
+    @invariant KeepingLocalRebasesBeforeDelivery
+        -- Elegir la copia local —posiblemente editada en la propia comparación—
+        -- toma la revisión y contenido actuales de la fuente como nueva base y
+        -- recién entonces intenta entregarla. Si la fuente vuelve a cambiar, la
+        -- operación permanece en conflicto en vez de declarar éxito.
 }
 
 contract FederationCapabilityOrder {

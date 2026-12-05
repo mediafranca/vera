@@ -372,6 +372,7 @@ import {
   replicaMedia,
   replicaPages,
   replicaRetirements,
+  resolveFederatedProposalConflict,
   resolveFederationInvitation,
   revokeFederationInvitation,
   queueFederatedProposal,
@@ -5956,6 +5957,41 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       } catch (error) {
         send(response, 409, { error: error instanceof Error ? error.message : String(error),
           subscription: federationSubscription(store, id) });
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/federation\/subscriptions\/[^/]+\/outbox\/[^/]+\/resolve$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const parts = path.split('/');
+      const id = decodeURIComponent(parts[3] ?? '');
+      const item = decodeURIComponent(parts[5] ?? '');
+      try {
+        const body = await readSmallJson();
+        const decision = body['decision'];
+        if (decision !== 'source' && decision !== 'local') {
+          send(response, 400, { error: 'elige la fuente o la copia local' }); return;
+        }
+        const submittedContent = body['content'];
+        if (decision === 'local' && typeof submittedContent !== 'string') {
+          send(response, 400, { error: 'la copia local debe contener texto' }); return;
+        }
+        const content = typeof submittedContent === 'string' ? submittedContent : undefined;
+        const resolved = resolveFederatedProposalConflict({
+          store, subscription: id, item, decision,
+          ...(typeof content === 'string' ? { content } : {}),
+        });
+        if (resolved === null) {
+          send(response, 200, { status: 'adopted_source', outbox: null }); return;
+        }
+        const delivered = await deliverFederatedProposalOutbox({ store, item: resolved.id });
+        send(response, delivered.status === 'sent' ? 200 : 202, {
+          status: delivered.status === 'sent' ? 'awaiting_review' : delivered.status,
+          outbox: delivered,
+        });
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error) });
       }
       return;
     }
