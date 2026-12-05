@@ -66,6 +66,17 @@ describe('gobierno ontológico facetado', () => {
     assert.match(styles, /ontology-axiom-pill\[data-status='novel'\]/);
   });
 
+  it('publica como acción primaria con espera visible y sin doble envío', () => {
+    assert.match(axioms, /publication\.addEventListener\('submit'/);
+    assert.match(axioms, /event\.preventDefault\(\)/);
+    assert.match(axioms, /if \(publishing \|\| current\?\.state !== 'novel'\) return/);
+    assert.match(axioms, /publicationProgress\.hidden = !busy/);
+    assert.match(axioms, /Agregando a la ontología…/);
+    assert.match(axioms, /panel\.setAttribute\('aria-busy'/);
+    assert.match(styles, /ontology-axiom-apply[\s\S]*background: var\(--accent\)/);
+    assert.match(styles, /ontology-axiom-publication-progress/);
+  });
+
   it('trata un axioma existente como no-op visible', () => {
     const plan = planPropertyAxiom(ontology, {
       objectName: 'Persona', many: false, propertyName: 'nombre',
@@ -87,6 +98,22 @@ describe('gobierno ontológico facetado', () => {
     assert.deepEqual(unknown.objects, ['Persona', 'Unidad']);
     assert.match(axioms, /elige una continuación…/);
     assert.match(axioms, /una página de tipo/);
+    assert.match(axioms, /tiene la propiedad/);
+    assert.match(axioms, /nombre de la propiedad/);
+    assert.match(axioms, /un valor/);
+  });
+
+  it('permite nombrar explícitamente una propiedad nueva', () => {
+    const plan = planPropertyAxiom(ontology, {
+      objectName: 'Persona', many: false, propertyName: 'fecha de término',
+      target: { kind: 'field', value: 'fecha' },
+    }, { objects: 'objects-page', properties: 'properties-page' }, {
+      object: 'new-object', property: 'new-property',
+    });
+    assert.equal(plan.state, 'novel');
+    assert.ok(plan.changes.some((one) => one.kind === 'create_block' &&
+      one.stableId === 'new-property' && one.content === 'fecha de término'));
+    assert.ok(plan.preview.includes('Crear propiedad «fecha de término».'));
   });
 
   it('compila un axioma nuevo como lote canónico de objeto y propiedad', () => {
@@ -112,11 +139,25 @@ describe('gobierno ontológico facetado', () => {
       target: { kind: 'field', value: 'fecha' },
     });
     assert.equal(examples[0]?.value, 'Bitácora · fecha = 2026-12-05');
-    assert.match(examples[1]?.says ?? '', /tipo «fecha»/);
+    assert.equal(examples[1]?.outcome, 'rejected');
+    assert.match(examples[1]?.value ?? '', /mañana por la tarde/);
+    assert.match(examples[1]?.says ?? '', /puede enlazar a la bitácora/);
     assert.match(examples[1]?.repair ?? '', /2026-12-05/);
+    assert.doesNotMatch(examples[1]?.value ?? '', /página enlazada/);
     assert.match(axioms, /Casos hipotéticos/);
     assert.match(axioms, /todavía no son un análisis de páginas reales/);
     assert.match(axioms, /Cómo repararlo/);
+  });
+
+  it('declara cuando un tipo abierto no basta para inventar un rechazo', () => {
+    const examples = consequenceCases({
+      objectName: 'Persona', many: false, propertyName: 'nombre',
+      target: { kind: 'field', value: 'texto' },
+    });
+    assert.equal(examples[1]?.outcome, 'undetermined');
+    assert.match(examples[1]?.says ?? '', /no basta por sí solo/);
+    assert.equal(examples[1]?.repair, null);
+    assert.match(axioms, /No basta para decidir/);
   });
 
   it('evalúa comprensión desde el plan sin escribir ni fingir evidencia humana', () => {

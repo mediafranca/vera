@@ -30,7 +30,7 @@ export interface PropertyAxiomPlan {
 }
 
 export interface AxiomConsequenceCase {
-  outcome: 'admitted' | 'rejected';
+  outcome: 'admitted' | 'rejected' | 'undetermined';
   value: string;
   says: string;
   repair: string | null;
@@ -63,8 +63,21 @@ const fieldExample = (field: string): string => ({
   'sí/no': 'sí',
   'una de': '«una opción permitida»',
   'posición geográfica': '-33.0, -71.6',
-  participante: 'una persona participante',
+  participante: 'participant:ejemplo',
 }[field] ?? `un valor de tipo ${field}`);
+
+const fieldRejection = (field: string): { value: string; says: string; repair: string } | null => ({
+  número: { value: '«cuarenta y dos»', says: 'No es un número canónico.', repair: 'Usa un número como 42.' },
+  fecha: {
+    value: '«mañana por la tarde»',
+    says: 'No es una fecha canónica. Una fecha válida sí puede enlazar a la bitácora de ese día.',
+    repair: 'Usa una fecha AAAA, AAAA-MM o AAAA-MM-DD, como 2026-12-05.',
+  },
+  url: { value: '«ejemplo.org»', says: 'No es una URL http o https.', repair: 'Usa una URL como https://ejemplo.org.' },
+  'sí/no': { value: '«quizás»', says: 'No es una respuesta sí o no.', repair: 'Usa «sí» o «no».' },
+  'posición geográfica': { value: '«Valparaíso»', says: 'No expresa latitud y longitud.', repair: 'Usa coordenadas como geo:-33,-71.6.' },
+  participante: { value: '«Herbert»', says: 'No es una identidad de participante.', repair: 'Usa una identidad participant:…' },
+}[field] ?? null);
 
 export function consequenceCases(input: PropertyAxiomInput): AxiomConsequenceCase[] {
   const objectName = input.objectName.trim();
@@ -88,6 +101,7 @@ export function consequenceCases(input: PropertyAxiomInput): AxiomConsequenceCas
       },
     ];
   }
+  const rejection = fieldRejection(target);
   return [
     {
       outcome: 'admitted',
@@ -95,12 +109,19 @@ export function consequenceCases(input: PropertyAxiomInput): AxiomConsequenceCas
       says: `El valor tiene el tipo «${target}» y la cardinalidad esperada.`,
       repair: null,
     },
-    {
-      outcome: 'rejected',
-      value: `${objectName} · ${propertyName} = una página enlazada`,
-      says: `La propiedad espera ${input.many ? 'valores' : 'un valor'} de tipo «${target}», no una página.`,
-      repair: `Usa ${input.many ? 'valores' : 'un valor'} como ${fieldExample(target)}.`,
-    },
+    rejection === null
+      ? {
+          outcome: 'undetermined',
+          value: `${objectName} · ${propertyName}: falta otra restricción`,
+          says: `El tipo abierto «${target}» no basta por sí solo para derivar un valor rechazado.`,
+          repair: null,
+        }
+      : {
+          outcome: 'rejected',
+          value: `${objectName} · ${propertyName} = ${list(rejection.value)}`,
+          says: rejection.says,
+          repair: rejection.repair,
+        },
   ];
 }
 
@@ -150,13 +171,13 @@ export function planPropertyAxiom(
   const target = input.target?.value.trim() ?? '';
   if (objectName === '' || propertyName === '' || input.target === null || target === '') {
     return {
-      state: 'incomplete', tokenStates: ['incomplete', 'existing', 'incomplete', 'incomplete', 'existing', 'incomplete'],
+      state: 'incomplete', tokenStates: ['incomplete', 'existing', 'incomplete', 'existing', 'existing', 'existing', 'incomplete'],
       preview: [], changes: [], cases: [], reason: 'Completa el objeto, la propiedad y su tipo.',
     };
   }
   if (pages === null) {
     return {
-      state: 'conflicting', tokenStates: ['conflicting', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
+      state: 'conflicting', tokenStates: ['conflicting', 'existing', 'conflicting', 'existing', 'conflicting', 'existing', 'conflicting'],
       preview: [], changes: [], cases: [], reason: 'VERA no encontró las páginas rectoras de Objetos y Propiedades.',
     };
   }
@@ -166,28 +187,28 @@ export function planPropertyAxiom(
   const expectedField = input.target.kind === 'object' ? 'enlace' : target;
   if (input.target.kind === 'object' && !ontology.objects.some((one) => same(one.name, target))) {
     return {
-      state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
+      state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'existing', 'conflicting', 'existing', 'conflicting'],
       preview: [], changes: [], cases: [], reason: `El rango «${target}» todavía no es un objeto declarado.`,
     };
   }
   if (property !== undefined) {
     if (property.field !== null && property.field !== expectedField) {
       return {
-        state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
+        state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'existing', 'conflicting', 'existing', 'conflicting'],
         preview: [], changes: [], cases: [],
         reason: `«${property.name}» ya es ${property.field}; esta frase la usaría como ${expectedField}.`,
       };
     }
     if (property.many !== input.many) {
       return {
-        state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
+        state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'existing', 'conflicting', 'existing', 'conflicting'],
         preview: [], changes: [], cases: [],
         reason: `«${property.name}» ya tiene cardinalidad ${property.many ? 'varias' : 'una'}.`,
       };
     }
     if (input.target.kind === 'object' && property.range.length > 0 && !property.range.some((one) => same(one, target))) {
       return {
-        state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'conflicting', 'existing', 'conflicting'],
+        state: 'conflicting', tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'conflicting', 'existing', 'conflicting', 'existing', 'conflicting'],
         preview: [], changes: [], cases: [], reason: `«${property.name}» ya referencia ${property.range.join(', ')}.`,
       };
     }
@@ -229,7 +250,7 @@ export function planPropertyAxiom(
   const state: AxiomTokenStatus = changes.length === 0 ? 'existing' : 'novel';
   return {
     state,
-    tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', 'existing', property === undefined ? 'novel' : 'existing', 'existing', state],
+    tokenStates: [object === undefined ? 'novel' : 'existing', 'existing', property === undefined ? 'novel' : 'existing', 'existing', 'existing', 'existing', state],
     preview,
     changes,
     cases: consequenceCases(input),
@@ -260,19 +281,22 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   objectPill.append(objectInput);
 
   const has = pill('connector');
-  has.textContent = 'tiene';
-  const quantityPill = pill('quantity');
-  const quantity = document.createElement('select');
-  quantity.setAttribute('aria-label', 'cardinalidad');
-  quantity.append(new Option('una', 'one'), new Option('varias', 'many'));
-  quantityPill.append(quantity);
+  has.textContent = 'tiene la propiedad';
 
   const propertyPill = pill('predicate');
   const propertyInput = document.createElement('input');
-  propertyInput.placeholder = 'propiedad';
+  propertyInput.placeholder = 'nombre de la propiedad';
   propertyInput.setAttribute('list', 'ontology-axiom-properties');
-  propertyInput.setAttribute('aria-label', 'propiedad del axioma');
+  propertyInput.setAttribute('aria-label', 'nombre de la propiedad del axioma');
   propertyPill.append(propertyInput);
+
+  const withValues = pill('connector');
+  withValues.textContent = 'con';
+  const quantityPill = pill('quantity');
+  const quantity = document.createElement('select');
+  quantity.setAttribute('aria-label', 'cardinalidad');
+  quantity.append(new Option('un valor', 'one'), new Option('varios valores', 'many'));
+  quantityPill.append(quantity);
 
   const typePill = pill('connector');
   typePill.textContent = 'de tipo';
@@ -304,7 +328,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   const propertyList = document.createElement('datalist');
   propertyList.id = 'ontology-axiom-properties';
   for (const property of ontology.properties) propertyList.append(new Option(property.name));
-  sentence.append(objectPill, has, quantityPill, propertyPill, typePill, targetPill, objectList, propertyList);
+  sentence.append(objectPill, has, propertyPill, withValues, quantityPill, typePill, targetPill, objectList, propertyList);
 
   const feedback = document.createElement('div');
   feedback.className = 'ontology-axiom-feedback';
@@ -363,10 +387,18 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   trialResult.className = 'ontology-axiom-trial-result';
   trialResult.setAttribute('aria-live', 'polite');
   trial.append(trialHeading, trialNote, admittedQuestion, effectQuestion, evidenceQuestion, trialCheck, trialResult);
+  const publication = document.createElement('form');
+  publication.className = 'ontology-axiom-publication';
   const apply = document.createElement('button');
-  apply.type = 'button';
+  apply.type = 'submit';
+  apply.className = 'ontology-axiom-apply';
   apply.textContent = 'Agregar a la ontología';
   apply.disabled = true;
+  const publicationProgress = document.createElement('progress');
+  publicationProgress.className = 'ontology-axiom-publication-progress';
+  publicationProgress.setAttribute('aria-label', 'Publicando el axioma');
+  publicationProgress.hidden = true;
+  publication.append(apply, publicationProgress);
 
   const special = await api.specialPages().catch(() => [] as { id: string; kind: string }[]);
   const objectPage = special.find((page) => page.kind === 'objects')?.id;
@@ -376,11 +408,12 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     : null;
   let current: PropertyAxiomPlan | null = null;
   let trialPlan: PropertyAxiomPlan | null = null;
+  let publishing = false;
   let ids: AxiomIds = {
     object: `block:ontology-object:${crypto.randomUUID()}`,
     property: `block:ontology-property:${crypto.randomUUID()}`,
   };
-  const controls = [objectPill, has, quantityPill, propertyPill, typePill, targetPill];
+  const controls = [objectPill, has, propertyPill, withValues, quantityPill, typePill, targetPill];
   const redraw = (): void => {
     const encoded = target.value;
     const colon = encoded.indexOf(':');
@@ -406,7 +439,11 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
       const article = document.createElement('article');
       article.dataset['outcome'] = one.outcome;
       const title = document.createElement('strong');
-      title.textContent = one.outcome === 'admitted' ? 'Admitiría' : 'Rechazaría';
+      title.textContent = one.outcome === 'admitted'
+        ? 'Admitiría'
+        : one.outcome === 'rejected'
+          ? 'Rechazaría'
+          : 'No basta para decidir';
       const value = document.createElement('code');
       value.textContent = one.value;
       const explanation = document.createElement('p');
@@ -428,7 +465,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
       trialResult.replaceChildren();
     }
     feedback.textContent = current.reason ?? (current.state === 'novel' ? 'Este axioma ampliará la ontología:' : '');
-    apply.disabled = current.state !== 'novel';
+    apply.disabled = publishing || current.state !== 'novel';
   };
   for (const control of [objectInput, quantity, target]) control.addEventListener('input', redraw);
   propertyInput.addEventListener('input', () => {
@@ -480,13 +517,26 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     trialResult.replaceChildren(summary, detail, findings);
     cases.hidden = false;
   });
-  apply.addEventListener('click', () => {
-    if (current?.state !== 'novel') return;
-    apply.disabled = true;
-    void api.submitCanonicalBatch(current.changes.map((change) => ({ change }))).then((result) => {
+  const setPublishing = (busy: boolean): void => {
+    publishing = busy;
+    panel.setAttribute('aria-busy', String(busy));
+    publicationProgress.hidden = !busy;
+    apply.textContent = busy ? 'Agregando a la ontología…' : 'Agregar a la ontología';
+    for (const control of [objectInput, propertyInput, quantity, target]) control.disabled = busy;
+    trialStart.disabled = busy;
+    trialCheck.disabled = busy;
+    apply.disabled = busy || current?.state !== 'novel';
+  };
+  publication.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (publishing || current?.state !== 'novel') return;
+    const plan = current;
+    setPublishing(true);
+    feedback.textContent = 'Publicando el lote atómico…';
+    void api.submitCanonicalBatch(plan.changes.map((change) => ({ change }))).then((result) => {
       if (result.status === 'rejected') {
         feedback.textContent = `No se agregó: ${result.reason}`;
-        apply.disabled = false;
+        setPublishing(false);
         return;
       }
       feedback.textContent = 'Axioma agregado. Actualizando el gobierno…';
@@ -497,10 +547,10 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
       window.setTimeout(() => window.location.reload(), 450);
     }).catch(() => {
       feedback.textContent = 'No se pudo agregar el axioma.';
-      apply.disabled = false;
+      setPublishing(false);
     });
   });
   redraw();
-  panel.append(heading, sentence, feedback, preview, trialStart, trial, cases, apply);
+  panel.append(heading, sentence, feedback, preview, trialStart, trial, cases, publication);
   return panel;
 }

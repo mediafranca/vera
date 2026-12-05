@@ -413,7 +413,10 @@ surface RoundTripLibraryGovernment {
 
     @guarantee TheFirstAxiomCutHasOneCompletePattern
         -- El corte inicial implementa sólo `object_property_expectation`:
-        -- «[Objeto] tiene [una|varias] [propiedad] de tipo [dato|Objeto]».
+        -- «[Objeto] tiene la propiedad [nombre] con [un valor|varios valores]
+        -- de tipo [dato|Objeto]». La interfaz distingue el nombre gobernado de
+        -- la propiedad, su cardinalidad y su tipo o rango; escribir un nombre
+        -- nuevo es un acto explícito aunque el control sugiera nombres vigentes.
         -- Compila la expectativa del objeto y, cuando corresponde, crea o
         -- completa la definición de la propiedad, su cardinalidad y su rango.
         -- Subtipos, inversas y roles permanecen visibles como trabajo posterior;
@@ -430,9 +433,11 @@ surface RoundTripLibraryGovernment {
 
     @guarantee EveryValidPlanShowsExamplesAndCounterexamples
         -- Antes de publicar, todo plan válido muestra al menos un caso
-        -- hipotético que admitiría y uno que rechazaría. Ambos se derivan del
-        -- tipo, rango y cardinalidad del plan canónico, no de prosa inventada
-        -- por un modelo. El contraejemplo explica además cómo repararlo. Estos
+        -- hipotético que admitiría y, cuando las restricciones bastan, uno que
+        -- rechazaría. Ambos se derivan del tipo, rango y cardinalidad del plan
+        -- canónico, no de prosa inventada por un modelo. El contraejemplo explica
+        -- además cómo repararlo. Si el tipo es abierto y no basta para probar un
+        -- rechazo, VERA declara esa insuficiencia en vez de inventar una. Estos
         -- casos se rotulan como hipotéticos: no afirman que existan páginas o
         -- valores equivalentes en el corpus ni sustituyen el futuro cálculo de
         -- impacto sobre instancias reales.
@@ -460,7 +465,11 @@ surface RoundTripLibraryGovernment {
     @guarantee NovelMeaningNeedsAnExplicitAdd
         -- Detectar algo nuevo no lo incorpora. El botón de agregar aparece sólo
         -- cuando la frase completa es válida y la vista previa puede enumerar
-        -- todos sus cambios; activarlo publica el lote atómico ya descrito.
+        -- todos sus cambios. Es la acción primaria de la superficie: al
+        -- activarlo, VERA evita la navegación implícita, bloquea envíos dobles y
+        -- muestra un progreso indeterminado con texto accesible mientras publica
+        -- el lote atómico. Al terminar comunica aceptación o rechazo antes de
+        -- permitir otra acción.
 
     @guarantee EveryProposalShowsImpactBeforePublication
         -- A participant sees affected declarations and corpus content before a
