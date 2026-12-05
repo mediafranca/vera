@@ -20,6 +20,7 @@ before(() => {
       speak: async (text) => ({ bytes: Buffer.from(`voz:${text}`), mediaType: 'audio/wav', cached: false }),
       close: () => undefined,
     },
+    transcribe: async () => ({ text: 'Una banda tiene integrantes que son personas' }),
   });
   base = `http://localhost:${PORT}`;
 });
@@ -710,6 +711,27 @@ describe('dominios declarados de propiedades', () => {
     assert.equal(impact.truncated, false);
     assert.equal(after.operations, before.operations);
     assert.ok(impact.observedSequence > 0);
+  });
+
+  it('transcribe una intención axiomática sin guardar audio ni operación', async () => {
+    const before = await get('/health') as { lastSequence: number };
+    const response = await fetch(`${base}/ontology/axiom-dictation`, {
+      method: 'POST',
+      headers: { 'content-type': 'audio/webm' },
+      body: Buffer.from('audio efímero'),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      text: 'Una banda tiene integrantes que son personas',
+      persisted: false,
+    });
+    const after = await get('/health') as { lastSequence: number };
+    assert.equal(after.lastSequence, before.lastSequence);
+
+    const empty = await fetch(`${base}/ontology/axiom-dictation`, {
+      method: 'POST', headers: { 'content-type': 'audio/webm' }, body: Buffer.alloc(0),
+    });
+    assert.equal(empty.status, 400);
   });
 
   it('ofrece el dominio de una propiedad constitutiva antes de que tenga valor', async () => {

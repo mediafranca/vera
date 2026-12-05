@@ -496,6 +496,17 @@ surface RoundTripLibraryGovernment {
         -- puede cargar una regla para inspeccionarla. Ninguna frase específica
         -- aparece como valor inicial ni se confunde con la forma del patrón.
 
+    @guarantee NaturalAssistanceOnlyProposesAForm
+        -- Texto libre o voz local pueden proponer una o más formas del catálogo
+        -- y rellenar provisionalmente sus huecos. La asistencia conserva el
+        -- texto de entrada sólo durante la interacción, identifica la forma que
+        -- cree reconocer, declara ambigüedad cuando la misma intención cabe en
+        -- más de una estructura y nunca produce operaciones. Dictar transcribe
+        -- desde bytes temporales sin crear grabación, bloque ni revisión. La
+        -- persona elige una propuesta, revisa cada píldora y recorre el mismo
+        -- plan, consecuencias, impacto y botón de publicación que al completar
+        -- la estructura manualmente; aceptar una sugerencia no acepta el axioma.
+
     @guarantee TheRelationPatternHasTheSameGovernmentContract
         -- `object_relation_object` verbaliza «[Dominio] se relaciona con
         -- [Rango] mediante [relación], cuya inversa es [inversa]». Dominio y

@@ -315,7 +315,7 @@ import { youtubeTranscript, youtubeTranscriptChoices } from './youtube-transcrip
 import { readLinks, urlsIn } from './process.ts';
 import { describeStructure, readingPasses, readStructure } from './structure.ts';
 import { describePlan, planTabularity } from './tabularity.ts';
-import { transcribeAudio } from './transcribe.ts';
+import { transcribeAudio, type Transcription } from './transcribe.ts';
 import type { SpeechSynthesizer } from './speech.ts';
 import type { VoiceConfiguration, VoiceRuntimePaths } from './voice-configuration.ts';
 import { renderPage } from '@vera/store/projection';
@@ -485,6 +485,8 @@ export interface ServerOptions {
   speech?: SpeechSynthesizer;
   /** Activación, diagnóstico y ejecución gobernada de STT/TTS. */
   voiceConfiguration?: VoiceConfiguration;
+  /** Transcripción efímera inyectable; producción usa la configuración local. */
+  transcribe?: (audio: Uint8Array) => Promise<Transcription>;
   owner?: { id: ParticipantId; name: string };
   /** Perfil de una instancia nueva. Un corpus existente nunca cambia por configuración. */
   instanceProfile?: InstanceProfile;
@@ -9449,6 +9451,46 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           return;
         }
         send(response, 200, impact);
+        return;
+      }
+
+      if (request.method === 'POST' && path === '/ontology/axiom-dictation') {
+        if (publicAccess) {
+          send(response, 403, { error: 'el dictado axiomático pertenece a la biblioteca privada' });
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        let tooLarge = false;
+        request.on('data', (chunk: Buffer) => {
+          bytes += chunk.byteLength;
+          if (bytes > 16 * 1024 * 1024) {
+            tooLarge = true;
+            return;
+          }
+          chunks.push(chunk);
+        });
+        request.on('end', () => {
+          if (tooLarge) {
+            send(response, 413, { error: 'el dictado supera 16 MiB' });
+            return;
+          }
+          const audio = Buffer.concat(chunks);
+          if (audio.byteLength === 0) {
+            send(response, 400, { error: 'no llegó audio' });
+            return;
+          }
+          void (options.transcribe?.(audio) ?? options.voiceConfiguration?.transcribe(audio) ?? transcribeAudio(audio))
+            .then((outcome) => {
+              if ('error' in outcome) {
+                send(response, 502, outcome);
+                return;
+              }
+              send(response, 200, { text: outcome.text, persisted: false });
+            }).catch((error: unknown) => {
+              send(response, 500, { error: error instanceof Error ? error.message : String(error) });
+            });
+        });
         return;
       }
 

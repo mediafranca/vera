@@ -14,6 +14,7 @@ import {
   derivePropertyAxioms,
   evaluateAxiomComprehension,
   planPropertyAxiom,
+  suggestAxiomForms,
 } from '../src/ontology-axioms.ts';
 import {
   deriveRelationAxioms,
@@ -80,7 +81,7 @@ describe('gobierno ontológico facetado', () => {
     assert.match(axioms, /Completa los huecos de la estructura/);
     assert.match(axioms, /Reglas vigentes y ejemplos/);
     assert.match(axioms, /panel\.append\(structureHeading, sentence,[\s\S]*publication, existing\)/);
-    assert.match(axioms, /workbench\.append\(heading, actionsHeading, actions, panel, relationPanel\)/);
+    assert.match(axioms, /workbench\.append\(heading, assistant, actionsHeading, actions, panel, relationPanel\)/);
     assert.match(styles, /ontology-axiom-heading[\s\S]*clamp\(1\.35rem/);
   });
 
@@ -126,6 +127,40 @@ describe('gobierno ontológico facetado', () => {
     }, 'relations-page', 'new-relation');
     assert.equal(conflict.state, 'conflicting');
     assert.deepEqual(conflict.changes, []);
+  });
+
+  it('propone formas desde texto sin convertir la sugerencia en publicación', () => {
+    assert.deepEqual(suggestAxiomForms(ontology,
+      'Persona tiene la propiedad nombre con un valor de tipo texto.'), [{
+      kind: 'property', says: 'Constituir un objeto con una propiedad',
+      why: 'La frase nombra propiedad, cardinalidad y tipo o rango.',
+      input: { objectName: 'Persona', propertyName: 'nombre', many: false, target: { kind: 'field', value: 'texto' } },
+    }]);
+    assert.deepEqual(suggestAxiomForms(ontology,
+      'Persona se relaciona con Unidad mediante dirige, cuya inversa es es dirigida por.'), [{
+      kind: 'relation', says: 'Definir una relación',
+      why: 'La frase nombra dominio, rango, relación e inversa.',
+      input: { domainName: 'Persona', rangeName: 'Unidad', relationName: 'dirige', inverseName: 'es dirigida por' },
+    }]);
+    const ambiguous = suggestAxiomForms({
+      ...ontology,
+      objects: [...ontology.objects, {
+        ...ontology.objects[0]!, block: 'band', name: 'Banda musical', properties: [],
+      }],
+    }, 'Una banda musical tiene integrantes que son personas');
+    assert.deepEqual(ambiguous.map((one) => one.kind), ['property', 'relation']);
+    assert.deepEqual(ambiguous[0]?.input, {
+      objectName: 'Banda musical', propertyName: 'integrantes', many: true,
+      target: { kind: 'object', value: 'Persona' },
+    });
+    assert.deepEqual(ambiguous[1]?.input, {
+      domainName: 'Banda musical', rangeName: 'Persona', relationName: 'tiene integrante', inverseName: '',
+    });
+    assert.deepEqual(suggestAxiomForms(ontology, 'algo completamente ambiguo'), []);
+    assert.match(axioms, /sólo propondrá estructuras para revisar; no compila ni publica/);
+    assert.match(axioms, /La intención cabe en más de una forma/);
+    assert.match(axioms, /api\.axiomDictation/);
+    assert.match(api, /\/ontology\/axiom-dictation/);
   });
 
   it('publica como acción primaria con espera visible y sin doble envío', () => {

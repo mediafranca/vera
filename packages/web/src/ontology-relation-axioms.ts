@@ -368,6 +368,16 @@ export async function renderOntologyRelationAxioms(ontology: OntologyView): Prom
     redraw();
     domain.focus({ preventScroll: true });
   });
+  panel.addEventListener('vera:axiom-proposal', (event) => {
+    const proposal = (event as CustomEvent<RelationAxiomInput>).detail;
+    domain.value = proposal.domainName;
+    range.value = proposal.rangeName;
+    relation.value = proposal.relationName;
+    inverse.value = proposal.inverseName;
+    librarySelect.value = '';
+    redraw();
+    domain.focus({ preventScroll: true });
+  });
   impactStart.addEventListener('click', () => {
     if (current === null || current.cases.length === 0) return;
     const requestVersion = impactVersion;
