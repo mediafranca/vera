@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { federatedDestination } from '../src/federated-navigation.ts';
 
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
@@ -93,7 +94,7 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /t\('federation\.stop'\)/);
     assert.match(settings, /read\.textContent = t\('federation\.readReplica'\)/);
     assert.match(settings, /\/replicas\/\$\{encodeURIComponent\(subscription\.id\)\}\/pages\//);
-    assert.match(main, /renderOutliner\(host, page, callbacksFor\(page\), null, null, true, false\)/);
+    assert.match(main, /onNavigate: \(title\) => void openFederatedTitle\(view, title\)/);
     assert.match(main, /Sólo lectura · réplica de \$\{view\.subscription\.sourceName\}/);
     assert.doesNotMatch(settings, /replicaOutline\(page\)/);
     assert.match(settings, /t\('federation\.annotate'\)/);
@@ -126,6 +127,18 @@ describe('suscripción entre VERAs', () => {
     assert.match(main, /drawFederatedReplicaGraph\(view, sourcePage\)/);
     assert.match(main, /Gobernar superficie/);
     assert.match(main, /procedencia: view\.subscription\.sourceName/);
+  });
+
+  it('resuelve los enlaces dentro de la misma superficie y no por el índice global', () => {
+    const surface = [
+      { id: 'remote:project', title: 'Proyecto' },
+      { id: 'remote:log', title: 'Bitácora' },
+    ];
+    assert.deepEqual(federatedDestination(surface, 'bitacora'), surface[1]);
+    assert.equal(federatedDestination(surface, 'Página local homónima'), null);
+    assert.match(main, /federatedDestination\(view\.pages, title\)/);
+    assert.match(main, /no forma parte de esta superficie federada/);
+    assert.doesNotMatch(main, /openFederatedTitle[\s\S]{0,500}searchablePages\(\)/);
   });
 
   it('muestra la divergencia en dos vistas y deja la base común como referencia secundaria', () => {

@@ -225,6 +225,13 @@ contract SovereignSubscription {
         -- identificadores siempre se interpretan junto con la instancia y el
         -- grafo de origen, incluso si coinciden con identificadores locales.
 
+    @invariant ReplicaLinksStayInsideTheirSurface
+        -- Un enlace leído dentro de una página federada se resuelve primero y
+        -- exclusivamente entre las páginas de esa misma suscripción. Un título
+        -- local homónimo u otra réplica homónima nunca suplanta el destino. Si la
+        -- página nombrada no pertenece a la superficie recibida, Vera conserva
+        -- el enlace sin atravesarlo ni crear una página local por accidente.
+
     @invariant ACapabilityIsNotAHumanIdentity
         -- Una invitación de lectura puede constituir una suscripción sin fingir
         -- que identifica a la persona que la porta. Vincular la misma persona
