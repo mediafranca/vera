@@ -348,6 +348,7 @@ import {
   revokeParticipantSessions,
   sharedSpaceBySlug,
   sharedProposal,
+  proposalsForSpace,
   sharedSpaces,
   updateSharedSpace,
   withdrawSharedSpace,
@@ -3470,11 +3471,10 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const blockId = typeof body['block'] === 'string' ? body['block'].trim() : '';
         const revision = typeof body['revision'] === 'string' ? body['revision'].trim() : '';
         const content = body['content'];
-        const purpose = typeof body['purpose'] === 'string' ? body['purpose'].trim() : '';
         const contributor = body['contributor'];
         if (originId === '' || blockId === '' || revision === '' || typeof content !== 'string' ||
-          purpose === '' || contributor === null || typeof contributor !== 'object') {
-          send(response, 400, { error: 'la propuesta necesita origen, bloque, revisión, propósito, contenido y autor' }); return;
+          contributor === null || typeof contributor !== 'object') {
+          send(response, 400, { error: 'la propuesta necesita origen, bloque, revisión, contenido y autor' }); return;
         }
         const asserted = contributor as Record<string, unknown>;
         const instance = typeof asserted['instance'] === 'string' ? asserted['instance'].trim() : '';
@@ -5921,8 +5921,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const revision = typeof body['revision'] === 'string' ? body['revision'].trim() : '';
         const content = body['content'];
         const purpose = typeof body['purpose'] === 'string' ? body['purpose'].trim() : '';
-        if (originId === '' || block === '' || revision === '' || purpose === '' || typeof content !== 'string') {
-          send(response, 400, { error: 'la propuesta necesita origen, bloque, revisión, propósito y contenido' }); return;
+        if (originId === '' || block === '' || revision === '' || typeof content !== 'string') {
+          send(response, 400, { error: 'la propuesta necesita origen, bloque, revisión y contenido' }); return;
         }
         const contributor = graph.owner === null ? undefined : graph.participant(graph.owner);
         if (contributor === undefined) throw new Error('esta VERA no tiene una persona dueña que pueda firmar la propuesta');
@@ -5934,8 +5934,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           send(response, 201, { status: queued.status === 'sent' ? 'duplicate' : 'awaiting_review',
             proposal: delivered.remoteProposal, page, outbox: delivered });
         } else if (delivered.status === 'conflicted') {
-          send(response, 409, { error: 'la fuente cambió; concilia su estado actual con tu propuesta',
-            status: 'conflicted', page, outbox: delivered });
+          send(response, 202, { status: 'conflicted', page, outbox: delivered });
         } else {
           send(response, 202, { status: 'queued', page, outbox: delivered });
         }
@@ -11214,7 +11213,6 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           send(response, 404, { error: 'no such page' });
           return;
         }
-
         // El papel y el PDF son la página entera, compuesta para irse de aquí.
         // El PDF de verdad se compone pidiéndose el papel a sí mismo por el
         // bucle local, así que ese viaje interno queda anotado también: es la
@@ -11357,6 +11355,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           send(response, 404, { error: 'no such page' });
           return;
         }
+        const pendingSharedProposals = publicAccess ? [] : sharedSpaces(store).flatMap((space) =>
+          proposalsForSpace(store, space)
+            .filter((proposal) => proposal.page === page.id && proposal.status === 'awaiting_review')
+            .map((proposal) => ({ ...proposal, space: space.slug, spaceName: space.name })),
+        );
         const root = url.searchParams.get('root');
         const ordered = orderedPageBlocks(graph, page.id, root);
         if (ordered === null) {
@@ -11400,6 +11403,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             originCreatedAt: page.originCreatedAt,
             lastEditedAt: graph.lastEditedAt(page.id),
             properties: propertyViewsOf(page.id),
+            sharedProposals: pendingSharedProposals,
             domains: {},
             blocks: pageBlocks.map((block) => ({
               stableId: block.stableId,
@@ -11534,6 +11538,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           originCreatedAt: page.originCreatedAt,
           lastEditedAt: graph.lastEditedAt(page.id),
           properties: propertyViewsOf(page.id),
+          sharedProposals: pendingSharedProposals,
           propertyReferences: propertyReferencesOf(page.id, isReadablePage),
           objectTemplates: publicAccess ? [] : declaredObjects(),
           // Lo que puede contestarse a cada una de estas claves. El vocabulario

@@ -157,6 +157,13 @@ export interface PageView {
       values: string[];
     };
   }[];
+  /** Diferencias recibidas desde espacios compartidos que esperan decisión en esta página. */
+  sharedProposals?: Array<{
+    id: string; space: string; spaceName: string; author: string; authorName: string;
+    change: Change; targetRevision: string | null; originalContent: string | null;
+    proposedAt: number;
+    federatedOrigin: { relationship: string; instance: string; participant: string; subject: string } | null;
+  }>;
   /** Plantillas de la biblioteca; describen objetos, no capacidades del núcleo. */
   objectTemplates?: ObjectDeclared[];
   /**
@@ -1375,14 +1382,19 @@ export const api = {
     `/federation/subscriptions/${encodeURIComponent(subscription)}`,
   ),
   proposeFederatedEdit: (subscription: string, said: {
-    originId: string; block: string; revision: string; content: string; purpose: string;
+    originId: string; block: string; revision: string; content: string; purpose?: string;
   }) => json<{
-    status: 'awaiting_review' | 'duplicate' | 'queued'; proposal?: string; page: string;
+    status: 'awaiting_review' | 'duplicate' | 'queued' | 'conflicted'; proposal?: string; page: string;
     outbox: FederationProposalOutboxItem;
   }>(
     `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`,
     { method: 'POST', body: JSON.stringify(said) },
   ),
+  decideSharedProposal: (space: string, proposal: string, decision: 'accept' | 'reject') =>
+    json<{ status: string }>(
+      `/shared-spaces/${encodeURIComponent(space)}/proposals/${encodeURIComponent(proposal)}/${decision}`,
+      { method: 'POST', body: '{}' },
+    ),
   health: async (): Promise<CorpusHealth> => {
     const health = await json<CorpusHealth>('/health');
     proposeInsteadOfWriting = health.canContribute === true && health.canEdit !== true;
