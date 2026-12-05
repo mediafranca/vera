@@ -6273,6 +6273,17 @@ body.settings-open #text {
 .ontology-axiom-cases article p { margin: 0; }
 .ontology-axiom-cases code { overflow-wrap: anywhere; white-space: normal; }
 .ontology-axiom-repair { color: var(--text-dim); }
+.ontology-axiom-trial-start { margin-block: .2rem .5rem; }
+.ontology-axiom-trial { display: grid; gap: .65rem; margin: .5rem 0 .9rem; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ontology-axiom-trial[hidden] { display: none; }
+.ontology-axiom-trial h3, .ontology-axiom-trial p { margin: 0; }
+.ontology-axiom-trial > p { color: var(--text-dim); }
+.ontology-axiom-trial fieldset { display: grid; gap: .35rem; margin: 0; padding: .55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ontology-axiom-trial label { display: flex; gap: .45rem; align-items: flex-start; }
+.ontology-axiom-trial-result { min-height: 1.25rem; }
+.ontology-axiom-trial-result p { color: var(--text-dim); }
+.ontology-axiom-trial-result ul { margin-block: .35rem 0; }
+.ontology-axiom-trial-result li[data-correct='false'] { color: var(--warning); }
 .ontology-axioms > button { min-height: 2.35rem; }
 
 .governing-cols-2 { min-width: 32rem; }

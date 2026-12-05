@@ -36,6 +36,22 @@ export interface AxiomConsequenceCase {
   repair: string | null;
 }
 
+export interface AxiomComprehensionAnswers {
+  admittedValue: string | null;
+  effect: 'existing' | 'novel' | null;
+  evidence: 'hypothetical' | 'corpus' | null;
+}
+
+export interface AxiomComprehensionResult {
+  score: number;
+  total: 3;
+  checks: {
+    admitted: boolean;
+    effect: boolean;
+    evidence: boolean;
+  };
+}
+
 const same = (left: string, right: string): boolean =>
   left.trim().localeCompare(right.trim(), 'es', { sensitivity: 'base' }) === 0;
 
@@ -68,7 +84,7 @@ export function consequenceCases(input: PropertyAxiomInput): AxiomConsequenceCas
         outcome: 'rejected',
         value: `${objectName} · ${propertyName} = «texto libre»`,
         says: `La propiedad espera ${input.many ? 'páginas' : 'una página'} de tipo «${target}», no texto.`,
-        repair: `Reemplaza el valor por ${input.many ? 'páginas' : 'una página'} declarada como «${target}».`,
+        repair: `Reemplaza el valor por ${input.many ? 'páginas declaradas' : 'una página declarada'} como «${target}».`,
       },
     ];
   }
@@ -86,6 +102,23 @@ export function consequenceCases(input: PropertyAxiomInput): AxiomConsequenceCas
       repair: `Usa ${input.many ? 'valores' : 'un valor'} como ${fieldExample(target)}.`,
     },
   ];
+}
+
+export function evaluateAxiomComprehension(
+  plan: PropertyAxiomPlan,
+  answers: AxiomComprehensionAnswers,
+): AxiomComprehensionResult {
+  const admitted = plan.cases.find((one) => one.outcome === 'admitted');
+  const checks = {
+    admitted: admitted !== undefined && answers.admittedValue === admitted.value,
+    effect: answers.effect === plan.state,
+    evidence: answers.evidence === 'hypothetical',
+  };
+  return {
+    score: Object.values(checks).filter(Boolean).length,
+    total: 3,
+    checks,
+  };
 }
 
 export function compatibleAxiomTargets(
@@ -286,6 +319,50 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   casesNote.textContent = 'Sirven para anticipar la regla; todavía no son un análisis de páginas reales del corpus.';
   const casesList = document.createElement('div');
   cases.append(casesHeading, casesNote, casesList);
+  const trialStart = document.createElement('button');
+  trialStart.type = 'button';
+  trialStart.className = 'ontology-axiom-trial-start';
+  trialStart.textContent = 'Probar comprensión antes de publicar';
+  trialStart.hidden = true;
+  const trial = document.createElement('form');
+  trial.className = 'ontology-axiom-trial';
+  trial.hidden = true;
+  const trialHeading = document.createElement('h3');
+  trialHeading.textContent = 'Prueba local de comprensión';
+  const trialNote = document.createElement('p');
+  trialNote.textContent = 'No guarda respuestas ni modifica VERA. Para una prueba válida, inicia aquí antes de leer los casos.';
+  const admittedQuestion = document.createElement('fieldset');
+  const admittedLegend = document.createElement('legend');
+  admittedLegend.textContent = '¿Cuál de estos valores cumpliría el axioma?';
+  admittedQuestion.append(admittedLegend);
+  const effectQuestion = document.createElement('fieldset');
+  effectQuestion.innerHTML = '<legend>¿La frase ya existe o ampliaría la ontología?</legend>';
+  const evidenceQuestion = document.createElement('fieldset');
+  evidenceQuestion.innerHTML = '<legend>¿Los casos describen páginas reales del corpus?</legend>';
+  const option = (name: string, value: string, label: string): HTMLLabelElement => {
+    const wrapper = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = name;
+    radio.value = value;
+    wrapper.append(radio, document.createTextNode(label));
+    return wrapper;
+  };
+  effectQuestion.append(
+    option('axiom-trial-effect', 'existing', 'Ya pertenece a la ontología'),
+    option('axiom-trial-effect', 'novel', 'Ampliaría la ontología'),
+  );
+  evidenceQuestion.append(
+    option('axiom-trial-evidence', 'hypothetical', 'No; son casos hipotéticos'),
+    option('axiom-trial-evidence', 'corpus', 'Sí; provienen de páginas reales'),
+  );
+  const trialCheck = document.createElement('button');
+  trialCheck.type = 'submit';
+  trialCheck.textContent = 'Comprobar';
+  const trialResult = document.createElement('div');
+  trialResult.className = 'ontology-axiom-trial-result';
+  trialResult.setAttribute('aria-live', 'polite');
+  trial.append(trialHeading, trialNote, admittedQuestion, effectQuestion, evidenceQuestion, trialCheck, trialResult);
   const apply = document.createElement('button');
   apply.type = 'button';
   apply.textContent = 'Agregar a la ontología';
@@ -298,6 +375,7 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     ? { objects: objectPage, properties: propertyPage }
     : null;
   let current: PropertyAxiomPlan | null = null;
+  let trialPlan: PropertyAxiomPlan | null = null;
   let ids: AxiomIds = {
     object: `block:ontology-object:${crypto.randomUUID()}`,
     property: `block:ontology-property:${crypto.randomUUID()}`,
@@ -343,6 +421,12 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
       return article;
     }));
     cases.hidden = current.cases.length === 0;
+    trialStart.hidden = current.cases.length === 0;
+    if (!trial.hidden && trialPlan !== current) {
+      trial.hidden = true;
+      trialPlan = null;
+      trialResult.replaceChildren();
+    }
     feedback.textContent = current.reason ?? (current.state === 'novel' ? 'Este axioma ampliará la ontología:' : '');
     apply.disabled = current.state !== 'novel';
   };
@@ -350,6 +434,51 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   propertyInput.addEventListener('input', () => {
     fillTargets();
     redraw();
+  });
+  trialStart.addEventListener('click', () => {
+    if (current === null || current.cases.length === 0) return;
+    trialPlan = current;
+    trial.hidden = false;
+    cases.hidden = true;
+    trialResult.replaceChildren();
+    admittedQuestion.replaceChildren(admittedLegend);
+    const shuffled = [...current.cases].sort((left, right) => left.value.localeCompare(right.value, 'es'));
+    for (const one of shuffled) admittedQuestion.append(option('axiom-trial-admitted', one.value, one.value));
+    for (const radio of trial.querySelectorAll<HTMLInputElement>('input[type="radio"]')) radio.checked = false;
+    trial.querySelector<HTMLInputElement>('input')?.focus();
+  });
+  trial.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (trialPlan === null) return;
+    const selected = (name: string): string | null =>
+      trial.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? null;
+    const result = evaluateAxiomComprehension(trialPlan, {
+      admittedValue: selected('axiom-trial-admitted'),
+      effect: selected('axiom-trial-effect') as AxiomComprehensionAnswers['effect'],
+      evidence: selected('axiom-trial-evidence') as AxiomComprehensionAnswers['evidence'],
+    });
+    const summary = document.createElement('strong');
+    summary.textContent = `${result.score} de ${result.total} respuestas correctas.`;
+    const detail = document.createElement('p');
+    detail.textContent = result.score === result.total
+      ? 'La lectura anticipa correctamente el efecto de este axioma.'
+      : 'Revisa el caso admitido, el estado de la frase y la diferencia entre ejemplo e impacto real.';
+    const findings = document.createElement('ul');
+    const finding = (correct: boolean, text: string): HTMLLIElement => {
+      const item = document.createElement('li');
+      item.dataset['correct'] = String(correct);
+      item.textContent = `${correct ? 'Correcto' : 'Revisar'}: ${text}`;
+      return item;
+    };
+    findings.append(
+      finding(result.checks.admitted, 'cuál valor cumple el tipo, rango y cardinalidad.'),
+      finding(result.checks.effect, trialPlan.state === 'novel'
+        ? 'la frase ampliaría la ontología.'
+        : 'la frase ya pertenece a la ontología.'),
+      finding(result.checks.evidence, 'los casos son hipotéticos; todavía no describen páginas reales.'),
+    );
+    trialResult.replaceChildren(summary, detail, findings);
+    cases.hidden = false;
   });
   apply.addEventListener('click', () => {
     if (current?.state !== 'novel') return;
@@ -372,6 +501,6 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     });
   });
   redraw();
-  panel.append(heading, sentence, feedback, preview, cases, apply);
+  panel.append(heading, sentence, feedback, preview, trialStart, trial, cases, apply);
   return panel;
 }

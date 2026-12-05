@@ -437,6 +437,21 @@ surface RoundTripLibraryGovernment {
         -- valores equivalentes en el corpus ni sustituyen el futuro cálculo de
         -- impacto sobre instancias reales.
 
+    @guarantee ComprehensionCanBeTestedWithoutWriting
+        -- Una persona puede iniciar una prueba local antes de publicar. VERA
+        -- oculta temporalmente el veredicto, pide reconocer el caso admitido,
+        -- anticipar si la frase amplía la ontología y distinguir un ejemplo
+        -- hipotético de evidencia del corpus. La comprobación deriva sus
+        -- respuestas del mismo plan canónico, revela explicaciones y nunca
+        -- produce operaciones, telemetría ni una calificación persistida.
+
+    @guarantee HumanEvidenceIsNotSimulated
+        -- Superar pruebas automatizadas demuestra que la evaluación funciona,
+        -- no que una interfaz sea comprensible. El corte sólo cruza su puerta
+        -- cuando personas no expertas completan las tareas y sus resultados se
+        -- registran con protocolo, sin convertir una autoevaluación del equipo
+        -- en evidencia humana.
+
     @guarantee AnExistingSentenceIsAVisibleNoOp
         -- Si toda la frase ya está implicada por las declaraciones vigentes,
         -- Vera confirma «ya pertenece a la ontología» y no produce operaciones,
