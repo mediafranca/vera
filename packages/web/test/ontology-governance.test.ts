@@ -8,7 +8,12 @@ import {
   governanceNodeSize,
   reflectOntologyChange,
 } from '../src/ontology-governance-map.ts';
-import { compatibleAxiomTargets, consequenceCases, planPropertyAxiom } from '../src/ontology-axioms.ts';
+import {
+  compatibleAxiomTargets,
+  consequenceCases,
+  evaluateAxiomComprehension,
+  planPropertyAxiom,
+} from '../src/ontology-axioms.ts';
 
 const ontology: OntologyView = {
   objects: [
@@ -98,7 +103,7 @@ describe('gobierno ontológico facetado', () => {
     assert.ok(plan.changes.some((one) => one.kind === 'set_property' && one.block === 'new-object' && one.propertyKey === 'propiedades'));
     assert.deepEqual(plan.cases.map((one) => one.outcome), ['admitted', 'rejected']);
     assert.match(plan.cases[0]?.value ?? '', /\[Persona, Persona\]/);
-    assert.match(plan.cases[1]?.repair ?? '', /declarada como «Persona»/);
+    assert.match(plan.cases[1]?.repair ?? '', /declaradas como «Persona»/);
   });
 
   it('deriva ejemplos y contraejemplos del mismo tipo y cardinalidad del plan', () => {
@@ -112,6 +117,29 @@ describe('gobierno ontológico facetado', () => {
     assert.match(axioms, /Casos hipotéticos/);
     assert.match(axioms, /todavía no son un análisis de páginas reales/);
     assert.match(axioms, /Cómo repararlo/);
+  });
+
+  it('evalúa comprensión desde el plan sin escribir ni fingir evidencia humana', () => {
+    const plan = planPropertyAxiom(ontology, {
+      objectName: 'Persona', many: false, propertyName: 'nombre',
+      target: { kind: 'field', value: 'texto' },
+    }, { objects: 'objects-page', properties: 'properties-page' }, {
+      object: 'new-object', property: 'new-property',
+    });
+    assert.deepEqual(evaluateAxiomComprehension(plan, {
+      admittedValue: 'Persona · nombre = «un ejemplo»',
+      effect: 'existing', evidence: 'hypothetical',
+    }), {
+      score: 3, total: 3,
+      checks: { admitted: true, effect: true, evidence: true },
+    });
+    assert.equal(evaluateAxiomComprehension(plan, {
+      admittedValue: null, effect: 'novel', evidence: 'corpus',
+    }).score, 0);
+    assert.match(axioms, /Probar comprensión antes de publicar/);
+    assert.match(axioms, /No guarda respuestas ni modifica VERA/);
+    assert.match(axioms, /cases\.hidden = true/);
+    assert.match(axioms, /los casos son hipotéticos; todavía no describen páginas reales/);
   });
 
   it('bloquea una frase que contradice la cardinalidad gobernada', () => {
