@@ -8,7 +8,7 @@ import {
   governanceNodeSize,
   reflectOntologyChange,
 } from '../src/ontology-governance-map.ts';
-import { compatibleAxiomTargets, planPropertyAxiom } from '../src/ontology-axioms.ts';
+import { compatibleAxiomTargets, consequenceCases, planPropertyAxiom } from '../src/ontology-axioms.ts';
 
 const ontology: OntologyView = {
   objects: [
@@ -96,6 +96,22 @@ describe('gobierno ontológico facetado', () => {
     assert.ok(plan.changes.some((one) => one.kind === 'create_block' && one.stableId === 'new-property'));
     assert.ok(plan.changes.some((one) => one.kind === 'set_property' && one.block === 'new-property' && one.propertyKey === 'rango' && one.propertyValue === 'Persona'));
     assert.ok(plan.changes.some((one) => one.kind === 'set_property' && one.block === 'new-object' && one.propertyKey === 'propiedades'));
+    assert.deepEqual(plan.cases.map((one) => one.outcome), ['admitted', 'rejected']);
+    assert.match(plan.cases[0]?.value ?? '', /\[Persona, Persona\]/);
+    assert.match(plan.cases[1]?.repair ?? '', /declarada como «Persona»/);
+  });
+
+  it('deriva ejemplos y contraejemplos del mismo tipo y cardinalidad del plan', () => {
+    const examples = consequenceCases({
+      objectName: 'Bitácora', many: false, propertyName: 'fecha',
+      target: { kind: 'field', value: 'fecha' },
+    });
+    assert.equal(examples[0]?.value, 'Bitácora · fecha = 2026-12-05');
+    assert.match(examples[1]?.says ?? '', /tipo «fecha»/);
+    assert.match(examples[1]?.repair ?? '', /2026-12-05/);
+    assert.match(axioms, /Casos hipotéticos/);
+    assert.match(axioms, /todavía no son un análisis de páginas reales/);
+    assert.match(axioms, /Cómo repararlo/);
   });
 
   it('bloquea una frase que contradice la cardinalidad gobernada', () => {
@@ -107,6 +123,7 @@ describe('gobierno ontológico facetado', () => {
     });
     assert.equal(plan.state, 'conflicting');
     assert.equal(plan.changes.length, 0);
+    assert.equal(plan.cases.length, 0);
     assert.match(plan.reason ?? '', /cardinalidad/);
   });
 
