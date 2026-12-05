@@ -1,6 +1,6 @@
 {
   "name": "vera",
-  "version": "0.10.21",
+  "version": "0.10.22",
   "private": true,
   "type": "module",
   "description": "Biblioteca soberana: corpus versionado, editable, replicable y auditable",

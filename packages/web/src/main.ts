@@ -32,6 +32,11 @@ import {
   type Replica,
 } from './replica.ts';
 import { federatedDestination } from './federated-navigation.ts';
+import {
+  effectiveFederatedContent,
+  federatedPageProperties,
+  federatedPageSynchronization,
+} from './federated-page.ts';
 import { createOutbox, durableOrNot, inOrder, type Outbox } from './outbox.ts';
 import { editBlockExternally, editPageExternally } from './external-editing-dialog.ts';
 import {
@@ -1420,6 +1425,7 @@ async function openPage(
 
   renderOutliner(text, page, callbacksFor(page), focus, workspace.focusRoot, isReadOnly(),
     isAnybody() && corpus?.transparentBlockTraceability === true);
+  showSharedProposalReview(text, page);
   if (options.reveal !== undefined && options.reveal !== null) {
     revealBlock(options.reveal, page.id);
   }
@@ -1547,6 +1553,7 @@ async function openPage(
         const viewport = holdTextViewport(text);
         renderOutliner(text, openView, callbacksFor(openView), null, workspace.focusRoot, isReadOnly(),
           isAnybody() && corpus?.transparentBlockTraceability === true);
+        showSharedProposalReview(text, openView);
         restoreTextViewport(text, viewport);
       };
       finish();
@@ -2258,6 +2265,57 @@ async function applyRoute(): Promise<void> {
   }
 }
 
+function showSharedProposalReview(host: HTMLElement, page: PageView): void {
+  host.querySelector('.shared-proposal-review')?.remove();
+  const proposals = page.sharedProposals ?? [];
+  if (proposals.length === 0) return;
+  const panel = document.createElement('aside');
+  panel.className = 'shared-proposal-review';
+  const heading = document.createElement('h2');
+  heading.textContent = `Cambios recibidos · ${proposals.length}`;
+  const intro = document.createElement('p');
+  intro.textContent = 'Otra VERA modificó su copia. Revisa la diferencia; no necesita una justificación aparte.';
+  panel.append(heading, intro);
+  for (const proposal of proposals) {
+    const card = document.createElement('section');
+    const label = document.createElement('strong');
+    label.textContent = `${proposal.authorName} · ${proposal.spaceName}`;
+    const origin = document.createElement('small');
+    origin.textContent = proposal.federatedOrigin === null
+      ? new Date(proposal.proposedAt).toLocaleString()
+      : `${proposal.federatedOrigin.instance} · ${new Date(proposal.proposedAt).toLocaleString()}`;
+    const comparison = document.createElement('div');
+    comparison.className = 'shared-proposal-diff';
+    const proposed = proposal.change.kind === 'edit_block' ? proposal.change.content : JSON.stringify(proposal.change, null, 2);
+    for (const [title, content] of [
+      ['En esta VERA', proposal.originalContent ?? ''],
+      ['Cambio recibido', proposed],
+    ] as const) {
+      const version = document.createElement('div');
+      const name = document.createElement('b'); name.textContent = title;
+      const text = document.createElement('pre'); text.textContent = content;
+      version.append(name, text); comparison.append(version);
+    }
+    const actions = document.createElement('div'); actions.className = 'shared-proposal-actions';
+    const accept = document.createElement('button'); accept.type = 'button'; accept.textContent = 'Aceptar cambio';
+    const reject = document.createElement('button'); reject.type = 'button'; reject.textContent = 'Rechazar';
+    const decide = async (decision: 'accept' | 'reject'): Promise<void> => {
+      accept.disabled = true; reject.disabled = true;
+      try {
+        await api.decideSharedProposal(proposal.space, proposal.id, decision);
+        await openPage(page.id, null, { replaceRoute: true });
+      } catch (error) {
+        accept.disabled = false; reject.disabled = false;
+        notice(error instanceof Error ? error.message : 'No se pudo resolver el cambio.');
+      }
+    };
+    accept.onclick = () => void decide('accept');
+    reject.onclick = () => void decide('reject');
+    actions.append(accept, reject); card.append(label, origin, comparison, actions); panel.append(card);
+  }
+  host.prepend(panel);
+}
+
 function replicaAsPage(view: FederatedReplicaView, sourcePage: FederatedReplicaView['pages'][number]): PageView {
   const identity = `federated:${view.subscription.id}:${sourcePage.id}`;
   return {
@@ -2269,12 +2327,13 @@ function replicaAsPage(view: FederatedReplicaView, sourcePage: FederatedReplicaV
     createdBy: null,
     originCreatedAt: null,
     lastEditedAt: view.subscription.lastSuccessAt,
-    properties: [],
+    properties: federatedPageProperties(view, sourcePage),
     objectTemplates: [],
     blockProperties: {},
     domains: {},
     blocks: sourcePage.blocks.map((block) => ({
-      stableId: block.id, parent: block.parent, position: block.position, content: block.content,
+      stableId: block.id, parent: block.parent, position: block.position,
+      content: effectiveFederatedContent(view, block),
       ...(block.revision === null ? {} : { revision: block.revision }),
     })),
     concept: null,
@@ -2313,15 +2372,16 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
       onNavigate: (title) => void openFederatedTitle(view, title),
     }, null, null, true, false);
     if (view.subscription.permissions.includes('contribute')) {
-      decorateFederatedContributions(host, view, sourcePage);
+      enableFederatedPageEditing(host, view, sourcePage);
     }
+    showFederatedConflicts(host, view, sourcePage);
     const custody = document.createElement('aside'); custody.className = 'federated-page-custody';
     const label = document.createElement('strong');
     label.textContent = view.subscription.permissions.includes('contribute')
       ? `Réplica de ${view.subscription.sourceName} · contribuciones sujetas a revisión`
       : `Sólo lectura · réplica de ${view.subscription.sourceName}`;
     const facts = document.createElement('span');
-    facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${view.subscription.freshness}${view.subscription.identity === null ? '' : ` · identidad pareada ${view.subscription.identity.participant}`}`;
+    facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${federatedPageSynchronization(view, sourcePage)}${view.subscription.identity === null ? '' : ` · identidad pareada ${view.subscription.identity.participant}`}`;
     const back = document.createElement('a'); back.className = 'settings-action'; back.href = '/compartir';
     back.textContent = 'Gobernar superficie';
     custody.append(label, facts, back); host.prepend(custody);
@@ -2330,6 +2390,36 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     const failure = document.createElement('p'); failure.className = 'participant-profile-error';
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.';
     host.replaceChildren(failure);
+  }
+}
+
+function showFederatedConflicts(
+  host: HTMLElement,
+  view: FederatedReplicaView,
+  sourcePage: FederatedReplicaView['pages'][number],
+): void {
+  const blockIds = new Set(sourcePage.blocks.map((block) => block.id));
+  const conflicts = view.outbox.filter((item) => item.status === 'conflicted' && blockIds.has(item.block));
+  for (const conflict of conflicts) {
+    const panel = document.createElement('details');
+    panel.className = 'federated-outbox conflicted';
+    panel.open = true;
+    const summary = document.createElement('summary');
+    summary.textContent = 'Copia local divergente · conciliación pendiente';
+    const comparison = document.createElement('div'); comparison.className = 'federated-conflict-split';
+    for (const [label, content] of [
+      ['Estado actual de la fuente', conflict.currentContent ?? ''],
+      ['Tu propuesta', conflict.proposedContent],
+    ] as const) {
+      const version = document.createElement('section');
+      const heading = document.createElement('b'); heading.textContent = label;
+      const text = document.createElement('pre'); text.textContent = content;
+      version.append(heading, text); comparison.append(version);
+    }
+    const base = document.createElement('details'); base.className = 'federated-conflict-base';
+    const baseLabel = document.createElement('summary'); baseLabel.textContent = 'Ver base común';
+    const baseText = document.createElement('pre'); baseText.textContent = conflict.baseContent;
+    base.append(baseLabel, baseText); panel.append(summary, comparison, base); host.prepend(panel);
   }
 }
 
@@ -2358,7 +2448,7 @@ function drawFederatedReplicaGraph(
   const degree = new Map(view.pages.map((page) => [page.id, 0]));
   for (const page of view.pages) {
     for (const block of page.blocks) {
-      for (const match of block.content.matchAll(/\[\[([^\]]+)\]\]/g)) {
+      for (const match of effectiveFederatedContent(view, block).matchAll(/\[\[([^\]]+)\]\]/g)) {
         const target = byTitle.get((match[1] ?? '').trim().toLocaleLowerCase('es'));
         if (target === undefined || target.id === page.id) continue;
         const ordered = [page.id, target.id].sort();
@@ -2371,12 +2461,24 @@ function drawFederatedReplicaGraph(
       }
     }
   }
+  const source = `federated-source:${view.subscription.id}`;
+  for (const page of view.pages) {
+    links.push({ source, target: identity(page.id), kind: 'reference', label: 'réplica de' });
+    degree.set(page.id, (degree.get(page.id) ?? 0) + 1);
+  }
   const data: GraphData = {
-    nodes: view.pages.map((page) => ({
-      id: identity(page.id), name: page.title, central: page.id === current.id,
-      degree: degree.get(page.id) ?? 0, blockCount: page.blocks.length,
-      properties: { procedencia: view.subscription.sourceName, instancia: view.subscription.sourceInstance },
-    })),
+    nodes: [
+      ...view.pages.map((page) => ({
+        id: identity(page.id), name: page.title, central: page.id === current.id,
+        degree: degree.get(page.id) ?? 0, blockCount: page.blocks.length,
+        properties: { procedencia: view.subscription.sourceName, instancia: view.subscription.sourceInstance },
+      })),
+      {
+        id: source, name: view.subscription.sourceName, central: false,
+        degree: view.pages.length, blockCount: 0,
+        properties: { instancia: view.subscription.sourceInstance, superficie: view.subscription.sourceSlug },
+      },
+    ],
     links,
   };
   const controls = container.querySelector<HTMLElement>('#map-controls');
@@ -2401,81 +2503,94 @@ function drawFederatedReplicaGraph(
   if (trail !== null) container.append(trail);
 }
 
-function decorateFederatedContributions(host: HTMLElement, view: FederatedReplicaView,
-  sourcePage: FederatedReplicaView['pages'][number]): void {
-  for (const block of sourcePage.blocks) {
-    if (block.revision === null) continue;
-    const row = host.querySelector<HTMLElement>(`.block[data-id="${CSS.escape(block.id)}"]`);
-    const body = row?.querySelector<HTMLElement>('.body');
-    if (body === null || body === undefined) continue;
-    const pending = view.outbox.findLast((item) => item.block === block.id && item.status !== 'sent');
-    if (pending !== undefined) {
-      const state = document.createElement('details'); state.className = `federated-outbox ${pending.status}`;
-      const summary = document.createElement('summary');
-      summary.textContent = pending.status === 'queued'
-        ? 'Cambio guardado localmente · pendiente de conexión'
-        : 'La fuente cambió · conciliación pendiente';
-      const purpose = document.createElement('p'); purpose.textContent = pending.purpose;
-      state.append(summary, purpose);
-      if (pending.status === 'conflicted') {
-        const comparison = document.createElement('div'); comparison.className = 'federated-conflict-split';
-        for (const [label, content] of [
-          ['Estado actual de la fuente', pending.currentContent ?? 'La página ya no está disponible'],
-          ['Tu propuesta', pending.proposedContent],
-        ] as const) {
-          const version = document.createElement('section');
-          const heading = document.createElement('strong'); heading.textContent = label;
-          const text = document.createElement('pre'); text.textContent = content;
-          version.append(heading, text); comparison.append(version);
-        }
-        state.append(comparison);
-        const base = document.createElement('details'); base.className = 'federated-conflict-base';
-        const baseSummary = document.createElement('summary'); baseSummary.textContent = 'Ver base común';
-        const baseText = document.createElement('pre'); baseText.textContent = pending.baseContent;
-        base.append(baseSummary, baseText); state.append(base);
-      }
-      body.append(state);
-      continue;
-    }
-    const propose = document.createElement('button'); propose.type = 'button';
-    propose.className = 'federated-propose'; propose.textContent = 'Proponer cambio';
-    propose.onclick = () => {
-      if (body.querySelector('.federated-edit-panel') !== null) return;
-      propose.hidden = true;
-      const panel = document.createElement('form'); panel.className = 'federated-edit-panel';
-      const editor = document.createElement('textarea'); editor.className = 'editor';
-      editor.value = block.content; editor.rows = Math.min(18, Math.max(3, block.content.split('\n').length + 1));
-      const purpose = document.createElement('input'); purpose.type = 'text';
-      purpose.placeholder = 'Qué cambia y por qué'; purpose.required = true;
-      const status = document.createElement('span'); status.className = 'settings-note';
-      const send = document.createElement('button'); send.type = 'submit'; send.textContent = 'Enviar a revisión';
-      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar';
-      cancel.onclick = () => { panel.remove(); propose.hidden = false; };
-      const actions = document.createElement('div'); actions.className = 'federated-edit-actions';
-      actions.append(send, cancel, status); panel.append(editor, purpose, actions); body.append(panel); editor.focus();
-      panel.onsubmit = (event) => void (async () => {
-        event.preventDefault();
-        if (editor.value === block.content) { status.textContent = 'No hay cambios que proponer.'; return; }
-        send.disabled = true; cancel.disabled = true; status.textContent = 'Enviando…';
-        try {
-          const made = await api.proposeFederatedEdit(view.subscription.id, {
-            originId: `federated-edit:${crypto.randomUUID()}`,
-            block: block.id, revision: block.revision!, content: editor.value, purpose: purpose.value.trim(),
-          });
-          panel.replaceChildren();
-          const notice = document.createElement('p'); notice.className = 'federated-proposal-sent';
-          notice.textContent = made.status === 'queued'
-            ? 'Cambio guardado en esta VERA; se enviará después de reconciliar la fuente.'
-            : `Propuesta enviada a ${view.subscription.sourceName}; espera revisión en la VERA fuente.`;
-          panel.append(notice);
-        } catch (error) {
-          send.disabled = false; cancel.disabled = false;
-          status.textContent = error instanceof Error ? error.message : 'No se pudo enviar la propuesta.';
-        }
-      })();
+let federatedEditing: AbortController | null = null;
+
+function enableFederatedPageEditing(
+  host: HTMLElement,
+  view: FederatedReplicaView,
+  sourcePage: FederatedReplicaView['pages'][number],
+): void {
+  federatedEditing?.abort();
+  const controller = new AbortController();
+  federatedEditing = controller;
+  // El outliner se dibuja en modo de lectura para que ninguna operación pueda
+  // caer por accidente en el grafo local. Después se abre únicamente el gesto
+  // corriente de editar texto, redirigido a la salida federada.
+  host.classList.remove('read-only');
+  host.classList.add('federated-page-editable');
+  host.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('a, button, input, textarea, summary, details') !== null) return;
+    const shown = target.closest<HTMLElement>('.body-text');
+    const row = shown?.closest<HTMLElement>('.block[data-id]');
+    if (shown === null || row == null) return;
+    const id = row.dataset['id'] ?? '';
+    const block = sourcePage.blocks.find((candidate) => candidate.id === id);
+    if (block === undefined || block.revision === null || row.querySelector('textarea.editor') !== null) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const before = effectiveFederatedContent(view, block);
+    const editor = document.createElement('textarea');
+    editor.className = 'editor federated-inline-editor';
+    editor.value = before;
+    editor.rows = Math.min(24, Math.max(3, before.split('\n').length + 1));
+    shown.replaceWith(editor);
+    row.querySelector<HTMLElement>('.body')?.classList.add('editing');
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+
+    let settled = false;
+    const restore = (): void => {
+      if (!editor.isConnected) return;
+      editor.replaceWith(shown);
+      row.querySelector<HTMLElement>('.body')?.classList.remove('editing');
     };
-    body.append(propose);
-  }
+    const save = async (): Promise<void> => {
+      if (settled) return;
+      settled = true;
+      const content = editor.value;
+      if (content === before) { restore(); return; }
+      editor.disabled = true;
+      editor.classList.add('saving');
+      try {
+        const made = await api.proposeFederatedEdit(view.subscription.id, {
+          originId: `federated-edit:${crypto.randomUUID()}`,
+          block: block.id,
+          revision: block.revision!,
+          content,
+        });
+        const at = view.outbox.findIndex((item) => item.id === made.outbox.id);
+        if (at === -1) view.outbox.push(made.outbox);
+        else view.outbox[at] = made.outbox;
+        await openFederatedReplica(view.subscription.id, sourcePage.id);
+        notice(made.status === 'conflicted'
+          ? 'Cambio guardado en esta VERA · conciliación pendiente con la fuente.'
+          : made.status === 'queued'
+            ? 'Cambio guardado en esta VERA · pendiente de conexión.'
+            : `Cambio enviado a ${view.subscription.sourceName} para revisión.`);
+      } catch (error) {
+        settled = false;
+        editor.disabled = false;
+        editor.classList.remove('saving');
+        editor.focus();
+        notice(error instanceof Error ? error.message : 'No se pudo guardar el cambio federado.');
+      }
+    };
+    editor.addEventListener('blur', () => void save(), { once: true });
+    editor.addEventListener('keydown', (pressed) => {
+      if (pressed.key === 'Escape') {
+        pressed.preventDefault();
+        settled = true;
+        restore();
+        return;
+      }
+      if (pressed.key === 'Enter' && (pressed.metaKey || pressed.ctrlKey)) {
+        pressed.preventDefault();
+        void save();
+      }
+    });
+  }, { signal: controller.signal });
 }
 
 async function openCollectiveAdministration(push = false): Promise<void> {

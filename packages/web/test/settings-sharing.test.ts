@@ -11,9 +11,10 @@ const publicationPage = readFileSync(new URL('../src/publication-page.ts', impor
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 describe('administración de invitaciones', () => {
-  it('abre los espacios en el origen público y conserva el slug', () => {
-    assert.match(settings,
-      /new URL\(`\/s\/\$\{encodeURIComponent\(space\.slug\)\}`,[\s\S]*publicOrigin\)\.toString\(\)/);
+  it('abre el espacio en su página canónica del corpus y reserva el origen público para invitar', () => {
+    assert.match(settings, /Abrir superficie en el corpus/);
+    assert.match(settings, /`\/p\/\$\{encodeURIComponent\(entryView\.title \|\| entryView\.id\)\}`/);
+    assert.doesNotMatch(settings, /visit\.href = new URL\(`\/s\//);
     assert.match(settings,
       /spaceAdministration\(host, space, pages, publicSite\.canonicalDomain\)/);
   });
@@ -112,11 +113,22 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /t\('federation\.allowContributions'\)/);
     assert.match(settings, /permissions: made\.invitation\.permissions/);
     assert.match(settings, /t\('federation\.readAndContribute'\)/);
-    assert.match(main, /decorateFederatedContributions\(host, view, sourcePage\)/);
-    assert.match(main, /Proponer cambio/);
+    assert.match(main, /enableFederatedPageEditing\(host, view, sourcePage\)/);
     assert.match(main, /api\.proposeFederatedEdit/);
-    assert.match(main, /Enviar a revisión/);
-    assert.match(styles, /\.federated-edit-panel/);
+    assert.doesNotMatch(main, /Proponer cambio/);
+    assert.doesNotMatch(main, /Enviar a revisión/);
+    assert.match(styles, /\.federated-page-editable \.body-text/);
+    assert.match(main, /host\.addEventListener\('click'/);
+  });
+
+  it('muestra la procedencia en la página y el cambio recibido como diferencia decidible', () => {
+    assert.match(main, /federatedPageProperties\(view, sourcePage\)/);
+    assert.match(main, /Cambios recibidos/);
+    assert.match(main, /no necesita una justificación aparte/);
+    assert.match(main, /api\.decideSharedProposal/);
+    assert.match(settings, /shared-proposal-diff/);
+    assert.match(settings, /Cambio recibido/);
+    assert.match(styles, /\.shared-proposal-review/);
   });
 
   it('integra las réplicas en el grafo y reserva Configuración para gobernarlas', () => {

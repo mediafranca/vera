@@ -296,7 +296,7 @@ describe('S7: contribución atribuida Vera→Vera', () => {
 
   it('envía una propuesta idempotente y conserva la identidad federada', async () => {
     const body = { originId: 'paul:edit:1', block: sourceBlock, revision: sourceRevision,
-      content: 'Versión propuesta por Paul', purpose: 'Corregir el nombre del grupo' };
+      content: 'Versión propuesta por Paul' };
     const proposed = await call(subscriberBase,
       `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/proposals`, 'POST', body);
     assert.equal(proposed.status, 201, JSON.stringify(proposed.json));
@@ -313,6 +313,12 @@ describe('S7: contribución atribuida Vera→Vera', () => {
     assert.match(pending[0].author, /^participant:federated:/);
     assert.equal(pending[0].targetRevision, sourceRevision);
 
+    const sourcePageView = await call(sourceBase, `/pages/${encodeURIComponent(sourcePage)}`);
+    const visible = sourcePageView.json.sharedProposals.find((one: { id: string }) => one.id === proposed.json.proposal);
+    assert.equal(visible.originalContent, 'Versión fuente');
+    assert.equal(visible.change.content, 'Versión propuesta por Paul');
+    assert.equal(visible.space, 'federated-write');
+
     const accepted = await call(sourceBase,
       `/shared-spaces/federated-write/proposals/${encodeURIComponent(proposed.json.proposal)}/accept`, 'POST', {});
     assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
@@ -327,6 +333,37 @@ describe('S7: contribución atribuida Vera→Vera', () => {
     const replicated = detail.json.pages[0].blocks.find((one: { id: string }) => one.id === sourceBlock);
     assert.equal(replicated.content, 'Versión propuesta por Paul');
     assert.equal(replicated.authoredBy, pending[0].author);
+  });
+
+  it('admite cambios sucesivos mientras la revisión anterior sigue pendiente', async () => {
+    const detail = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    const observed = detail.json.pages[0].blocks.find((one: { id: string }) => one.id === sourceBlock);
+    const first = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/proposals`, 'POST', {
+        originId: 'paul:successive:1', block: sourceBlock, revision: observed.revision,
+        content: 'Primera edición local aún pendiente',
+      });
+    assert.equal(first.status, 201, JSON.stringify(first.json));
+    const second = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/proposals`, 'POST', {
+        originId: 'paul:successive:2', block: sourceBlock, revision: observed.revision,
+        content: 'Segunda edición local mientras la primera espera',
+      });
+    assert.equal(second.status, 201, JSON.stringify(second.json));
+
+    const sourcePageView = await call(sourceBase, `/pages/${encodeURIComponent(sourcePage)}`);
+    const received = sourcePageView.json.sharedProposals.filter((one: { id: string }) =>
+      one.id === first.json.proposal || one.id === second.json.proposal);
+    assert.equal(received.length, 2);
+
+    assert.equal((await call(sourceBase,
+      `/shared-spaces/federated-write/proposals/${encodeURIComponent(first.json.proposal)}/reject`, 'POST', {})).status, 200);
+    assert.equal((await call(sourceBase,
+      `/shared-spaces/federated-write/proposals/${encodeURIComponent(second.json.proposal)}/accept`, 'POST', {})).status, 200);
+    await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/refresh`, 'POST', {});
+    const refreshed = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    const replicated = refreshed.json.pages[0].blocks.find((one: { id: string }) => one.id === sourceBlock);
+    assert.equal(replicated.content, 'Segunda edición local mientras la primera espera');
   });
 
   it('rechaza aceptar una propuesta si la fuente cambió después', async () => {
@@ -602,6 +639,17 @@ describe('S8b: salida durable y divergencia simultánea', () => {
     const proposals = spaces.json.spaces.find((one: { slug: string }) => one.slug === 'simultaneous-divergence')
       .proposals.filter((one: { originId: string }) => one.originId === body.originId);
     assert.equal(proposals.length, 0, 'una divergencia nunca se envía a ciegas');
+
+    const detail = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}`);
+    const current = detail.json.pages[0].blocks.find((one: { id: string }) => one.id === setup.block);
+    const continued = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(setup.subscription)}/proposals`, 'POST', {
+        originId: 'simultaneous-divergence:continued', block: setup.block, revision: current.revision,
+        content: 'La copia local siguió cambiando mientras concilia',
+      });
+    assert.equal(continued.status, 201, JSON.stringify(continued.json));
+    assert.equal(continued.json.status, 'awaiting_review');
   });
 });
 

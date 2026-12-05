@@ -579,6 +579,7 @@ interface SharedAdministration {
     status: 'active' | 'revoked'; grantedAt: number; authenticators: number; activeSessions: number }[];
   proposals: { id: string; page: string; author: string; authorName: string; originId: string;
     channel: 'typed_text' | 'drawn' | 'walked'; change: Record<string, unknown>;
+    targetRevision: string | null; originalContent: string | null;
     status: 'awaiting_review' | 'accepted' | 'rejected';
     proposedAt: number; reviewedBy: string | null; reviewedAt: number | null;
     federatedOrigin: { relationship: string; instance: string; participant: string; subject: string } | null }[];
@@ -1506,8 +1507,10 @@ function spaceAdministration(host: HTMLElement, space: SharedAdministration, pag
   const count = document.createElement('p'); count.className = 'settings-note';
   count.textContent = `${space.pageCount} ${space.pageCount === 1 ? 'página pertenece' : 'páginas pertenecen'} a la unión efectiva del espacio.`;
   const visit = document.createElement('a');
-  visit.href = new URL(`/s/${encodeURIComponent(space.slug)}`, publicOrigin).toString();
-  visit.target = '_blank'; visit.rel = 'noreferrer'; visit.textContent = 'Abrir superficie compartida';
+  const entryPage = space.entryPoint ?? space.effectivePages[0]?.page ?? null;
+  const entryView = entryPage === null ? undefined : pages.find((page) => page.id === entryPage);
+  visit.href = entryView === undefined ? '/biblioteca' : `/p/${encodeURIComponent(entryView.title || entryView.id)}`;
+  visit.textContent = entryView === undefined ? 'Abrir biblioteca' : 'Abrir superficie en el corpus';
   const form = document.createElement('form'); form.className = 'sharing-form';
   const name = field('Nombre', space.name); const slug = field('Slug', space.slug);
   const combinationLabel = document.createElement('label'); combinationLabel.className = 'sharing-field';
@@ -1597,7 +1600,7 @@ function proposals(host: HTMLElement, space: SharedAdministration, pages: PageSu
   const heading = document.createElement('h4'); heading.textContent = `Propuestas pendientes · ${pending.length}`; box.append(heading);
   const list = document.createElement('ul'); list.className = 'sharing-list';
   for (const proposal of pending) {
-    const row = document.createElement('li');
+    const row = document.createElement('li'); row.className = 'shared-proposal-row';
     const page = pages.find((candidate) => candidate.id === proposal.page)?.title ?? proposal.page;
     const kind = String(proposal.change.kind ?? 'cambio');
     const text = document.createElement('span');
@@ -1605,13 +1608,27 @@ function proposals(host: HTMLElement, space: SharedAdministration, pages: PageSu
     const remote = proposal.federatedOrigin === null ? ''
       : ` · firmada en ${proposal.federatedOrigin.instance} como ${proposal.federatedOrigin.participant}`;
     const detail = document.createElement('small'); detail.textContent = `${new Date(proposal.proposedAt).toLocaleString()}${remote}`; text.append(detail);
+    const comparison = document.createElement('div'); comparison.className = 'shared-proposal-diff';
+    const proposed = proposal.change['kind'] === 'edit_block'
+      ? String(proposal.change['content'] ?? '')
+      : JSON.stringify(proposal.change, null, 2);
+    for (const [label, content] of [
+      ['En esta VERA', proposal.originalContent ?? ''],
+      ['Cambio recibido', proposed],
+    ] as const) {
+      const version = document.createElement('div');
+      const name = document.createElement('b'); name.textContent = label;
+      const body = document.createElement('pre'); body.textContent = content;
+      version.append(name, body); comparison.append(version);
+    }
+    const actions = document.createElement('div'); actions.className = 'shared-proposal-actions';
     const accept = document.createElement('button'); accept.type = 'button'; accept.textContent = 'Aceptar';
     accept.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/proposals/${encodeURIComponent(proposal.id)}/accept`, 'POST')
       .then(() => drawSharing(host));
     const reject = document.createElement('button'); reject.type = 'button'; reject.textContent = 'Rechazar';
     reject.onclick = () => void sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/proposals/${encodeURIComponent(proposal.id)}/reject`, 'POST')
       .then(() => drawSharing(host));
-    row.append(text, accept, reject); list.append(row);
+    actions.append(accept, reject); row.append(text, comparison, actions); list.append(row);
   }
   if (pending.length === 0) { const empty = document.createElement('li'); empty.textContent = 'No hay propuestas esperando revisión.'; list.append(empty); }
   box.append(list); return box;

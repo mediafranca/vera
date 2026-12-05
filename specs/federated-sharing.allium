@@ -225,6 +225,12 @@ contract SovereignSubscription {
         -- identificadores siempre se interpretan junto con la instancia y el
         -- grafo de origen, incluso si coinciden con identificadores locales.
 
+    @invariant ReplicaCustodyIsVisibleAsPageMetadata
+        -- Una página recibida se lee como cualquier otra página del corpus. Su
+        -- front matter nombra que viene de otra VERA, la dirección y superficie
+        -- de origen y el estado efectivo de sincronización o divergencia; no
+        -- relega esa procedencia a un rincón de Configuración.
+
     @invariant ReplicaLinksStayInsideTheirSurface
         -- Un enlace leído dentro de una página federada se resuelve primero y
         -- exclusivamente entre las páginas de esa misma suscripción. Un título
@@ -279,6 +285,25 @@ contract SovereignSubscription {
         -- Frescura, desconexión, revocación, retirada y detención se nombran con
         -- texto. Las acciones tienen rótulo y efecto explícitos; un icono sin
         -- función no ocupa el lugar de una decisión de gobierno.
+
+    @invariant ContributionUsesTheOrdinaryPageGesture
+        -- Cuando la invitación concede contribuir, cualquier bloque recibido se
+        -- edita con el gesto corriente de una página. La interfaz no añade un
+        -- botón por bloque, no limita la edición a los bloques ya materializados
+        -- en pantalla y no exige una explicación redundante: la diferencia entre
+        -- base y propuesta explica el cambio que la fuente revisará.
+
+    @invariant PendingContributionDoesNotLockLocalWriting
+        -- Una propuesta enviada, en espera o divergente nunca vuelve la réplica
+        -- de sólo lectura. La persona puede seguir corrigiendo su copia local;
+        -- Vera conserva cada diferencia y detiene sólo la entrega que requiera
+        -- conciliación con una fuente más nueva.
+
+    @invariant AReplicaMapNamesItsSurface
+        -- El mapa de una página federada conserva los enlaces internos de la
+        -- superficie y siempre muestra su vínculo de custodia con la VERA fuente.
+        -- Una selección de una sola página no aparece como un nodo huérfano ni se
+        -- mezcla por eso con páginas locales fuera de la superficie.
 }
 
 contract ReplicaConvergence {
@@ -461,7 +486,7 @@ entity OutboundContribution {
     base_revision: String
     base_content: String
     proposed_content: String
-    purpose: String
+    purpose: String?
     status: OutboundContributionStatus
     current_revision: String?
     current_content: String?
