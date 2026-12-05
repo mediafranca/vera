@@ -6270,6 +6270,7 @@ body.settings-open #text {
 .ontology-axiom-cases > div { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .ontology-axiom-cases article { display: grid; gap: .3rem; padding: .65rem; border: 1px solid var(--border); border-inline-start: .25rem solid var(--success); border-radius: var(--radius-sm); }
 .ontology-axiom-cases article[data-outcome='rejected'] { border-inline-start-color: var(--warning); }
+.ontology-axiom-cases article[data-outcome='undetermined'] { border-inline-start-color: var(--text-dim); border-inline-start-style: dashed; }
 .ontology-axiom-cases article p { margin: 0; }
 .ontology-axiom-cases code { overflow-wrap: anywhere; white-space: normal; }
 .ontology-axiom-repair { color: var(--text-dim); }
@@ -6285,6 +6286,17 @@ body.settings-open #text {
 .ontology-axiom-trial-result ul { margin-block: .35rem 0; }
 .ontology-axiom-trial-result li[data-correct='false'] { color: var(--warning); }
 .ontology-axioms > button { min-height: 2.35rem; }
+.ontology-axiom-publication { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; margin-top: .85rem; }
+.ontology-axiom-apply {
+  min-height: 2.6rem;
+  padding-inline: 1rem;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+.ontology-axiom-apply:disabled { opacity: .55; cursor: not-allowed; }
+.ontology-axiom-publication-progress { width: min(14rem, 100%); accent-color: var(--accent); }
 
 .governing-cols-2 { min-width: 32rem; }
 .governing-cols-3 { min-width: 42rem; }

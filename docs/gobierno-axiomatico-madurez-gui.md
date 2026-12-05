@@ -38,3 +38,33 @@ existente y otro nuevo:
 La puerta mínima exige completar las seis decisiones sin ayuda del facilitador
 y explicar con palabras propias qué ocurrirá antes de pulsar «Agregar a la
 ontología». Se registran errores y dudas, no datos personales ni telemetría.
+
+## Primera observación humana
+
+La primera revisión de Herbert detectó dos fallos antes de completar el
+protocolo:
+
+1. el campo editable no comunicaba que allí se nombra una propiedad nueva,
+   por ejemplo «fecha de término»;
+2. el contraejemplo para `fecha` rechazaba una página enlazada, aunque una
+   fecha canónica también puede enlazar a la bitácora de ese día.
+
+El corte permanece en **G3**. La corrección explicita «tiene la propiedad
+[nombre] con [un valor|varios valores] de tipo…» y deriva rechazos sólo cuando
+el tipo aporta una restricción suficiente. Para `fecha` rechaza expresiones no
+canónicas; para tipos abiertos declara que todavía no basta para decidir. El
+protocolo debe repetirse sobre esta versión antes de considerar G4.
+
+## Decisión para los patrones siguientes
+
+«Axiomas» no crecerá como una sola frase con una gramática interminable.
+Ofrecerá acciones especializadas que comparten el mismo contrato de gobierno:
+
+- **Definir objeto y propiedad**, patrón del primer corte;
+- **Definir relación**, con dominio, rango, inversa y rol;
+- **Definir tipo o subtipo**, cuando su puerta tenga especificación y evidencia.
+
+El caso rector para relaciones será: una banda musical es una organización,
+tiene integrantes que son personas y esas personas cumplen el rol de músicos
+en el contexto de esa banda. El contexto evita afirmar que toda persona sea
+músico universalmente.
