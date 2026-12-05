@@ -1,6 +1,7 @@
 import { FIELD_KINDS } from '@vera/core';
 import { api, type Change, type OntologyView } from './api.ts';
 import { renderOntologyRelationAxioms } from './ontology-relation-axioms.ts';
+import { startRecording } from './voice.ts';
 
 export type AxiomTokenStatus = 'existing' | 'novel' | 'conflicting' | 'incomplete';
 
@@ -70,8 +71,85 @@ export interface PropertyAxiomRoundTrip {
   unsupported: UnsupportedPropertyAxiom[];
 }
 
+export type AxiomFormProposal =
+  | { kind: 'property'; says: string; why: string; input: PropertyAxiomInput }
+  | {
+      kind: 'relation'; says: string; why: string;
+      input: { domainName: string; rangeName: string; relationName: string; inverseName: string };
+    };
+
 const same = (left: string, right: string): boolean =>
   left.trim().localeCompare(right.trim(), 'es', { sensitivity: 'base' }) === 0;
+
+const withoutArticle = (value: string): string =>
+  value.trim().replace(/^(?:un|una|el|la|los|las)\s+/iu, '').replace(/[. ]+$/u, '');
+
+const singularWord = (value: string): string => {
+  const clean = withoutArticle(value).toLocaleLowerCase('es');
+  if (clean.endsWith('ores') && clean.length > 5) return clean.slice(0, -2);
+  if (clean.endsWith('ces') && clean.length > 4) return `${clean.slice(0, -3)}z`;
+  return clean.endsWith('s') && clean.length > 3 ? clean.slice(0, -1) : clean;
+};
+
+const singularKey = singularWord;
+
+const canonicalObject = (ontology: OntologyView, value: string): string => {
+  const clean = withoutArticle(value);
+  return ontology.objects.find((one) =>
+    same(one.name, clean) || singularKey(one.name) === singularKey(clean) ||
+    Object.values(one.labels).some((label) => same(label, clean) || singularKey(label) === singularKey(clean)))?.name ?? clean;
+};
+
+const canonicalField = (value: string): string | null =>
+  FIELD_KINDS.find((field) => same(field, withoutArticle(value))) ?? null;
+
+/** Propone formas; nunca compila ni publica una frase libre. */
+export function suggestAxiomForms(ontology: OntologyView, freeText: string): AxiomFormProposal[] {
+  const text = freeText.trim().replace(/\s+/gu, ' ');
+  if (text === '') return [];
+  const relation = /^(?:(?:una|un|el|la)\s+)?(.+?)\s+se relaciona con\s+(.+?)\s+mediante\s+(.+?),?\s+cuya inversa es\s+(.+?)[.]?$/iu.exec(text);
+  if (relation !== null) {
+    const input = {
+      domainName: canonicalObject(ontology, relation[1] ?? ''),
+      rangeName: canonicalObject(ontology, relation[2] ?? ''),
+      relationName: (relation[3] ?? '').trim(),
+      inverseName: (relation[4] ?? '').trim().replace(/[.]$/u, ''),
+    };
+    return [{ kind: 'relation', says: 'Definir una relación', why: 'La frase nombra dominio, rango, relación e inversa.', input }];
+  }
+  const property = /^(?:(?:una|un|el|la)\s+)?(.+?)\s+tiene\s+(?:la propiedad\s+)?(.+?)\s+con\s+(un valor|varios valores)\s+de tipo\s+(.+?)[.]?$/iu.exec(text);
+  if (property !== null) {
+    const targetText = (property[4] ?? '').trim().replace(/[.]$/u, '');
+    const field = canonicalField(targetText);
+    const input: PropertyAxiomInput = {
+      objectName: canonicalObject(ontology, property[1] ?? ''),
+      propertyName: (property[2] ?? '').trim(),
+      many: same(property[3] ?? '', 'varios valores'),
+      target: field === null
+        ? { kind: 'object', value: canonicalObject(ontology, targetText) }
+        : { kind: 'field', value: field },
+    };
+    return [{ kind: 'property', says: 'Constituir un objeto con una propiedad', why: 'La frase nombra propiedad, cardinalidad y tipo o rango.', input }];
+  }
+  const ambiguous = /^(?:(?:una|un|el|la)\s+)?(.+?)\s+tiene\s+(.+?)\s+que\s+(?:son|es)\s+(.+?)(?:,?\s+y\s+(?:su|la) inversa es\s+(.+?))?[.]?$/iu.exec(text);
+  if (ambiguous === null) return [];
+  const objectName = canonicalObject(ontology, ambiguous[1] ?? '');
+  const propertyName = (ambiguous[2] ?? '').trim();
+  const rangeName = canonicalObject(ontology, ambiguous[3] ?? '');
+  const inverseName = (ambiguous[4] ?? '').trim().replace(/[.]$/u, '');
+  return [
+    {
+      kind: 'property', says: 'Constituir un objeto con una propiedad',
+      why: 'Puede significar que la propiedad forma parte de la definición del objeto.',
+      input: { objectName, propertyName, many: singularWord(propertyName) !== propertyName.toLocaleLowerCase('es'), target: { kind: 'object', value: rangeName } },
+    },
+    {
+      kind: 'relation', says: 'Definir una relación',
+      why: 'También puede significar una conexión dirigida entre dos objetos; revisa y completa la inversa.',
+      input: { domainName: objectName, rangeName, relationName: `tiene ${singularWord(propertyName)}`, inverseName },
+    },
+  ];
+}
 
 const propertyNamed = (ontology: OntologyView, name: string): OntologyView['properties'][number] | undefined =>
   ontology.properties.find((one) => same(one.name, name) || Object.values(one.labels).some((label) => same(label, name)));
@@ -626,6 +704,17 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
     redraw();
     objectInput.focus({ preventScroll: true });
   });
+  panel.addEventListener('vera:axiom-proposal', (event) => {
+    const proposal = (event as CustomEvent<PropertyAxiomInput>).detail;
+    objectInput.value = proposal.objectName;
+    propertyInput.value = proposal.propertyName;
+    quantity.value = proposal.many ? 'many' : 'one';
+    fillTargets();
+    if (proposal.target !== null) target.value = `${proposal.target.kind}:${proposal.target.value}`;
+    existingSelect.value = '';
+    redraw();
+    objectInput.focus({ preventScroll: true });
+  });
   trialStart.addEventListener('click', () => {
     if (current === null || current.cases.length === 0) return;
     trialPlan = current;
@@ -816,8 +905,101 @@ export async function renderOntologyAxioms(ontology: OntologyView): Promise<HTML
   relationAction.addEventListener('click', () => show('relation'));
   actions.append(propertyAction, relationAction, subtypeAction, conditionAction);
 
+  const assistant = document.createElement('section');
+  assistant.className = 'ontology-axiom-assistant';
+  const assistantHeading = document.createElement('h3');
+  assistantHeading.textContent = 'Proponer una forma desde lenguaje natural';
+  const assistantNote = document.createElement('p');
+  assistantNote.textContent = 'Escribe o dicta una intención. VERA sólo propondrá estructuras para revisar; no compila ni publica el texto libre.';
+  const assistantForm = document.createElement('form');
+  const natural = document.createElement('textarea');
+  natural.rows = 2;
+  natural.placeholder = 'Por ejemplo: Una banda musical tiene integrantes que son personas';
+  natural.setAttribute('aria-label', 'intención axiomática en lenguaje natural');
+  const assistantActions = document.createElement('div');
+  assistantActions.className = 'ontology-axiom-assistant-actions';
+  const propose = document.createElement('button');
+  propose.type = 'submit';
+  propose.textContent = 'Proponer formas';
+  const dictate = document.createElement('button');
+  dictate.type = 'button';
+  dictate.textContent = 'Dictar';
+  const assistantStatus = document.createElement('p');
+  assistantStatus.className = 'ontology-axiom-assistant-status';
+  assistantStatus.setAttribute('aria-live', 'polite');
+  const proposals = document.createElement('div');
+  proposals.className = 'ontology-axiom-proposals';
+  assistantActions.append(propose, dictate);
+  assistantForm.append(natural, assistantActions);
+  assistant.append(assistantHeading, assistantNote, assistantForm, assistantStatus, proposals);
+
+  const proposeFromText = (): void => {
+    const suggested = suggestAxiomForms(ontology, natural.value);
+    proposals.replaceChildren();
+    if (suggested.length === 0) {
+      assistantStatus.textContent = 'No reconocí una forma segura. Prueba nombrando objeto, propiedad y tipo, o dominio, rango, relación e inversa.';
+      return;
+    }
+    assistantStatus.textContent = suggested.length === 1
+      ? 'Reconocí una forma posible. Revísala antes de usarla.'
+      : 'La intención cabe en más de una forma. Elige qué querías establecer.';
+    for (const suggestion of suggested) {
+      const article = document.createElement('article');
+      const title = document.createElement('strong');
+      title.textContent = suggestion.says;
+      const why = document.createElement('p');
+      why.textContent = suggestion.why;
+      const use = document.createElement('button');
+      use.type = 'button';
+      use.textContent = 'Usar esta forma';
+      use.addEventListener('click', () => {
+        show(suggestion.kind);
+        const targetPanel = suggestion.kind === 'property' ? panel : relationPanel;
+        targetPanel.dispatchEvent(new CustomEvent('vera:axiom-proposal', { detail: suggestion.input }));
+        assistantStatus.textContent = 'Propuesta cargada. Revisa cada hueco, los casos y el impacto antes de publicar.';
+      });
+      article.append(title, why, use);
+      proposals.append(article);
+    }
+  };
+  assistantForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    proposeFromText();
+  });
+  let recording: Exclude<Awaited<ReturnType<typeof startRecording>>, { error: string }> | null = null;
+  dictate.addEventListener('click', () => {
+    if (recording === null) {
+      dictate.disabled = true;
+      assistantStatus.textContent = 'Abriendo el micrófono…';
+      void startRecording().then((started) => {
+        dictate.disabled = false;
+        if ('error' in started) {
+          assistantStatus.textContent = started.error;
+          return;
+        }
+        recording = started;
+        dictate.textContent = 'Terminar dictado';
+        assistantStatus.textContent = 'Escuchando. El audio se transcribirá en memoria de trabajo y no se guardará.';
+      });
+      return;
+    }
+    const held = recording;
+    recording = null;
+    dictate.disabled = true;
+    dictate.textContent = 'Dictar';
+    assistantStatus.textContent = 'Transcribiendo localmente sin guardar la grabación…';
+    void held.stop().then((captured) => api.axiomDictation(captured.audio)).then((result) => {
+      natural.value = result.text;
+      dictate.disabled = false;
+      proposeFromText();
+    }).catch(() => {
+      dictate.disabled = false;
+      assistantStatus.textContent = 'No se pudo transcribir el dictado.';
+    });
+  });
+
   const workbench = document.createElement('section');
   workbench.className = 'ontology-axioms';
-  workbench.append(heading, actionsHeading, actions, panel, relationPanel);
+  workbench.append(heading, assistant, actionsHeading, actions, panel, relationPanel);
   return workbench;
 }

@@ -1687,6 +1687,12 @@ export const api = {
     return json<RelationAxiomImpact>(`/ontology/relation-impact?${query}`);
   },
 
+  axiomDictation: (audio: Blob) => json<{ text: string; persisted: false }>('/ontology/axiom-dictation', {
+    method: 'POST',
+    headers: { 'content-type': audio.type || 'audio/webm' },
+    body: audio,
+  }),
+
   /**
    * Qué cambiaría al renombrar una propiedad por su identidad de declaración.
    * Devuelve cambios canónicos, pero no los aplica: la persona ve el alcance y
