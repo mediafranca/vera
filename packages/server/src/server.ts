@@ -2717,6 +2717,73 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     };
   };
 
+  /** Usos reales de una relación, leídos desde las conectivas del corpus. */
+  const relationAxiomImpact = (said: {
+    name: string;
+    inverse: string;
+    domain: string;
+    range: string;
+  }, canRead: (page: string) => boolean) => {
+    const name = said.name.trim();
+    const inverse = said.inverse.trim();
+    const domain = said.domain.trim();
+    const range = said.range.trim();
+    if ([name, inverse, domain, range].some((one) => one === '')) return null;
+    const observed: Array<{
+      id: string;
+      fromPage: string;
+      fromTitle: string;
+      toPage: string | null;
+      toTitle: string;
+      state: 'conforming' | 'incompatible' | 'unresolved';
+      says: string;
+    }> = [];
+    for (const crossing of graph.crossings()) {
+      const direct = crossing.term !== null && titleKey(crossing.term) === titleKey(name);
+      const reversed = crossing.term !== null && titleKey(crossing.term) === titleKey(inverse);
+      if (!direct && !reversed) continue;
+      const fromId = direct ? crossing.fromPage : crossing.toPage;
+      const toId = direct ? crossing.toPage : crossing.fromPage;
+      if (fromId === null || !canRead(fromId)) continue;
+      const from = graph.page(fromId);
+      if (from === undefined) continue;
+      const to = toId === null || !canRead(toId) ? undefined : graph.page(toId);
+      const fromTitle = from.title;
+      const toTitle = to?.title ?? crossing.targetTitle;
+      if (to === undefined) {
+        observed.push({
+          id: crossing.stableId, fromPage: fromId, fromTitle, toPage: null, toTitle,
+          state: 'unresolved' as const,
+          says: `El destino «${toTitle}» no resuelve a una página legible.`,
+        });
+        continue;
+      }
+      const fromFits = pageTypesOf(from.id).some((one) => titleKey(one) === titleKey(domain));
+      const toFits = pageTypesOf(to.id).some((one) => titleKey(one) === titleKey(range));
+      observed.push({
+        id: crossing.stableId, fromPage: from.id, fromTitle, toPage: to.id, toTitle,
+        state: fromFits && toFits ? 'conforming' as const : 'incompatible' as const,
+        says: fromFits && toFits
+          ? `El origen es «${domain}» y el destino es «${range}».`
+          : `Se esperaba «${domain}» → «${range}».`,
+      });
+    }
+    const counts = {
+      conforming: observed.filter((one) => one.state === 'conforming').length,
+      incompatible: observed.filter((one) => one.state === 'incompatible').length,
+      unresolved: observed.filter((one) => one.state === 'unresolved').length,
+    };
+    const sample = (['incompatible', 'unresolved', 'conforming'] as const)
+      .flatMap((state) => observed.filter((one) => one.state === state).slice(0, 10));
+    return {
+      observedSequence: graph.operations().slice(-1)[0]?.sequence ?? 0,
+      total: observed.length,
+      counts,
+      uses: sample,
+      truncated: observed.length > sample.length,
+    };
+  };
+
   /*
    * Qué páginas vinieron de fuera, y de qué ítem cada una.
    *
@@ -9364,6 +9431,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         }, isReadablePage);
         if (impact === null) {
           send(response, 400, { error: 'el axioma está incompleto o usa un tipo desconocido' });
+          return;
+        }
+        send(response, 200, impact);
+        return;
+      }
+
+      if (request.method === 'GET' && path === '/ontology/relation-impact') {
+        const impact = relationAxiomImpact({
+          name: url.searchParams.get('name') ?? '',
+          inverse: url.searchParams.get('inverse') ?? '',
+          domain: url.searchParams.get('domain') ?? '',
+          range: url.searchParams.get('range') ?? '',
+        }, isReadablePage);
+        if (impact === null) {
+          send(response, 400, { error: 'la relación está incompleta' });
           return;
         }
         send(response, 200, impact);

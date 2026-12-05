@@ -15,6 +15,10 @@ import {
   evaluateAxiomComprehension,
   planPropertyAxiom,
 } from '../src/ontology-axioms.ts';
+import {
+  deriveRelationAxioms,
+  planRelationAxiom,
+} from '../src/ontology-relation-axioms.ts';
 
 const ontology: OntologyView = {
   objects: [
@@ -45,6 +49,7 @@ const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const map = readFileSync(new URL('../src/ontology-governance-map.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const axioms = readFileSync(new URL('../src/ontology-axioms.ts', import.meta.url), 'utf8');
+const relationAxioms = readFileSync(new URL('../src/ontology-relation-axioms.ts', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
 
 describe('gobierno ontológico facetado', () => {
@@ -66,6 +71,61 @@ describe('gobierno ontológico facetado', () => {
     assert.match(axioms, /constructor de axioma/);
     assert.match(axioms, /Agregar a la ontología/);
     assert.match(styles, /ontology-axiom-pill\[data-status='novel'\]/);
+  });
+
+  it('nombra la vista sin fingir una cuarta página y antepone estructuras vacías', () => {
+    assert.match(axioms, /Vista operativa/);
+    assert.match(axioms, /<h2>Gobierno axiomático<\/h2>/);
+    assert.match(axioms, /VERA%20%E2%80%94%20Gobierno%20Axiom%C3%A1tico/);
+    assert.match(axioms, /Completa los huecos de la estructura/);
+    assert.match(axioms, /Reglas vigentes y ejemplos/);
+    assert.match(axioms, /panel\.append\(structureHeading, sentence,[\s\S]*publication, existing\)/);
+    assert.match(axioms, /workbench\.append\(heading, actionsHeading, actions, panel, relationPanel\)/);
+    assert.match(styles, /ontology-axiom-heading[\s\S]*clamp\(1\.35rem/);
+  });
+
+  it('separa las estructuras de propiedad y relación sin precargar instancias', () => {
+    assert.match(axioms, /Formas axiomáticas/);
+    assert.match(axioms, /Constituir un objeto con una propiedad/);
+    assert.match(axioms, /Definir una relación/);
+    assert.match(axioms, /Declarar tipo o subtipo/);
+    assert.match(axioms, /Condicionar una propiedad/);
+    assert.match(axioms, /subtypeAction\.disabled = true/);
+    assert.match(axioms, /conditionAction\.disabled = true/);
+    assert.match(relationAxioms, /Define una relación/);
+    assert.match(relationAxioms, /objeto de origen/);
+    assert.match(relationAxioms, /objeto de destino/);
+    assert.match(relationAxioms, /nombre de la relación/);
+    assert.match(relationAxioms, /lectura desde el destino/);
+    assert.match(relationAxioms, /Relaciones vigentes y ejemplos/);
+    assert.match(styles, /ontology-axiom-action-pane\[hidden\]/);
+  });
+
+  it('hace round-trip de relaciones simples y conserva límites explícitos', () => {
+    const roundTrip = deriveRelationAxioms(ontology);
+    assert.deepEqual(roundTrip.axioms.map((one) => one.says), [
+      'Persona se relaciona con Unidad mediante dirige, cuya inversa es es dirigida por',
+    ]);
+    const existing = planRelationAxiom(ontology, roundTrip.axioms[0]!.input, 'relations-page', 'new-relation');
+    assert.equal(existing.state, 'existing');
+    assert.deepEqual(existing.changes, []);
+
+    const novel = planRelationAxiom(ontology, {
+      domainName: 'Unidad', rangeName: 'Persona',
+      relationName: 'tiene integrante', inverseName: 'integra',
+    }, 'relations-page', 'new-relation');
+    assert.equal(novel.state, 'novel');
+    assert.ok(novel.changes.some((one) => one.kind === 'create_block' && one.stableId === 'new-relation'));
+    assert.ok(novel.changes.some((one) => one.kind === 'set_property' && one.propertyKey === 'dominio' && one.propertyValue === 'Unidad'));
+    assert.ok(novel.changes.some((one) => one.kind === 'set_property' && one.propertyKey === 'rango' && one.propertyValue === 'Persona'));
+    assert.ok(novel.changes.some((one) => one.kind === 'set_property' && one.propertyKey === 'inversa' && one.propertyValue === 'integra'));
+
+    const conflict = planRelationAxiom(ontology, {
+      domainName: 'Unidad', rangeName: 'Persona',
+      relationName: 'dirige', inverseName: 'es dirigida por',
+    }, 'relations-page', 'new-relation');
+    assert.equal(conflict.state, 'conflicting');
+    assert.deepEqual(conflict.changes, []);
   });
 
   it('publica como acción primaria con espera visible y sin doble envío', () => {

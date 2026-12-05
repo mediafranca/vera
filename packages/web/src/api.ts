@@ -620,6 +620,22 @@ export interface PropertyAxiomImpact {
   truncated: boolean;
 }
 
+export interface RelationAxiomImpact {
+  observedSequence: number;
+  total: number;
+  counts: { conforming: number; incompatible: number; unresolved: number };
+  uses: Array<{
+    id: string;
+    fromPage: string;
+    fromTitle: string;
+    toPage: string | null;
+    toTitle: string;
+    state: 'conforming' | 'incompatible' | 'unresolved';
+    says: string;
+  }>;
+  truncated: boolean;
+}
+
 /** Lo que se sabe de una clave guardada sin enseñarla. */
 export interface ServiceSecret {
   name: string;
@@ -1659,6 +1675,16 @@ export const api = {
       target: said.target,
     });
     return json<PropertyAxiomImpact>(`/ontology/axiom-impact?${query}`);
+  },
+
+  relationAxiomImpact: (said: {
+    name: string;
+    inverse: string;
+    domain: string;
+    range: string;
+  }) => {
+    const query = new URLSearchParams(said);
+    return json<RelationAxiomImpact>(`/ontology/relation-impact?${query}`);
   },
 
   /**

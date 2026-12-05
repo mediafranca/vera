@@ -663,6 +663,55 @@ describe('dominios declarados de propiedades', () => {
     assert.ok(impact.observedSequence > 0);
   });
 
+  it('contrasta una relación y su inversa contra usos reales sin escribir', async () => {
+    for (const [position, name] of ['Banda de impacto', 'Persona de impacto'].entries()) {
+      await write({
+        kind: 'create_block', stableId: `block:test-relation-impact-${position}`,
+        page: 'page:test-kind-objects', parent: null, position: 30 + position, content: name,
+      });
+    }
+    const band = await write({ kind: 'create_page', title: 'Banda conforme', visibility: 'private' });
+    await write({ kind: 'set_property', page: band, propertyKey: 'tipo', propertyValue: 'Banda de impacto' });
+    const person = await write({ kind: 'create_page', title: 'Persona conforme', visibility: 'private' });
+    await write({ kind: 'set_property', page: person, propertyKey: 'tipo', propertyValue: 'Persona de impacto' });
+    const project = await write({ kind: 'create_page', title: 'Destino incompatible', visibility: 'private' });
+    await write({ kind: 'set_property', page: project, propertyKey: 'tipo', propertyValue: 'Proyecto de impacto' });
+    await write({
+      kind: 'create_crossing', stableId: 'crossing:test-relation-impact-direct',
+      fromPage: band, toPage: person, content: 'Integra la banda.', term: 'tiene integrante',
+    });
+    await write({
+      kind: 'create_crossing', stableId: 'crossing:test-relation-impact-inverse',
+      fromPage: person, toPage: band, content: 'Forma parte de la banda.', term: 'integra',
+    });
+    await write({
+      kind: 'create_crossing', stableId: 'crossing:test-relation-impact-wrong-range',
+      fromPage: band, toPage: project, content: 'Destino incorrecto.', term: 'tiene integrante',
+    });
+
+    const before = await get('/health') as { operations: number };
+    const query = new URLSearchParams({
+      name: 'tiene integrante', inverse: 'integra',
+      domain: 'Banda de impacto', range: 'Persona de impacto',
+    });
+    const impact = await get(`/ontology/relation-impact?${query}`) as {
+      observedSequence: number;
+      total: number;
+      counts: { conforming: number; incompatible: number; unresolved: number };
+      uses: { id: string; state: string; says: string }[];
+      truncated: boolean;
+    };
+    const after = await get('/health') as { operations: number };
+    assert.equal(impact.total, 3);
+    assert.deepEqual(impact.counts, { conforming: 2, incompatible: 1, unresolved: 0 });
+    assert.equal(impact.uses.find((one) => one.id === 'crossing:test-relation-impact-direct')?.state, 'conforming');
+    assert.equal(impact.uses.find((one) => one.id === 'crossing:test-relation-impact-inverse')?.state, 'conforming');
+    assert.match(impact.uses.find((one) => one.id === 'crossing:test-relation-impact-wrong-range')?.says ?? '', /Banda de impacto.*Persona de impacto/);
+    assert.equal(impact.truncated, false);
+    assert.equal(after.operations, before.operations);
+    assert.ok(impact.observedSequence > 0);
+  });
+
   it('ofrece el dominio de una propiedad constitutiva antes de que tenga valor', async () => {
     const maturity = await write({
       kind: 'create_block',
