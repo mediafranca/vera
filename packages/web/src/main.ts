@@ -31,6 +31,7 @@ import {
   seed,
   type Replica,
 } from './replica.ts';
+import { federatedDestination } from './federated-navigation.ts';
 import { createOutbox, durableOrNot, inOrder, type Outbox } from './outbox.ts';
 import { editBlockExternally, editPageExternally } from './external-editing-dialog.ts';
 import {
@@ -2307,7 +2308,10 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     workspace.activePage = page.id;
     openView = page;
     nameWindow(`${sourcePage.title} · réplica`);
-    renderOutliner(host, page, callbacksFor(page), null, null, true, false);
+    renderOutliner(host, page, {
+      ...callbacksFor(page),
+      onNavigate: (title) => void openFederatedTitle(view, title),
+    }, null, null, true, false);
     if (view.subscription.permissions.includes('contribute')) {
       decorateFederatedContributions(host, view, sourcePage);
     }
@@ -2327,6 +2331,17 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.';
     host.replaceChildren(failure);
   }
+}
+
+async function openFederatedTitle(view: FederatedReplicaView, title: string): Promise<void> {
+  const target = federatedDestination(view.pages, title);
+  if (target === null) {
+    notice(`«${title}» no forma parte de esta superficie federada.`);
+    return;
+  }
+  const route = `/replicas/${encodeURIComponent(view.subscription.id)}/pages/${encodeURIComponent(target.id)}`;
+  window.history.pushState({}, '', route);
+  await openFederatedReplica(view.subscription.id, target.id);
 }
 
 function drawFederatedReplicaGraph(
