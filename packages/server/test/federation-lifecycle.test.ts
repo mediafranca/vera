@@ -140,6 +140,14 @@ describe('S5: freshness, revocación y detención', () => {
     assert.equal(stopped.status, 200);
     assert.equal(stopped.json.subscription.status, 'stopped');
     assert.equal(stopped.json.subscription.freshness, 'stale');
+    const ordinary = await call(subscriberBase, '/federation/subscriptions');
+    assert.equal(ordinary.json.subscriptions.some((one: { id: string }) => one.id === subscriptionId), false,
+      'una superficie dejada de seguir no permanece en la administración cotidiana');
+    const pages = await call(subscriberBase, '/federation/pages');
+    assert.equal(pages.json.pages.some((one: { subscriptionId: string }) => one.subscriptionId === subscriptionId), false);
+    const receipt = await call(subscriberBase, `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    assert.equal(receipt.json.subscription.status, 'stopped',
+      'el recibo durable sigue disponible por su identidad explícita');
   });
 });
 
@@ -693,6 +701,75 @@ describe('S8b: salida durable y divergencia simultánea', () => {
     assert.equal(detail.json.outbox.length, 0);
     assert.equal(detail.json.pages[0].blocks.find((one: { id: string }) => one.id === setup.block).content,
       'Versión canónica elegida');
+  });
+});
+
+describe('S8c: la persona reconciliada acepta contribuciones federadas', () => {
+  it('aplica una propuesta pendiente y las futuras como la identidad canónica activa', async () => {
+    const made = await createSpaceWithPage(sourceBase, 'Autor reconciliado', 'reconciled-author');
+    const block = await call(sourceBase, '/operations', 'POST', {
+      originId: 'reconciled-author:block',
+      change: { kind: 'create_block', page: made.pageId, parent: null, position: 0, content: 'Versión fuente' },
+    });
+    const issued = await call(sourceBase, '/shared-spaces/reconciled-author/federation-invitations', 'POST', {
+      permissions: ['read', 'contribute'],
+    });
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'reconciled-author', secret: issued.json.secret,
+    });
+    const replica = followed.json.pages[0].blocks.find((one: { id: string }) => one.id === block.json.subjectId);
+    const pending = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(followed.json.subscription.id)}/proposals`, 'POST', {
+        originId: 'reconciled-author:pending', block: block.json.subjectId, revision: replica.revision,
+        content: 'Cambio recibido antes de reconciliar la persona',
+      });
+    assert.equal(pending.status, 201, JSON.stringify(pending.json));
+    const spacesBefore = await call(sourceBase, '/shared-spaces');
+    const proposalBefore = spacesBefore.json.spaces
+      .find((one: { slug: string }) => one.slug === 'reconciled-author').proposals
+      .find((one: { id: string }) => one.id === pending.json.proposal);
+    assert.match(proposalBefore.author, /^participant:federated:/);
+
+    const declared = await call(sourceBase, '/participants', 'POST', {
+      name: 'Suscriptora canónica', kind: 'human',
+    });
+    const canonical = declared.json.participant.id as string;
+    const reconciled = await call(sourceBase,
+      `/participants/${encodeURIComponent(proposalBefore.author)}/reconcile`, 'POST', {
+        canonical, reason: 'La identidad federada y la persona declarada son la misma',
+      });
+    assert.equal(reconciled.status, 200, JSON.stringify(reconciled.json));
+
+    const accepted = await call(sourceBase,
+      `/shared-spaces/reconciled-author/proposals/${encodeURIComponent(pending.json.proposal)}/accept`, 'POST', {});
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    const authorship = servers[0]!.vera.store.db.prepare('SELECT participant_id FROM block_authorship WHERE block_id=?')
+      .get(block.json.subjectId) as { participant_id: string };
+    assert.equal(authorship.participant_id, canonical);
+
+    await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(followed.json.subscription.id)}/refresh`, 'POST', {});
+    const current = (await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(followed.json.subscription.id)}`)).json.pages[0].blocks
+      .find((one: { id: string }) => one.id === block.json.subjectId);
+    const future = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(followed.json.subscription.id)}/proposals`, 'POST', {
+        originId: 'reconciled-author:future', block: block.json.subjectId, revision: current.revision,
+        content: 'Cambio posterior atribuido directamente a la persona canónica',
+      });
+    assert.equal(future.status, 201, JSON.stringify(future.json));
+    const spacesAfter = await call(sourceBase, '/shared-spaces');
+    const proposalAfter = spacesAfter.json.spaces
+      .find((one: { slug: string }) => one.slug === 'reconciled-author').proposals
+      .find((one: { id: string }) => one.id === future.json.proposal);
+    assert.equal(proposalAfter.author, canonical);
+    assert.equal((await call(sourceBase,
+      `/participants/${encodeURIComponent(canonical)}/suspend`, 'POST', {})).status, 200);
+    const refused = await call(sourceBase,
+      `/shared-spaces/reconciled-author/proposals/${encodeURIComponent(future.json.proposal)}/accept`, 'POST', {});
+    assert.equal(refused.status, 422);
+    assert.match(refused.json.error, /ya no participa activamente/);
+    assert.doesNotMatch(refused.json.error, /active membership/);
   });
 });
 
