@@ -5,6 +5,7 @@ import { saveParticipant, type Store } from '@vera/store';
 import { hashBytes, putObject } from '@vera/store/objects';
 
 import { digestOf } from './credentials.ts';
+import { canonicalParticipant } from './participant-identities.ts';
 import { pageBelongsToSharedSpace, type SharedSpace } from './shared-spaces.ts';
 import {
   surfaceManifest,
@@ -560,7 +561,8 @@ export async function followFederatedSurface(input: {
 }
 
 export function federationSubscriptions(store: Store): FederationSubscription[] {
-  return (store.db.prepare('SELECT * FROM federation_subscriptions ORDER BY created_at DESC').all() as unknown as SubscriptionRow[])
+  return (store.db.prepare("SELECT * FROM federation_subscriptions WHERE status='active' ORDER BY created_at DESC")
+    .all() as unknown as SubscriptionRow[])
     .map(subscriptionOf);
 }
 
@@ -906,12 +908,13 @@ export function admitFederatedParticipant(store: Store, graph: VeraGraph, input:
     if (existing.kind !== input.kind) throw new Error('la identidad federada cambió de clase');
     store.db.prepare(`UPDATE federated_participants SET asserted_name=?,last_seen_at=?
       WHERE participant_id=?`).run(input.name, now, existing.participant_id);
-    if (graph.participant(existing.participant_id) === undefined) {
-      const person = store.db.prepare('SELECT name,kind FROM participants WHERE id=?').get(existing.participant_id) as
+    const effective = canonicalParticipant(store, existing.participant_id);
+    if (graph.participant(effective) === undefined) {
+      const person = store.db.prepare('SELECT name,kind FROM participants WHERE id=?').get(effective) as
         { name: string; kind: 'human' | 'agent' };
-      graph.addParticipant({ id: existing.participant_id, ...person }); graph.admit(existing.participant_id);
+      graph.addParticipant({ id: effective, ...person }); graph.admit(effective);
     }
-    return existing.participant_id;
+    return effective;
   }
   const digest = createHash('sha256').update(`${input.instance}\0${input.participant}`).digest('hex').slice(0, 24);
   const participant = `participant:federated:${digest}`;

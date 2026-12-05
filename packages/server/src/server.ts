@@ -6427,9 +6427,15 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             return;
           }
         }
+        const author = canonicalParticipant(store, proposal.author) as ParticipantId;
         const outcome = graph.submitOperation({ originId: `proposal:${proposal.id}`,
-          participant: proposal.author as ParticipantId, channel: proposal.channel, change: proposal.change as Change });
-        if (outcome.status === 'rejected') { send(response, 422, { error: outcome.reason }); return; }
+          participant: author, channel: proposal.channel, change: proposal.change as Change });
+        if (outcome.status === 'rejected') {
+          const reason = outcome.reason === 'no active membership in this graph'
+            ? 'la persona autora ya no participa activamente en esta VERA'
+            : outcome.reason;
+          send(response, 422, { error: reason }); return;
+        }
         if (outcome.status === 'applied') {
           const failure = persist(outcome.operation);
           if (failure !== null) { send(response, 500, { error: 'no se pudo persistir la operación', detail: failure }); return; }

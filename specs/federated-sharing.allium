@@ -221,6 +221,11 @@ contract SovereignSubscription {
         -- delete local annotations; retaining the source content itself requires
         -- an allowed cache, an explicit import or a declared continuation fork.
 
+    @invariant StoppedSurfacesLeaveTheOrdinaryWorkspace
+        -- Dejar de seguir retira inmediatamente la superficie de páginas, mapa y
+        -- administración cotidiana. VERA conserva un recibo durable para
+        -- auditoría, pero no acumula participaciones terminadas en la lista viva.
+
     @invariant InvitationCapabilityDoesNotBecomeCorpusCredential
         -- La capacidad federada sólo abre snapshot, cambios y medios de la
         -- superficie nombrada. No se convierte en participante, sesión humana
@@ -261,6 +266,12 @@ contract SovereignSubscription {
         -- participante canónico ya existente en la fuente. Vera conserva aparte
         -- la instancia, el participante y el sujeto remoto que la originaron; no
         -- crea una segunda persona ni reescribe la procedencia federada.
+
+    @invariant ReconciledFederatedAuthorsActAsTheirCanonicalPerson
+        -- Si una identidad federada fue reconciliada con una persona local, las
+        -- propuestas pendientes y futuras se aplican como esa persona canónica
+        -- activa. La identidad remota sigue siendo procedencia; su alias
+        -- suspendido nunca vuelve a bloquear una aceptación ya gobernada.
 
     @invariant RevokedPairwiseIdentityCannotDowngradeToBearerIdentity
         -- Si el vínculo pareado dejó de estar activo, la invitación dirigida deja
