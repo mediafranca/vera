@@ -35,6 +35,10 @@ class FederationRemoteError extends Error {
   }
 }
 
+class FederationTransportError extends Error {
+  constructor(message: string) { super(message); this.name = 'FederationTransportError'; }
+}
+
 export interface ReplicaBlock {
   id: string;
   parent: string | null;
@@ -408,13 +412,11 @@ async function bytesFrom(response: Response, maximum: number): Promise<Uint8Arra
 
 async function remoteJson<T>(origin: string, path: string, secret: string,
   write?: { method: 'POST'; body: unknown }): Promise<T> {
-  const response = await fetch(`${origin}${path}`, {
+  const response = await remoteFetch(origin, path, {
     method: write?.method ?? 'GET',
     headers: { authorization: `Bearer ${secret}`, accept: 'application/json',
       ...(write === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(write === undefined ? {} : { body: JSON.stringify(write.body) }),
-    redirect: 'error',
-    signal: AbortSignal.timeout(20_000),
   });
   const bytes = await bytesFrom(response, 64 * 1024 * 1024);
   const body = JSON.parse(new TextDecoder().decode(bytes)) as T & { error?: string };
@@ -424,6 +426,53 @@ async function remoteJson<T>(origin: string, path: string, secret: string,
     body as Record<string, unknown>,
   );
   return body;
+}
+
+function transportCode(error: unknown, seen = new Set<unknown>()): string {
+  if (error === null || typeof error !== 'object' || seen.has(error)) return '';
+  seen.add(error);
+  if ('code' in error && typeof error.code === 'string') return error.code;
+  if ('cause' in error) {
+    const nested = transportCode(error.cause, seen);
+    if (nested !== '') return nested;
+  }
+  if ('errors' in error && Array.isArray(error.errors)) {
+    for (const nested of error.errors) {
+      const code = transportCode(nested, seen);
+      if (code !== '') return code;
+    }
+  }
+  return '';
+}
+
+function transportFailure(origin: string, error: unknown): FederationTransportError {
+  const held = error instanceof Error ? error : new Error(String(error));
+  const code = transportCode(held);
+  const host = new URL(origin).hostname;
+  if (held.name === 'TimeoutError' || held.name === 'AbortError' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT' || code === 'ETIMEDOUT') {
+    return new FederationTransportError(`la fuente ${origin} no respondió antes de 20 segundos`);
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return new FederationTransportError(`no se pudo resolver el nombre ${host} de la fuente ${origin}`);
+  }
+  if (code === 'ECONNREFUSED') return new FederationTransportError(`la fuente ${origin} rechazó la conexión`);
+  if (code.includes('CERT') || code.includes('TLS') || code.includes('SSL') || code.includes('VERIFY')) {
+    return new FederationTransportError(`no se pudo verificar la conexión HTTPS con la fuente ${origin}`);
+  }
+  return new FederationTransportError(`no se pudo conectar con la fuente ${origin}${code === '' ? '' : ` (${code})`}`);
+}
+
+async function remoteFetch(origin: string, path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${origin}${path}`, {
+      ...init,
+      redirect: 'error',
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (error) {
+    throw transportFailure(origin, error);
+  }
 }
 
 function validateSnapshot(snapshot: SurfaceSnapshot): void {
@@ -447,9 +496,9 @@ async function retainMedia(
   if (manifest.media.length === 0) return;
   if (objectsRoot === null) throw new Error('esta VERA no tiene almacén de objetos para la réplica');
   for (const asset of manifest.media) {
-    const response = await fetch(`${origin}/federation/surfaces/${encodeURIComponent(slug)}/media/${asset.hash}`, {
-      headers: { authorization: `Bearer ${secret}` }, redirect: 'error', signal: AbortSignal.timeout(20_000),
-    });
+    const response = await remoteFetch(origin,
+      `/federation/surfaces/${encodeURIComponent(slug)}/media/${asset.hash}`,
+      { headers: { authorization: `Bearer ${secret}` } });
     if (!response.ok) throw new Error(`la fuente no entregó el medio ${asset.path}`);
     const bytes = await bytesFrom(response, Math.max(asset.byteSize, 1));
     if (bytes.byteLength !== asset.byteSize || hashBytes(bytes) !== asset.hash) {
@@ -569,6 +618,47 @@ export function federationSubscriptions(store: Store): FederationSubscription[] 
 export function federationSubscription(store: Store, id: string): FederationSubscription | null {
   const row = store.db.prepare('SELECT * FROM federation_subscriptions WHERE id=?').get(id) as SubscriptionRow | undefined;
   return row === undefined ? null : subscriptionOf(row);
+}
+
+/**
+ * Reemplaza únicamente la dirección de transporte de una suscripción.
+ * La capacidad ya retenida debe demostrar primero que la dirección propuesta
+ * sirve la misma instancia y la misma superficie; cursores, identidad y
+ * autoridad local permanecen intactos.
+ */
+export async function replaceFederatedSourceOrigin(input: {
+  store: Store; subscription: string; sourceOrigin: string;
+}): Promise<FederationSubscription> {
+  const current = federationSubscription(input.store, input.subscription);
+  if (current === null) throw new Error('la suscripción no existe');
+  if (current.status !== 'active') throw new Error('sólo una suscripción activa puede cambiar de origen');
+  const held = input.store.db.prepare('SELECT secret FROM federation_subscription_secrets WHERE subscription_id=?')
+    .get(current.id) as { secret: string } | undefined;
+  if (held === undefined) throw new Error('la suscripción perdió su credencial local');
+  const origin = canonicalOrigin(input.sourceOrigin);
+  const snapshot = await remoteJson<SurfaceSnapshot>(origin,
+    `/federation/surfaces/${encodeURIComponent(current.sourceSlug)}/snapshot`, held.secret);
+  validateSnapshot(snapshot);
+  if (snapshot.manifest.source.instance !== current.sourceInstance ||
+    snapshot.manifest.surface.id !== current.sourceSurface ||
+    snapshot.manifest.surface.slug !== current.sourceSlug) {
+    throw new Error('la dirección propuesta pertenece a otra VERA o a otra superficie');
+  }
+  if ((current.identity === null) !== (snapshot.identity == null) ||
+    (current.identity !== null && snapshot.identity != null && (
+      snapshot.identity.relationship !== current.identity.relationship ||
+      snapshot.identity.localSubject !== current.identity.remoteSubject ||
+      snapshot.identity.remoteSubject !== current.identity.localSubject ||
+      snapshot.identity.remoteParticipant !== current.identity.participant
+    ))) {
+    throw new Error('la identidad pareada de la dirección propuesta no coincide con esta suscripción');
+  }
+  const now = Date.now();
+  input.store.db.prepare(`UPDATE federation_subscriptions SET source_origin=?,last_checked_at=?,last_error=NULL
+    WHERE id=?`).run(origin, now, current.id);
+  input.store.db.prepare('UPDATE federation_subscription_secrets SET last_used_at=? WHERE subscription_id=?')
+    .run(now, current.id);
+  return federationSubscription(input.store, current.id)!;
 }
 
 export function federationConvergenceRounds(store: Store, subscription: string): FederationConvergenceRound[] {
@@ -1024,7 +1114,8 @@ export async function refreshFederatedSurface(input: {
     // @invariant RevocationAndWithdrawalAreNotSynonyms
     const freshness = (error instanceof FederationRemoteError && (error.httpStatus === 401 || error.httpStatus === 403))
       ? 'revoked' as const
-      : (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError'))
+      : (error instanceof FederationTransportError || error instanceof TypeError ||
+          (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')))
         ? 'unreachable' as const : 'stale' as const;
     const msg = error instanceof Error ? error.message : String(error);
     input.store.db.prepare(`UPDATE federation_subscriptions SET freshness=?,last_checked_at=?,last_error=? WHERE id=?`)

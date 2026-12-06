@@ -113,6 +113,14 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /shared-spaces\/\$\{encodeURIComponent\(space\.slug\)\}\/withdraw/);
   });
 
+  it('permite reparar una dirección obsoleta sólo después de comprobar la misma fuente', () => {
+    assert.match(settings, /t\('federation\.sourceAddress'\)/);
+    assert.match(settings, /t\('federation\.verifySource'\)/);
+    assert.match(settings, /subscriptions\/\$\{encodeURIComponent\(subscription\.id\)\}\/source/);
+    assert.match(settings, /sourceOrigin: source\.input\.value\.trim\(\)/);
+    assert.match(i18n, /Probar y guardar origen/);
+  });
+
   it('distingue lectura de contribución revisada y permite proponer desde un bloque', () => {
     assert.match(settings, /t\('federation\.allowContributions'\)/);
     assert.match(settings, /permissions: made\.invitation\.permissions/);
