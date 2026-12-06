@@ -43,7 +43,9 @@
 // vivo; así una actualización no convierte un borrador local en daño colateral.
 // v14 renueva el armazón e iconos y saca a las instalaciones que pudieran
 // conservar una generación incompleta después de los despliegues de hoy.
-const SHELL = 'vera-shell-v14';
+// v15 fuerza la salida de clientes que aún dibujaban D4 con la cámara anterior:
+// una captura con títulos separados de sus recintos hizo visible esa retención.
+const SHELL = 'vera-shell-v15';
 const ASSETS = [
   '/',
   '/map-frame.html',

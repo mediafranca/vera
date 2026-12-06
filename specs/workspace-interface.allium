@@ -2196,7 +2196,10 @@ surface VeraWorkspace {
         -- Relation labels are layout objects alongside page cards, not floating
         -- decoration. Their deterministic separation avoids both other relation
         -- labels and the readable rectangles of pages before the first frame is
-        -- computed.
+        -- computed. A relation card or its active editor can be dragged by its
+        -- header in world coordinates; that deliberate offset stays attached to
+        -- the cable across internal redraws and still participates in collision
+        -- separation. Page cards and the central focus remain fixed by layout.
 
     @guarantee AnEmptyRelationIsStillAPlaceToWrite
         -- A relation with no blocks still exposes the same generous selectable

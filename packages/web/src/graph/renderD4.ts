@@ -12,6 +12,7 @@ let focusedRelation: string | null = null;
 let shownViewport: EmbeddedMapPlanarCamera | null = null;
 let activeCentreListener: EventListener | null = null;
 let activeDraftObserver: ResizeObserver | null = null;
+const relationOffsets = new Map<string, { x: number; y: number }>();
 
 /** Suelta el control global de cámara cuando otra proyección ocupa el mapa. */
 export function cleanupGraphD4(): void {
@@ -430,20 +431,15 @@ export function renderGraphD4(
     height: number;
     card: d3.Selection<HTMLElement, unknown, null, undefined>;
   }> = [];
-  const positionViewportCards = (): void => {
-    if (iosWebKit) return;
-    for (const entry of viewportCards) {
-      entry.foreign.attr('transform', viewport.toString());
-    }
-    svg.selectAll<SVGForeignObjectElement, unknown>('.d4-relation-draft-card')
-      .attr('transform', viewport.toString());
-  };
+  // Páginas, sus títulos, sus líneas, relaciones, editores y cables comparten
+  // una sola capa de mundo. Transformar cada foreignObject por separado dejaba
+  // a WebKit/Chromium libertad para componer el HTML interno en otra capa: el
+  // recinto se desplazaba, pero títulos sticky y franjas podían quedar pegados
+  // al viewport. En iOS la cámara sigue siendo exclusivamente el viewBox.
+  const positionViewportCards = (): void => undefined;
   const positionViewportGeometry = (): void => {
     if (iosWebKit) return;
-    // No confiar tampoco en el repintado de un transform heredado por el <g>:
-    // Safari móvil puede conservar sus hijos en la posición anterior.
-    world.selectAll<SVGGraphicsElement, unknown>('.d4-branch, .d4-branch-hit, .d4-thread, .d4-thread-stop')
-      .attr('transform', viewport.toString());
+    world.attr('transform', viewport.toString());
   };
   const touchStarts = new Map<number, { x: number; y: number }>();
   const movedSince = (event: PointerEvent): boolean => {
@@ -478,6 +474,49 @@ export function renderGraphD4(
     });
   svg.call(zoom);
   if (embedded !== null) svg.call(zoom.transform, viewport);
+
+  const worldPoint = (event: PointerEvent): [number, number] => {
+    const point = d3.pointer(event, svg.node());
+    return iosWebKit ? point : viewport.invert(point);
+  };
+  const makeCardDraggable = (
+    handle: d3.Selection<HTMLElement, unknown, null, undefined>,
+    rectangle: D4LayoutRect,
+    redraw: () => void,
+    remember?: () => void,
+  ): void => {
+    let gesture: { pointer: number; dx: number; dy: number; startX: number; startY: number; moved: boolean } | null = null;
+    handle.classed('d4-drag-handle', true)
+      .on('pointerdown.d4-drag', (event: PointerEvent) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        const [x, y] = worldPoint(event);
+        gesture = { pointer: event.pointerId, dx: rectangle.x - x, dy: rectangle.y - y,
+          startX: event.clientX, startY: event.clientY, moved: false };
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      })
+      .on('pointermove.d4-drag', (event: PointerEvent) => {
+        if (gesture?.pointer !== event.pointerId) return;
+        if (!gesture.moved && Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) <= 4) return;
+        gesture.moved = true;
+        event.preventDefault(); event.stopPropagation();
+        const [x, y] = worldPoint(event);
+        rectangle.anchorX = rectangle.x = x + gesture.dx;
+        rectangle.anchorY = rectangle.y = y + gesture.dy;
+        remember?.(); redraw();
+      })
+      .on('pointerup.d4-drag pointercancel.d4-drag', (event: PointerEvent) => {
+        if (gesture?.pointer !== event.pointerId) return;
+        event.stopPropagation();
+        const element = event.currentTarget as HTMLElement;
+        if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+        if (gesture.moved) {
+          element.dataset['d4Dragged'] = 'true';
+          window.setTimeout(() => { delete element.dataset['d4Dragged']; }, 0);
+        }
+        gesture = null;
+      });
+  };
 
   const foldedLines: HTMLElement[] = [];
   const raiseReadingCards = (last?: SVGForeignObjectElement | null): void => {
@@ -624,7 +663,7 @@ export function renderGraphD4(
         // Una conectiva no puede existir vacía. El toque sólo abre el lugar de
         // escritura; el acto canónico nace al decir qué relación hay.
         svg.selectAll('.d4-relation-draft-card').remove();
-        const draft = svg.append('foreignObject')
+        const draft = world.append('foreignObject')
           .attr('class', 'd4-relation-draft-card')
           .attr('x', (x1 + x2) / 2 - 180)
           .attr('y', (y1 + y2) / 2 - 64)
@@ -638,7 +677,8 @@ export function renderGraphD4(
           .style('height', '128px')
           .style('font-family', options.fontFamily ?? 'system-ui, sans-serif');
         article.on('pointerdown', (event: Event) => event.stopPropagation());
-        article.append('header').append('span')
+        const draftHeader = article.append<HTMLElement>('header');
+        draftHeader.append('span')
           .attr('class', 'd4-relation-direction')
           .text(`${source.name} → ${target.name}`);
         const type = article.append<HTMLSelectElement>('select')
@@ -672,6 +712,7 @@ export function renderGraphD4(
             .attr('height', draftRectangle.height);
           positionViewportCards();
         };
+        makeCardDraggable(draftHeader, draftRectangle, placeDraft);
         placeDraft();
         activeDraftObserver?.disconnect();
         activeDraftObserver = new ResizeObserver(() => {
@@ -695,6 +736,10 @@ export function renderGraphD4(
           }
           activeDraftObserver?.disconnect();
           activeDraftObserver = null;
+          relationOffsets.set(crossing, {
+            x: draftRectangle.anchorX - (x1 + x2) / 2,
+            y: draftRectangle.anchorY - (y1 + y2) / 2,
+          });
           focusedRelation = crossing;
           openRelations.clear();
           openRelations.add(crossing);
@@ -745,8 +790,11 @@ export function renderGraphD4(
       const relationHeight = expanded
         ? Math.min(height * 0.8, Math.max(118, 76 + blocks.length * 48))
         : 36;
-      const anchorX = (x1 + x2) / 2;
-      const anchorY = isFocused ? height / 2 : (y1 + y2) / 2;
+      const cableX = (x1 + x2) / 2;
+      const cableY = isFocused ? height / 2 : (y1 + y2) / 2;
+      const offset = relationOffsets.get(link.crossing) ?? { x: 0, y: 0 };
+      const anchorX = cableX + offset.x;
+      const anchorY = cableY + offset.y;
       relationCards.push({
         id: `relation:${link.crossing}`,
         link,
@@ -806,7 +854,7 @@ export function renderGraphD4(
   for (const node of nodesToDraw) {
     const pos = held.get(node.id)!;
     const dim = dims.get(node.id)!;
-    const foreign = svg.append('foreignObject')
+    const foreign = world.append('foreignObject')
       .attr('class', 'd4-card')
       .attr('x', pos.x - dim.w / 2).attr('y', pos.y - dim.h / 2)
       .attr('width', dim.w).attr('height', dim.h);
@@ -949,7 +997,7 @@ export function renderGraphD4(
     const blocks = link.blocks ?? [];
     const relationWidth = relation.width;
     const relationHeight = relation.height;
-    const foreign = svg.append('foreignObject')
+    const foreign = world.append('foreignObject')
       .attr('class', `d4-relation-card${expanded ? ' expanded' : ''}`)
       .attr('x', x - relationWidth / 2)
       .attr('y', y - relationHeight / 2)
@@ -985,12 +1033,18 @@ export function renderGraphD4(
     const stopMapGesture = (event: Event): void => event.stopPropagation();
     card.on('pointerdown', stopMapGesture).on('wheel', stopMapGesture);
     const head = card.append('header');
+    const cableX = relation.anchorX - (relationOffsets.get(crossing)?.x ?? 0);
+    const cableY = relation.anchorY - (relationOffsets.get(crossing)?.y ?? 0);
+    makeCardDraggable(head, relation, () => placeRelationCards(), () => {
+      relationOffsets.set(crossing, { x: relation.anchorX - cableX, y: relation.anchorY - cableY });
+    });
     head.append('button')
       .attr('type', 'button')
       .attr('class', 'd4-relation-title')
       .attr('aria-expanded', String(expanded))
       .on('click', (event: MouseEvent) => {
         event.stopPropagation();
+        if ((event.currentTarget as HTMLElement).closest('header')?.dataset['d4Dragged'] === 'true') return;
         if (expanded) {
           openRelations.delete(crossing);
           if (focusedRelation === crossing) focusedRelation = null;

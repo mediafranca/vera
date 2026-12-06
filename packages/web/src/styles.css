@@ -1687,8 +1687,7 @@ button { touch-action: manipulation; }
 }
 
 .d4-page h2 {
-  position: sticky;
-  top: 0;
+  position: static;
   z-index: 1;
   margin: 0;
   padding: 0.62rem 0.75rem 0.48rem;
@@ -1886,6 +1885,8 @@ button { touch-action: manipulation; }
   padding: 0 0.35rem;
   border-bottom: 1px solid transparent;
 }
+.d4-relation header.d4-drag-handle { cursor: grab; touch-action: none; }
+.d4-relation header.d4-drag-handle:active { cursor: grabbing; }
 .d4-relation.expanded header {
   position: sticky;
   top: 0;
