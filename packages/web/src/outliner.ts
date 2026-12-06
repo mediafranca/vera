@@ -6009,7 +6009,6 @@ export function renderOutliner(
         ontology,
         corpusNames().kind,
         (change) => submitAndReload(change, callbacks),
-        properties,
         {
           canAskLibrarian: callbacks.canAskLibrarian === true,
           dayKind: corpusNames().day,

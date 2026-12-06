@@ -2174,6 +2174,25 @@ surface VeraWorkspace {
         -- explicit even where the relaxed geometry no longer reads simply as
         -- left relates toward right.
 
+    @guarantee D4NeverRemovesItsWayOut
+        -- D4 may redraw itself while a relation opens, closes or changes, but
+        -- that internal redraw preserves the eye and the map menu. A projection
+        -- cannot delete the control that lets a reader leave that projection;
+        -- failures and intermediate redraws preserve the same escape route.
+
+    @guarantee D4HasOneCamera
+        -- Every object that belongs to the drawing -- page cards, relation
+        -- cards, draft editors, branches, hit areas and trail threads -- obeys
+        -- the same pan and zoom camera. Interface controls remain outside that
+        -- camera. No diagram object stays fixed over a moving map, and no
+        -- object receives the camera twice.
+
+    @guarantee D4LabelsDoNotCoverPages
+        -- Relation labels are layout objects alongside page cards, not floating
+        -- decoration. Their deterministic separation avoids both other relation
+        -- labels and the readable rectangles of pages before the first frame is
+        -- computed.
+
     @guarantee AnEmptyRelationIsStillAPlaceToWrite
         -- A relation with no blocks still exposes the same generous selectable
         -- cable as a written relation. Its silence removes neither its direction

@@ -11,9 +11,12 @@ const openRelations = new Set<string>();
 let focusedRelation: string | null = null;
 let shownViewport: EmbeddedMapPlanarCamera | null = null;
 let activeCentreListener: EventListener | null = null;
+let activeDraftObserver: ResizeObserver | null = null;
 
 /** Suelta el control global de cámara cuando otra proyección ocupa el mapa. */
 export function cleanupGraphD4(): void {
+  activeDraftObserver?.disconnect();
+  activeDraftObserver = null;
   if (activeCentreListener === null) return;
   document.removeEventListener('constel:center', activeCentreListener);
   activeCentreListener = null;
@@ -39,11 +42,9 @@ interface RelationActions {
   refresh?: () => Promise<void>;
 }
 
-interface RelationCardPosition {
+interface RelationCardPosition extends D4LayoutRect {
   link: GraphLink;
   source: GraphNode;
-  x: number;
-  y: number;
 }
 
 /** La conectiva es una sola entidad aunque el mapa la alcance desde el otro extremo. */
@@ -56,39 +57,73 @@ function crossingBetween(data: GraphData, source: string, target: string): Graph
   });
 }
 
+export interface D4LayoutRect {
+  id: string;
+  x: number;
+  y: number;
+  anchorX: number;
+  anchorY: number;
+  width: number;
+  height: number;
+  fixed: boolean;
+}
+
 /**
- * Los rótulos son objetos del layout, no adornos del cable. Se separan en un
- * orden estable alrededor de su punto medio para que una madeja de relaciones
- * siga siendo legible sin introducir una simulación animada.
+ * Separa en coordenadas de mundo páginas, conectivas y editores.
+ *
+ * Las páginas llegan fijas después del empaquetado exacto por grado. Las
+ * tarjetas ceden por la traslación mínima, vuelven suavemente al punto medio de
+ * su cable y terminan con una pasada sin atracción. Ordenar por identidad hace
+ * que entradas iguales produzcan exactamente la misma disposición.
  */
-export function separateRelationCards(
-  cards: RelationCardPosition[],
-  cardWidth = 190,
-  cardHeight = 36,
-  gap = 10,
+export function layoutD4Rectangles(
+  rectangles: D4LayoutRect[],
+  gap = 44,
+  passes = 72,
 ): void {
-  const ordered = [...cards].sort((a, b) =>
-    a.y - b.y || a.x - b.x || (a.link.crossing ?? '').localeCompare(b.link.crossing ?? '')
-  );
-  for (let pass = 0; pass < ordered.length * 4; pass += 1) {
-    for (let index = 0; index < ordered.length; index += 1) {
-      const a = ordered[index]!;
-      for (let other = index + 1; other < ordered.length; other += 1) {
-        const b = ordered[other]!;
-        const overlapX = cardWidth + gap - Math.abs(b.x - a.x);
-        const overlapY = cardHeight + gap - Math.abs(b.y - a.y);
+  const ordered = [...rectangles].sort((a, b) => a.id.localeCompare(b.id));
+  const separate = (): boolean => {
+    let moved = false;
+    for (let left = 0; left < ordered.length; left += 1) {
+      const a = ordered[left]!;
+      for (let right = left + 1; right < ordered.length; right += 1) {
+        const b = ordered[right]!;
+        if (a.fixed && b.fixed) continue;
+        const overlapX = (a.width + b.width) / 2 + gap - Math.abs(b.x - a.x);
+        const overlapY = (a.height + b.height) / 2 + gap - Math.abs(b.y - a.y);
         if (overlapX <= 0 || overlapY <= 0) continue;
-        // Preservar el centro horizontal mantiene el rótulo asociado a su
-        // cable; el aire se obtiene sobre todo en el eje de lectura vertical.
-        const amount = overlapY / 2 + 0.5;
-        const sign = b.y === a.y
-          ? ((b.link.crossing ?? '').localeCompare(a.link.crossing ?? '') || 1)
-          : Math.sign(b.y - a.y);
-        a.y -= sign * amount;
-        b.y += sign * amount;
+        const horizontal = overlapX < overlapY || (overlapX === overlapY && a.id < b.id);
+        const overlap = (horizontal ? overlapX : overlapY) + 0.5;
+        const delta = horizontal ? b.x - a.x : b.y - a.y;
+        const sign = delta === 0 ? (a.id < b.id ? 1 : -1) : Math.sign(delta);
+        const movable = Number(!a.fixed) + Number(!b.fixed);
+        const aShare = a.fixed ? 0 : overlap / movable;
+        const bShare = b.fixed ? 0 : overlap / movable;
+        if (horizontal) {
+          a.x -= sign * aShare;
+          b.x += sign * bShare;
+        } else {
+          a.y -= sign * aShare;
+          b.y += sign * bShare;
+        }
+        moved = true;
       }
     }
+    return moved;
+  };
+
+  for (let pass = 0; pass < passes; pass += 1) {
+    const moved = separate();
+    for (const rectangle of ordered) {
+      if (rectangle.fixed) continue;
+      rectangle.x += (rectangle.anchorX - rectangle.x) * 0.045;
+      rectangle.y += (rectangle.anchorY - rectangle.y) * 0.045;
+    }
+    if (!moved && pass > 5) break;
   }
+  // La atracción final puede reintroducir una fracción de solape. Esta salida
+  // sólo separa y converge en un número finito de pasos.
+  for (let pass = 0; pass < Math.max(144, ordered.length * ordered.length * 4) && separate(); pass += 1) { /* finite */ }
 }
 
 function endpoint(value: string | GraphNode): string {
@@ -133,7 +168,7 @@ function projectedSentences(
 }
 
 const foldedLineHeight = 11;
-const branchHitWidth = 30;
+const branchHitWidth = 44;
 const nodeGap = 14;
 
 function sides(data: GraphData, focus: string): Map<string, Side> {
@@ -169,7 +204,12 @@ export function renderGraphD4(
   } = {},
 ): void {
   cleanupGraphD4();
-  container.innerHTML = '';
+  // D4 se redibuja a sí mismo al abrir o cerrar una relación. El ojo y el
+  // rastro son interfaz del mapa, no parte del dibujo reemplazable: retirarlos
+  // aquí dejaba a la persona atrapada en D4 después del primer redibujo.
+  for (const child of [...container.children]) {
+    if (child.id !== 'map-controls' && child.id !== 'map-trail') child.remove();
+  }
   const focus = data.nodes.find((node) => node.central)?.id ?? data.nodes[0]?.id;
   if (focus === undefined) return;
 
@@ -395,6 +435,8 @@ export function renderGraphD4(
     for (const entry of viewportCards) {
       entry.foreign.attr('transform', viewport.toString());
     }
+    svg.selectAll<SVGForeignObjectElement, unknown>('.d4-relation-draft-card')
+      .attr('transform', viewport.toString());
   };
   const positionViewportGeometry = (): void => {
     if (iosWebKit) return;
@@ -508,6 +550,47 @@ export function renderGraphD4(
     return links.length < 2 ? pos.y : pos.y - span / 2 + span * index / (links.length - 1);
   };
   const relationCards: RelationCardPosition[] = [];
+  const pageRectangles: D4LayoutRect[] = data.nodes.map((node) => {
+    const at = held.get(node.id)!;
+    const dim = dims.get(node.id)!;
+    return {
+      id: `page:${node.id}`,
+      x: at.x,
+      y: at.y,
+      anchorX: at.x,
+      anchorY: at.y,
+      width: dim.w,
+      height: dim.h,
+      fixed: true,
+    };
+  });
+  const relationCardViews = new Map<string, {
+    foreign: d3.Selection<SVGForeignObjectElement, unknown, null, undefined>;
+    viewport: (typeof viewportCards)[number];
+  }>();
+  const placeRelationCards = (editor?: D4LayoutRect): void => {
+    for (const relation of relationCards) {
+      relation.x = relation.anchorX;
+      relation.y = relation.anchorY;
+    }
+    const rectangles: D4LayoutRect[] = [...pageRectangles, ...relationCards];
+    if (editor !== undefined) rectangles.push(editor);
+    layoutD4Rectangles(rectangles, Math.max(nodeGap, branchHitWidth));
+    for (const relation of relationCards) {
+      const view = relationCardViews.get(relation.id);
+      if (view === undefined) continue;
+      view.viewport.x = relation.x - relation.width / 2;
+      view.viewport.y = relation.y - relation.height / 2;
+      view.viewport.width = relation.width;
+      view.viewport.height = relation.height;
+      view.foreign
+        .attr('x', view.viewport.x)
+        .attr('y', view.viewport.y)
+        .attr('width', relation.width)
+        .attr('height', relation.height);
+    }
+    positionViewportCards();
+  };
   for (const link of data.links) {
     const source = data.nodes.find((node) => node.id === endpoint(link.source));
     const target = data.nodes.find((node) => node.id === endpoint(link.target));
@@ -548,6 +631,7 @@ export function renderGraphD4(
           .attr('width', 360)
           .attr('height', 128)
           .style('overflow', 'visible');
+        positionViewportCards();
         const article = draft.append<HTMLElement>('xhtml:article')
           .attr('class', 'd4-relation expanded')
           .style('width', '360px')
@@ -567,6 +651,35 @@ export function renderGraphD4(
           .attr('aria-label', 'Escribir la relación')
           .attr('placeholder', 'Escribe qué relación hay entre estas páginas…')
           .attr('rows', 3);
+        const draftWidth = Math.max(360, article.node()?.scrollWidth ?? 360);
+        const draftHeight = Math.max(128, article.node()?.scrollHeight ?? 128);
+        const draftRectangle: D4LayoutRect = {
+          id: `editor:${source.id}:${target.id}`,
+          x: (x1 + x2) / 2,
+          y: (y1 + y2) / 2,
+          anchorX: (x1 + x2) / 2,
+          anchorY: (y1 + y2) / 2,
+          width: draftWidth,
+          height: draftHeight,
+          fixed: false,
+        };
+        const placeDraft = (): void => {
+          placeRelationCards(draftRectangle);
+          draft
+            .attr('x', draftRectangle.x - draftRectangle.width / 2)
+            .attr('y', draftRectangle.y - draftRectangle.height / 2)
+            .attr('width', draftRectangle.width)
+            .attr('height', draftRectangle.height);
+          positionViewportCards();
+        };
+        placeDraft();
+        activeDraftObserver?.disconnect();
+        activeDraftObserver = new ResizeObserver(() => {
+          draftRectangle.width = Math.max(360, article.node()?.scrollWidth ?? 360);
+          draftRectangle.height = Math.max(128, article.node()?.scrollHeight ?? 128);
+          placeDraft();
+        });
+        activeDraftObserver.observe(article.node()!);
         let saving = false;
         const save = async (): Promise<void> => {
           const content = editor.property('value').trim();
@@ -580,6 +693,8 @@ export function renderGraphD4(
             editor.property('disabled', false).node()?.focus();
             return;
           }
+          activeDraftObserver?.disconnect();
+          activeDraftObserver = null;
           focusedRelation = crossing;
           openRelations.clear();
           openRelations.add(crossing);
@@ -620,17 +735,34 @@ export function renderGraphD4(
     // se interprete como permiso.
     hit.on('pointerenter', () => path.classed('editable-hover', true))
       .on('pointerleave', () => path.classed('editable-hover', false));
-    if (link.kind === 'crossing' && link.crossing !== undefined) {
+    if (link.kind === 'crossing' && link.crossing !== undefined &&
+        (focusedLink === undefined || link.crossing === focusedRelation)) {
+      const expanded = openRelations.has(link.crossing);
+      const blocks = link.blocks ?? [];
+      const relationWidth = expanded
+        ? (focusedLink === undefined ? 360 : Math.max(300, Math.min(420, width - boxWidth * 2 - 72)))
+        : 190;
+      const relationHeight = expanded
+        ? Math.min(height * 0.8, Math.max(118, 76 + blocks.length * 48))
+        : 36;
+      const anchorX = (x1 + x2) / 2;
+      const anchorY = isFocused ? height / 2 : (y1 + y2) / 2;
       relationCards.push({
+        id: `relation:${link.crossing}`,
         link,
         source,
-        x: (x1 + x2) / 2,
-        y: isFocused ? height / 2 : (y1 + y2) / 2,
+        x: anchorX,
+        y: anchorY,
+        anchorX,
+        anchorY,
+        width: relationWidth,
+        height: relationHeight,
+        fixed: false,
       });
     }
   }
 
-  if (focusedLink === undefined) separateRelationCards(relationCards);
+  placeRelationCards();
 
   // D4 ordena el vecindario en columnas, pero el argumento no nace de esa
   // geometría: conserva la secuencia que declaró su texto. El hilo se superpone
@@ -815,10 +947,8 @@ export function renderGraphD4(
     if (focusedLink !== undefined && crossing !== focusedRelation) continue;
     const expanded = openRelations.has(crossing);
     const blocks = link.blocks ?? [];
-    const relationWidth = expanded
-      ? (focusedLink === undefined ? 360 : Math.max(300, Math.min(420, width - boxWidth * 2 - 72)))
-      : 190;
-    const relationHeight = expanded ? Math.min(height * 0.8, Math.max(118, 76 + blocks.length * 48)) : 36;
+    const relationWidth = relation.width;
+    const relationHeight = relation.height;
     const foreign = svg.append('foreignObject')
       .attr('class', `d4-relation-card${expanded ? ' expanded' : ''}`)
       .attr('x', x - relationWidth / 2)
@@ -841,17 +971,16 @@ export function renderGraphD4(
       card,
     };
     viewportCards.push(viewportEntry);
+    relationCardViews.set(relation.id, { foreign, viewport: viewportEntry });
     positionViewportCards();
     const resizeRelation = (): void => {
       if (!expanded) return;
       const maximum = height * 0.8;
       const required = Math.max(118, card.node()?.scrollHeight ?? relationHeight);
       const nextHeight = Math.min(maximum, required);
-      viewportEntry.y = y - nextHeight / 2;
-      viewportEntry.height = nextHeight;
-      foreign.attr('y', viewportEntry.y).attr('height', viewportEntry.height);
-      positionViewportCards();
+      relation.height = nextHeight;
       card.style('height', `${nextHeight}px`);
+      placeRelationCards();
     };
     const stopMapGesture = (event: Event): void => event.stopPropagation();
     card.on('pointerdown', stopMapGesture).on('wheel', stopMapGesture);
