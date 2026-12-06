@@ -27,11 +27,26 @@ describe('página federada como página corriente con custodia visible', () => {
     const view = replica();
     assert.deepEqual(federatedPageProperties(view, view.pages[0]!), [
       { key: 'visibilidad', value: 'otra VERA' },
-      { key: 'VERA de origen', value: 'IRIGATES' },
+      { key: 'procedencia', value: 'IRIGATES' },
       { key: 'dirección de origen', value: 'https://vera.example' },
+      { key: 'instancia de origen', value: 'VERA de Herbert' },
       { key: 'superficie de origen', value: 'irigates' },
-      { key: 'estado de sincronización', value: 'sincronizada' },
+      { key: 'función', value: 'contribución revisada' },
+      { key: 'revisión de origen', value: 'revision:page' },
+      { key: 'sincronización', value: 'sincronizada' },
+      { key: 'gobierno', value: 'Administrar superficie',
+        href: '/compartir?subscription=subscription%3Airigates' },
     ]);
+  });
+
+  it('proyecta también la identidad federada pareada cuando existe', () => {
+    const view = replica();
+    view.subscription.identity = {
+      relationship: 'relationship:one', localSubject: 'participant:paul',
+      remoteSubject: 'participant:paul-remote', participant: 'participant:paul',
+    };
+    assert.ok(federatedPageProperties(view, view.pages[0]!).some((property) =>
+      property.key === 'identidad federada' && property.value === 'participant:paul'));
   });
 
   it('conserva visible el último cambio local aunque siga esperando o diverja', () => {

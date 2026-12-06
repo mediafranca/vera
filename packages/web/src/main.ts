@@ -2375,16 +2375,6 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
       enableFederatedPageEditing(host, view, sourcePage);
     }
     showFederatedConflicts(host, view, sourcePage);
-    const custody = document.createElement('aside'); custody.className = 'federated-page-custody';
-    const label = document.createElement('strong');
-    label.textContent = view.subscription.permissions.includes('contribute')
-      ? `Réplica de ${view.subscription.sourceName} · contribuciones sujetas a revisión`
-      : `Sólo lectura · réplica de ${view.subscription.sourceName}`;
-    const facts = document.createElement('span');
-    facts.textContent = `${view.subscription.sourceInstance} · ${sourcePage.revision ?? 'sin revisión'} · ${federatedPageSynchronization(view, sourcePage)}${view.subscription.identity === null ? '' : ` · identidad pareada ${view.subscription.identity.participant}`}`;
-    const back = document.createElement('a'); back.className = 'settings-action'; back.href = '/compartir';
-    back.textContent = 'Gobernar superficie';
-    custody.append(label, facts, back); host.prepend(custody);
     drawFederatedReplicaGraph(view, sourcePage);
   } catch (error) {
     const failure = document.createElement('p'); failure.className = 'participant-profile-error';

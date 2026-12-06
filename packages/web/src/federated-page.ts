@@ -46,11 +46,23 @@ export function federatedPageProperties(
   view: FederatedReplicaView,
   page: ReplicaPage,
 ): PageView['properties'] {
+  const contribution = view.subscription.permissions.includes('contribute');
   return [
     { key: 'visibilidad', value: 'otra VERA' },
-    { key: 'VERA de origen', value: view.subscription.sourceName },
+    { key: 'procedencia', value: view.subscription.sourceName },
     { key: 'dirección de origen', value: view.subscription.sourceOrigin },
+    { key: 'instancia de origen', value: view.subscription.sourceInstance },
     { key: 'superficie de origen', value: view.subscription.sourceSlug },
-    { key: 'estado de sincronización', value: federatedPageSynchronization(view, page) },
+    { key: 'función', value: contribution ? 'contribución revisada' : 'sólo lectura' },
+    { key: 'revisión de origen', value: page.revision ?? 'sin revisión' },
+    ...(view.subscription.identity === null ? [] : [
+      { key: 'identidad federada', value: view.subscription.identity.participant },
+    ]),
+    { key: 'sincronización', value: federatedPageSynchronization(view, page) },
+    {
+      key: 'gobierno',
+      value: 'Administrar superficie',
+      href: `/compartir?subscription=${encodeURIComponent(view.subscription.id)}`,
+    },
   ];
 }

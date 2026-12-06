@@ -151,6 +151,56 @@ describe('S5: freshness, revocación y detención', () => {
   });
 });
 
+describe('S5: los assets transitivos viajan con la página', () => {
+  it('copia, sirve por la suscripción exacta y deja de servir tras el retiro', async () => {
+    // PNG 1×1: basta una imagen real y pequeña para ejercer bytes, hash y MIME.
+    const bytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const uploaded = await fetch(`${sourceBase}/media`, {
+      method: 'POST',
+      headers: { 'content-type': 'image/png', 'x-filename': 'federada.png' },
+      body: bytes,
+    });
+    assert.equal(uploaded.status, 201);
+    const asset = await uploaded.json() as { path: string; mediaType: string };
+    const { pageId } = await createSpaceWithPage(sourceBase, 'Assets', 'assets-transitivos');
+    assert.equal((await call(sourceBase, '/operations', 'POST', {
+      originId: 'assets-transitivos:block',
+      change: { kind: 'create_block', page: pageId, parent: null, position: 0,
+        content: `![Imagen federada](${asset.path})` },
+    })).status, 201);
+
+    const issued = await call(sourceBase,
+      '/shared-spaces/assets-transitivos/federation-invitations', 'POST', {});
+    const followed = await call(subscriberBase, '/federation/subscriptions', 'POST', {
+      sourceOrigin: sourceBase, slug: 'assets-transitivos', secret: issued.json.secret,
+    });
+    assert.equal(followed.status, 201, JSON.stringify(followed.json));
+    const subscription = followed.json.subscription.id as string;
+    const detail = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}`);
+    assert.equal(detail.json.media.length, 1);
+    const replicated = detail.json.media[0] as { url: string; path: string; mediaType: string };
+    assert.equal(replicated.path, asset.path);
+    assert.equal(replicated.mediaType, 'image/png');
+    assert.match(replicated.url,
+      new RegExp(`^/federation/subscriptions/${encodeURIComponent(subscription)}/media/[a-f0-9]{64}$`));
+
+    const downloaded = await fetch(`${subscriberBase}${replicated.url}`);
+    assert.equal(downloaded.status, 200);
+    assert.equal(downloaded.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
+
+    assert.equal((await call(sourceBase,
+      '/shared-spaces/assets-transitivos/withdraw', 'POST')).status, 200);
+    assert.equal((await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/refresh`, 'POST', {})).status, 200);
+    assert.equal((await fetch(`${subscriberBase}${replicated.url}`)).status, 404);
+  });
+});
+
 describe('S5: retiro de páginas (left_selection)', () => {
   let subscriptionId: string;
   let sourcePage: string;
@@ -221,7 +271,7 @@ describe('S5: retiro de superficie (withdrawal)', () => {
       `/federation/subscriptions/${encodeURIComponent(subscriptionId)}`);
     assert.deepEqual(readable.json.media, [{
       path: 'media/test.png', hash: 'abc123', mediaType: 'image/png', byteSize: 1024,
-      url: '/media/abc123',
+      url: `/federation/subscriptions/${encodeURIComponent(subscriptionId)}/media/abc123`,
     }]);
 
     // Retirar la superficie vía endpoint de dominio (owner-only)

@@ -145,6 +145,8 @@ export interface PageView {
   properties: {
     key: string;
     value: string;
+    /** Destino gobernado de un valor sintético de solo lectura. */
+    href?: string;
     valueState?: 'empty' | 'valid' | 'invalid' | 'unlisted';
     canonicalValue?: string | null;
     valueProblem?: string | null;
