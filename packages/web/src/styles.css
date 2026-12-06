@@ -3110,14 +3110,12 @@ html.presenting body {
 }
 
 /*
- * La ficha de instancia pertenece al mismo front matter, pero no repite sus
- * controles. Resume la plantilla, deja visibles las preguntas sin respuesta y
- * permite añadir sólo esa clave. La semántica extra sigue siendo bienvenida.
+ * El pie tipado pertenece al mismo front matter sin fingir valores vacíos.
+ * Resume la plantilla y ofrece cada pregunta pendiente como una acción breve.
+ * La semántica extra sigue siendo bienvenida.
  */
 .template-inspector {
-  margin: 0.85rem 0 0;
-  padding-top: 0.75rem;
-  border-top: 1px solid color-mix(in srgb, var(--text-dim) 24%, transparent);
+  margin: 0.65rem 0 0;
   font-family: var(--font-ui);
   font-size: 0.78rem;
   color: var(--text-dim);
@@ -3138,27 +3136,24 @@ html.presenting body {
   gap: 0.3rem;
   margin: 0.4rem 0;
 }
-.template-inspector-note { margin: 0.35rem 0; }
-.properties .template-property-missing {
-  border-top: 1px dashed color-mix(in srgb, var(--text-dim) 28%, transparent);
+.template-property-add {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--text-dim) 28%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--rule) 24%, transparent);
   color: var(--text-dim);
+  padding: 0.08rem 0.38rem;
+  font: inherit;
+  cursor: pointer;
 }
-.properties dd.template-property-missing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.7rem;
+.template-property-add:hover,
+.template-property-add:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
 }
-.template-property-reason { font-style: italic; }
-.template-property-proposed-value {
-  min-width: 9rem;
-  padding: .25rem .4rem;
-  border: 1px solid var(--rule);
-  border-radius: .3rem;
-  background: var(--bg-raised, var(--bg));
-  color: var(--text);
-}
-.template-property-reject { color: var(--danger); }
+.template-property-add:disabled { opacity: 0.55; cursor: progress; }
+.template-inspector-note { margin: 0.35rem 0; }
 .field-proposals { display: grid; gap: .65rem; margin-block: .75rem; }
 .field-proposal {
   padding: .75rem;

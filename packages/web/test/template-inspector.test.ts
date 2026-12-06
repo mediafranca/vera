@@ -37,11 +37,20 @@ describe('inspector de plantilla', () => {
     assert.equal('relations' in inspected, false);
   });
 
-  it('proyecta sólo los huecos en la tabla canónica y no repite las presentes', () => {
+  it('proyecta los huecos sólo como acciones inferiores y no como filas fantasma', () => {
     const source = readFileSync(new URL('../src/template-inspector.ts', import.meta.url), 'utf8');
     assert.match(source, /for \(const property of missing\)/);
-    assert.match(source, /propertyTable\.append\(name, value\)/);
+    assert.match(source, /className = 'template-property-add'/);
+    assert.match(source, /propertyValue: suggested\?\.value \?\? ''/);
+    assert.doesNotMatch(source, /propertyTable\.append/);
+    assert.doesNotMatch(source, /esperada por la plantilla/);
     assert.doesNotMatch(source, /template-property-list/);
+  });
+
+  it('titula el pie con el objeto descrito sin ficha ni comillas', () => {
+    const source = readFileSync(new URL('../src/template-inspector.ts', import.meta.url), 'utf8');
+    assert.match(source, /inspected\.kind \?\? 'Nota'/);
+    assert.doesNotMatch(source, /Ficha de/);
   });
 
   it('deriva fecha sólo desde el título canónico de una bitácora', () => {
@@ -63,11 +72,11 @@ describe('inspector de plantilla', () => {
     assert.doesNotMatch(source, /structural-relation-composer|template-relation-list/);
   });
 
-  it('edita en el lugar los campos gobernados de la plantilla', () => {
+  it('reserva la edición de la plantilla para Gobierno', () => {
     const source = readFileSync(new URL('../src/template-inspector.ts', import.meta.url), 'utf8');
-    assert.match(source, /chipsCell\(chips, inspected\.template\.properties/);
-    assert.match(source, /block: inspected\.template!\.block/);
-    assert.match(source, /propertyKey: 'propiedades'/);
+    assert.doesNotMatch(source, /chipsCell/);
+    assert.doesNotMatch(source, /block: inspected\.template!\.block/);
+    assert.doesNotMatch(source, /propertyKey: 'propiedades'/);
     assert.doesNotMatch(source, /Proponer campos|askLibrarian/);
   });
 });

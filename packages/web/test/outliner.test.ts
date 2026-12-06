@@ -122,7 +122,7 @@ describe('front matter habitable', () => {
     assert.match(source, /field === 'participante'/);
     assert.match(source, /selectInPlace\(/);
     assert.match(source, /participantProfilePath\(property\.value\)/);
-    assert.match(source, /renderTemplateInspector\([\s\S]*properties,/);
+    assert.match(source, /renderTemplateInspector\([\s\S]*submitAndReload\(change, callbacks\),\s*\{/);
   });
 
   it('hace de la conversación una página bajo la barra con pestañas cerrables y detención real', () => {

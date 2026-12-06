@@ -7,8 +7,6 @@ import type {
   PageView,
   PropertyDeclared,
 } from './api.ts';
-import { chipsCell } from './table.ts';
-import type { Choice } from './fields.ts';
 
 export interface InspectedProperty {
   definition: PropertyDeclared;
@@ -112,19 +110,6 @@ export interface TemplateInspectorActions {
   onReload?: () => void;
 }
 
-const proposalKey = (page: string, property: string, value: string): string =>
-  `vera.dismissed-field-proposal:${page}:${property}:${value}`;
-
-function dismissed(page: string, property: string, value: string): boolean {
-  try { return localStorage.getItem(proposalKey(page, property, value)) === 'yes'; }
-  catch { return false; }
-}
-
-function dismiss(page: string, property: string, value: string): void {
-  try { localStorage.setItem(proposalKey(page, property, value), 'yes'); }
-  catch { /* El rechazo sigue visible en esta composición aunque no se pueda retener. */ }
-}
-
 function renderLibrarianProposal(
   request: LibrarianRequestView,
   page: Pick<PageView, 'id' | 'properties'>,
@@ -210,7 +195,6 @@ export function renderTemplateInspector(
   ontology: OntologyView,
   kindKey: string,
   write: WriteTemplateChange,
-  propertyTable?: HTMLDListElement,
   actions: TemplateInspectorActions = {},
 ): HTMLElement {
   const inspected = inspectTemplate(page, ontology, kindKey);
@@ -221,8 +205,8 @@ export function renderTemplateInspector(
   head.className = 'template-inspector-head';
   const title = document.createElement('strong');
   title.textContent = inspected.template === null
-    ? inspected.kind === null ? 'Ficha de nota' : `Ficha de «${inspected.kind}»`
-    : `Ficha de ${inspected.template.labels['es'] ?? inspected.template.name}`;
+    ? inspected.kind ?? 'Nota'
+    : inspected.template.labels['es'] ?? inspected.template.name;
   const missing = inspected.properties.filter((one) => one.written.length === 0);
   const summary = document.createElement('span');
   summary.textContent = missing.length === 0
@@ -231,24 +215,38 @@ export function renderTemplateInspector(
   head.append(title, summary);
   section.append(head);
 
-  if (inspected.template !== null) {
-    const declared: Choice[] = ontology.properties
-      .filter((one) => one.subject === 'página')
-      .map((one) => ({ value: one.name, hint: one.says ?? '' }));
+  if (missing.length > 0) {
     const chips = document.createElement('div');
     chips.className = 'template-inspector-fields';
-    chipsCell(chips, inspected.template.properties, {
-      offered: declared,
-      label: 'nombre del campo',
-      add: '+ campo',
-    }, (next) => write({
-      kind: 'set_property',
-      block: inspected.template!.block,
-      propertyKey: 'propiedades',
-      propertyValue: next.join(', '),
-    }));
+    for (const property of missing) {
+      const suggested = derivedPropertySuggestion(
+        page,
+        inspected.kind,
+        property.definition,
+        actions.dayKind,
+      );
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'template-property-add';
+      add.textContent = property.definition.labels['es'] ?? property.definition.name;
+      add.setAttribute('aria-label', `Añadir ${property.definition.name}`);
+      add.title = suggested === null
+        ? `Añadir ${add.textContent}`
+        : `${suggested.reason}: ${suggested.value}`;
+      add.addEventListener('click', () => {
+        add.disabled = true;
+        void write({
+          kind: 'set_property',
+          page: page.id,
+          propertyKey: property.definition.name,
+          propertyValue: suggested?.value ?? '',
+        }).then((applied) => { if (!applied) add.disabled = false; });
+      });
+      chips.append(add);
+    }
     section.append(chips);
-  } else if (inspected.kind !== null) {
+  }
+  if (inspected.template === null && inspected.kind !== null) {
     const warning = document.createElement('p');
     warning.className = 'template-inspector-note';
     warning.textContent = 'Este tipo todavía no tiene una plantilla declarada en Gobierno.';
@@ -256,77 +254,15 @@ export function renderTemplateInspector(
   }
 
   /*
-   * Una sola ficha, no una lista que repite la tabla superior.
+   * Una sola ficha, no una lista que repite la tabla superior ni un editor de
+   * Gobierno escondido dentro de una página.
    *
-   * Las propiedades presentes ya viven en el `dl` canónico del front matter.
-   * Sólo las faltantes se agregan allí, con el mismo ritmo clave/valor/acción.
-   * El inspector conserva debajo únicamente el nombre de la plantilla. Las
-   * relaciones viven en el registro único del pie: una relación no es una
-   * propiedad ni una pregunta de la ficha.
+   * Las propiedades presentes viven en el `dl` canónico del front matter. Las
+   * ausentes son botones en el pie tipado y aparecen como filas sólo después de
+   * añadirlas. Cambiar qué propiedades constituyen la plantilla pertenece a
+   * Gobierno. Las relaciones viven en su registro único: una relación no es
+   * una propiedad ni una pregunta de la ficha.
    */
-  if (propertyTable !== undefined) {
-    for (const property of missing) {
-      const name = document.createElement('dt');
-      name.className = 'property-key template-property-missing';
-      name.textContent = property.definition.labels['es'] ?? property.definition.name;
-      const value = document.createElement('dd');
-      value.className = 'property-value template-property-missing';
-      const derived = derivedPropertySuggestion(
-        page,
-        inspected.kind,
-        property.definition,
-        actions.dayKind,
-      );
-      const suggested = derived !== null && !dismissed(
-        page.id,
-        property.definition.block,
-        derived.value,
-      ) ? derived : null;
-      const reason = document.createElement('span');
-      reason.className = 'template-property-reason';
-      reason.textContent = suggested?.reason ?? (property.expectedBy === 'global'
-        ? 'esperada en toda página'
-        : 'esperada por la plantilla');
-      const add = document.createElement('button');
-      add.type = 'button';
-      add.className = 'property-edit property-edit-visible';
-      add.textContent = suggested === null ? 'Añadir' : 'Aceptar';
-      add.setAttribute('aria-label', `Añadir ${property.definition.name}`);
-      let proposed = suggested?.value ?? '';
-      if (suggested !== null) {
-        const input = document.createElement('input');
-        input.className = 'template-property-proposed-value';
-        input.value = proposed;
-        input.setAttribute('aria-label', `valor propuesto para ${property.definition.name}`);
-        input.addEventListener('input', () => { proposed = input.value; });
-        value.append(input);
-      }
-      add.addEventListener('click', () => {
-        add.disabled = true;
-        void write({
-          kind: 'set_property',
-          page: page.id,
-          propertyKey: property.definition.name,
-          propertyValue: proposed,
-        }).then((applied) => { if (!applied) add.disabled = false; });
-      });
-      value.append(reason, add);
-      if (suggested !== null) {
-        const reject = document.createElement('button');
-        reject.type = 'button';
-        reject.className = 'template-property-reject';
-        reject.textContent = 'Rechazar';
-        reject.addEventListener('click', () => {
-          dismiss(page.id, property.definition.block, suggested.value);
-          name.remove();
-          value.remove();
-        });
-        value.append(reject);
-      }
-      propertyTable.append(name, value);
-    }
-  }
-
   if (actions.canAskLibrarian === true) {
     const proposals = document.createElement('div');
     proposals.className = 'field-proposals';

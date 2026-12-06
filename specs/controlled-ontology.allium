@@ -1307,10 +1307,12 @@ surface LibraryGovernment {
         -- posibilidades.
 
     @guarantee ExpectedPropertiesAppearBeforeTheyHaveValues
-        -- Al abrir una instancia, la ficha reúne las propiedades que su objeto
-        -- declara aunque todavía estén vacías. Añadir o quitar una propiedad de
-        -- la plantilla cambia lo que se ofrece y se espera; nunca inventa un
-        -- valor ni borra una asignación ya escrita.
+        -- Al abrir una instancia, la ficha ofrece las propiedades que su objeto
+        -- declara aunque todavía estén vacías. Cada ausente aparece una sola vez
+        -- como acción de añadir en el pie tipado: nunca ocupa una fila fantasma
+        -- del front matter ni finge que existe un valor. Añadir o quitar una
+        -- propiedad de la plantilla cambia lo que se ofrece y se espera; nunca
+        -- inventa un valor ni borra una asignación ya escrita.
 
     @guarantee RelationsAreSuggestedByDomainAndRange
         -- La ficha de una instancia enseña relaciones existentes y las que la
@@ -1572,13 +1574,16 @@ surface LibraryGovernment {
 
     @guarantee TheSameQuestionsOpenEveryPage
         -- Toda instancia enseña las propiedades globales y las que esperan sus
-        -- objetos, presentes incluso cuando todavía no tienen respuesta. La
+        -- objetos, ofrecidas incluso cuando todavía no tienen respuesta. La
         -- ficha puede variar entre Organización, Persona o Argumento porque la
         -- biblioteca declaró preguntas distintas; dentro de cada plantilla su
         -- forma es estable y aprendible.
         --
-        -- La ficha se abre dentro del front matter, nombra cuántas preguntas
-        -- tienen respuesta y permite añadir una ausente sin inventarle valor.
+        -- El pie se titula solamente con el objeto descrito —por ejemplo,
+        -- `Persona`—, sin «Ficha de» ni separador ornamental. Nombra cuántas
+        -- preguntas siguen pendientes y cada botón añade una ausente sin
+        -- inventarle valor; las propiedades ya escritas viven solamente en el
+        -- front matter canónico.
         -- También enumera las relaciones cuyo dominio admite la plantilla y
         -- distingue las que la instancia ya usa. Las propiedades adicionales
         -- sobreviven: una plantilla orienta y nunca funciona como esquema que
