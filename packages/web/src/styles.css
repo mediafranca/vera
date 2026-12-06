@@ -1439,18 +1439,26 @@ button { touch-action: manipulation; }
 #map-panel-toggle[data-working='true'] {
   color: var(--accent);
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   animation: map-eye-working 900ms ease-in-out infinite alternate;
 }
 
 @keyframes map-eye-working {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
-  to { box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--accent) 24%, transparent); }
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  }
+  to {
+    box-shadow: 0 0 0 0.42rem color-mix(in srgb, var(--accent) 34%, transparent);
+    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #map-panel-toggle[data-working='true'] {
     animation: none;
-    box-shadow: 0 0 0 0.18rem color-mix(in srgb, var(--accent) 22%, transparent);
+    background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+    box-shadow: 0 0 0 0.22rem color-mix(in srgb, var(--accent) 30%, transparent);
   }
 }
 

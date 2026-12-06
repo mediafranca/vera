@@ -3735,6 +3735,18 @@ async function drawGraph(reach = 1): Promise<void> {
   setMapBusy(true);
 
   try {
+  /*
+   * Confirmar un cuadro con el ojo trabajando antes de pedir y componer.
+   *
+   * En Desktop el servidor vive en la misma máquina y puede contestar antes de
+   * que el navegador alcance a pintar el cambio de `data-working`. D4 toma
+   * después el hilo principal durante su layout finito: la señal existía en el
+   * DOM, pero la persona veía el mapa anterior inmóvil hasta que todo terminaba.
+   * Un solo cuadro basta para que el estado de trabajo sea visible sin volver
+   * asíncrono ni indeterminista el layout.
+   */
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  if (turn !== graphTurn) return;
 
   /*
    * Las páginas rectoras no necesitan el vecindario del corpus para gobernar:
