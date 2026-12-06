@@ -181,6 +181,46 @@ export interface D4OrderingEdge {
   target: string;
 }
 
+/** Identidad declarada de una conexión, independiente de cualquier layout. */
+function d4ConnectionIdentity(link: GraphLink): string {
+  return link.crossing ?? link.block ?? [
+    link.kind ?? 'reference',
+    link.targetTitle ?? '',
+    link.label ?? '',
+    endpoint(link.source),
+    endpoint(link.target),
+  ].join('\u0000');
+}
+
+/**
+ * Ranking estable de las páginas que llegan al foco.
+ *
+ * La versión anterior consultaba `held.y` antes de ordenar las columnas: la
+ * posición provisional decidía el puerto y el puerto pretendía decidir la
+ * posición. La identidad de la conexión rompe ese círculo. Cuando una página
+ * aporta más de una conexión, la menor identidad canónica la representa; los
+ * empates se cierran por identidad de página.
+ */
+export function rankD4IncomingSources(
+  links: readonly GraphLink[],
+  focus: string,
+): Map<string, number> {
+  const connectionBySource = new Map<string, string>();
+  for (const link of links) {
+    if (endpoint(link.target) !== focus) continue;
+    const source = endpoint(link.source);
+    if (source === focus) continue;
+    const identity = d4ConnectionIdentity(link);
+    const previous = connectionBySource.get(source);
+    if (previous === undefined || identity.localeCompare(previous) < 0) {
+      connectionBySource.set(source, identity);
+    }
+  }
+  const ordered = [...connectionBySource].sort(([sourceA, connectionA], [sourceB, connectionB]) =>
+    connectionA.localeCompare(connectionB) || sourceA.localeCompare(sourceB));
+  return new Map(ordered.map(([source], index) => [source, index]));
+}
+
 export interface D4EdgeRoute {
   path: string;
   midpoint: { x: number; y: number };
@@ -433,20 +473,6 @@ export function renderGraphD4(
       }
       return a.id.localeCompare(b.id);
     });
-    // El blanco táctil del cable mide 44 px. Dejar menos aire entre páginas
-    // produce zonas interactivas superpuestas aunque los trazos aún parezcan
-    // distintos; el layout debe responder a la interacción, no a una altura
-    // incidental del viewport.
-    const total = nodes.reduce((sum, node) => sum + dims.get(node.id)!.h, 0) + Math.max(0, nodes.length - 1) * nodeGap;
-    // También cuando la pila es más alta que la pantalla se compone alrededor
-    // del foco. Antes se sujetaba su borde superior a y=30: en vecindarios
-    // grandes el foco quedaba, literalmente, arriba de toda la red.
-    let y = (height - total) / 2;
-    for (const node of nodes) {
-      const dim = dims.get(node.id)!;
-      held.set(node.id, { x: centreX + column * columnGap, y: y + dim.h / 2 });
-      y += dim.h + nodeGap;
-    }
   }
 
   const lineOffset = (node: GraphNode, link: GraphLink): number => {
@@ -466,18 +492,8 @@ export function renderGraphD4(
     links.push(link);
     incoming.set(target, links);
   }
-  const targetOffset = (node: GraphNode, link: GraphLink): number => {
-    const links = [...(incoming.get(node.id) ?? [link])].sort((a, b) => {
-      const ay = held.get(endpoint(a.source))?.y ?? 0;
-      const by = held.get(endpoint(b.source))?.y ?? 0;
-      return ay - by || endpoint(a.source).localeCompare(endpoint(b.source));
-    });
-    const index = Math.max(0, links.indexOf(link));
-    const dim = dims.get(node.id)!;
-    const span = Math.max(0, Math.min(dim.h - 24, (links.length - 1) * 18));
-    return links.length < 2 ? 0 : -span / 2 + span * index / (links.length - 1);
-  };
   const focusNode = data.nodes.find((node) => node.id === focus)!;
+  const incomingRanks = rankD4IncomingSources(visibleLinks, focus);
   const anchorValues = new Map<string, number[]>();
   for (const link of visibleLinks) {
     const source = endpoint(link.source);
@@ -488,7 +504,7 @@ export function renderGraphD4(
       anchorValues.set(target, values);
     } else if (target === focus && source !== focus) {
       const values = anchorValues.get(source) ?? [];
-      values.push(targetOffset(focusNode, link));
+      values.push(incomingRanks.get(source) ?? Number.MAX_SAFE_INTEGER);
       anchorValues.set(source, values);
     }
   }
@@ -514,6 +530,23 @@ export function renderGraphD4(
       y += dim.h + nodeGap;
     }
   }
+
+  // Los puertos entrantes se deciden recién ahora. `held.y` ya es el resultado
+  // del mismo ranking con que se ordenó la columna, de modo que página y puerto
+  // forman un punto fijo en una sola pasada. Varias conexiones de una misma
+  // página se desempatan por su identidad declarada, nunca por orden de llegada.
+  const targetOffset = (node: GraphNode, link: GraphLink): number => {
+    const links = [...(incoming.get(node.id) ?? [link])].sort((a, b) => {
+      const ay = held.get(endpoint(a.source))?.y ?? 0;
+      const by = held.get(endpoint(b.source))?.y ?? 0;
+      return ay - by || endpoint(a.source).localeCompare(endpoint(b.source)) ||
+        d4ConnectionIdentity(a).localeCompare(d4ConnectionIdentity(b));
+    });
+    const index = Math.max(0, links.indexOf(link));
+    const dim = dims.get(node.id)!;
+    const span = Math.max(0, Math.min(dim.h - 24, (links.length - 1) * 18));
+    return links.length < 2 ? 0 : -span / 2 + span * index / (links.length - 1);
+  };
 
   /*
    * Un recorrido no hereda las columnas del vecindario que acabamos de excluir.

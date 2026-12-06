@@ -5,6 +5,7 @@ import {
   denseD4RelationIds,
   layoutD4Rectangles,
   orderD4Columns,
+  rankD4IncomingSources,
   routeD4Edge,
   type D4LayoutRect,
 } from '../src/graph/renderD4.ts';
@@ -136,6 +137,35 @@ describe('interacción de D4', () => {
     ]));
     assert.deepEqual(ordered.get(-1), ['in-b', 'in-a']);
     assert.deepEqual(ordered.get(1), ['out-b', 'out-c', 'out-a']);
+  });
+
+  it('siembra las proveniencias con una conexión estable y no con un y provisional', () => {
+    const links = [
+      { source: 'origen-z', target: 'foco', block: 'block:20', kind: 'reference' as const },
+      { source: 'origen-a', target: 'foco', crossing: 'crossing:30', kind: 'crossing' as const },
+      { source: 'origen-m', target: 'foco', block: 'block:10', kind: 'reference' as const },
+    ];
+    const first = rankD4IncomingSources(links, 'foco');
+    const second = rankD4IncomingSources([...links].reverse(), 'foco');
+    assert.deepEqual([...first], [...second]);
+    assert.deepEqual([...first], [
+      ['origen-m', 0],
+      ['origen-z', 1],
+      ['origen-a', 2],
+    ]);
+    assert.doesNotMatch(renderer.slice(
+      renderer.indexOf('const incomingRanks'),
+      renderer.indexOf('const orderedColumns'),
+    ), /targetOffset\(/);
+  });
+
+  it('asigna los puertos entrantes sólo después del orden y el empaque final', () => {
+    const ordering = renderer.indexOf('const orderedColumns = orderD4Columns');
+    const packing = renderer.indexOf('for (const [column, nodes] of columns)', ordering);
+    const targetOffset = renderer.indexOf('const targetOffset =', packing);
+    assert.ok(ordering >= 0 && packing > ordering && targetOffset > packing);
+    assert.match(renderer.slice(targetOffset, renderer.indexOf('const relationCards', targetOffset)),
+      /held\.get\(endpoint\(a\.source\)\)\?\.y/);
   });
 
   it('mantiene el anillo ego-céntrico sin aristas laterales entre vecinos', () => {
