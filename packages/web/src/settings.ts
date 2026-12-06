@@ -267,27 +267,6 @@ export function renderSettings(
 
   head.append(serviceStatusBar());
 
-  const language = document.createElement('label');
-  language.className = 'settings-language';
-  const languageName = document.createElement('span');
-  languageName.textContent = t('language.label');
-  const languageChoice = document.createElement('select');
-  for (const [value, key] of [
-    ['es-CL', 'language.spanish'],
-    ['en', 'language.english'],
-  ] as const satisfies ReadonlyArray<readonly [InterfaceLocale, MessageKey]>) {
-    const option = document.createElement('option');
-    option.value = value; option.textContent = t(key); option.selected = locale() === value;
-    languageChoice.append(option);
-  }
-  languageChoice.setAttribute('aria-label', t('language.label'));
-  languageChoice.addEventListener('change', () => {
-    setLocale(languageChoice.value as InterfaceLocale);
-    renderSettings(host, tokens, active, handlers);
-  });
-  language.append(languageName, languageChoice);
-  head.append(language);
-
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'settings-close';
@@ -3093,27 +3072,58 @@ function drawAppearance(
 ): void {
   const scheme = handlers.scheme();
 
-  const commonHeading = document.createElement('h3');
+  const language = document.createElement('label');
+  language.className = 'settings-language appearance-language';
+  const languageName = document.createElement('span');
+  languageName.textContent = t('language.label');
+  const languageChoice = document.createElement('select');
+  for (const [value, key] of [
+    ['es-CL', 'language.spanish'],
+    ['en', 'language.english'],
+  ] as const satisfies ReadonlyArray<readonly [InterfaceLocale, MessageKey]>) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = t(key);
+    option.selected = locale() === value;
+    languageChoice.append(option);
+  }
+  languageChoice.setAttribute('aria-label', t('language.label'));
+  languageChoice.addEventListener('change', () => {
+    setLocale(languageChoice.value as InterfaceLocale);
+    renderSettings(host, tokens, 'apariencia', handlers);
+  });
+  language.append(languageName, languageChoice);
+
+  const common = document.createElement('details');
+  common.className = 'appearance-group appearance-common';
+  const commonSummary = document.createElement('summary');
+  const commonHeading = document.createElement('strong');
   commonHeading.textContent = 'Lectura e interfaz';
-  const commonNote = document.createElement('p');
-  commonNote.className = 'settings-note';
-  commonNote.textContent = 'Tipografías y medidas rigen toda Vera. Se conservan al cambiar de tema o de esquema.';
-  host.append(commonHeading, commonNote);
+  const commonNote = document.createElement('span');
+  commonNote.textContent = 'Tipografías y medidas comunes';
+  commonSummary.append(commonHeading, commonNote);
+  const list = document.createElement('div');
+  list.className = 'tokens appearance-common-list';
+  common.append(commonSummary, list);
 
   const library = handlers.designs();
   // @guarantee NamedDesignsAreOperable: todas las operaciones tienen una
   // perilla visible aquí; ninguna exige editar JSON ni metadatos del corpus.
   const active = library.designs.find((one) => one.id === library.active) ?? library.designs[0]!;
-  const designs = document.createElement('section');
-  designs.className = 'appearance-designs';
-  const designsHeading = document.createElement('h3');
+  const designs = document.createElement('details');
+  designs.className = 'appearance-group appearance-designs';
+  const designsSummary = document.createElement('summary');
+  const designsHeading = document.createElement('strong');
   designsHeading.textContent = 'Temas de color';
+  const themeSummaryState = document.createElement('span');
+  themeSummaryState.textContent = `${active.name} · ${scheme === 'dark' ? 'oscuro' : 'claro'}`;
+  designsSummary.append(designsHeading, themeSummaryState);
   const designsNote = document.createElement('p');
   designsNote.className = 'settings-note';
   designsNote.textContent =
-    'Cada tema reúne una paleta clara y otra oscura. El esquema visible se elige aparte.';
+    'Cada tema reúne una paleta clara y otra oscura. El nombre, las acciones y el esquema comparten una sola zona de trabajo.';
   const chooserRow = document.createElement('label');
-  chooserRow.className = 'settings-field';
+  chooserRow.className = 'settings-field appearance-theme-choice';
   const chooserLabel = document.createElement('span');
   chooserLabel.textContent = 'Tema actual';
   const designChoice = document.createElement('select');
@@ -3129,7 +3139,7 @@ function drawAppearance(
   chooserRow.append(chooserLabel, designChoice);
 
   const nameRow = document.createElement('label');
-  nameRow.className = 'settings-field';
+  nameRow.className = 'settings-field appearance-theme-name';
   const nameLabel = document.createElement('span');
   nameLabel.textContent = 'Nombre';
   const name = document.createElement('input');
@@ -3140,24 +3150,17 @@ function drawAppearance(
 
   const actions = document.createElement('div');
   actions.className = 'settings-actions appearance-design-actions';
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.textContent = 'Nuevo';
+  const add = administrationIconButton('plus', 'Nuevo tema');
   add.title = 'Crea un tema con la paleta de origen';
   add.addEventListener('click', () => handlers.onDesignCreated(false));
-  const duplicate = document.createElement('button');
-  duplicate.type = 'button';
-  duplicate.textContent = 'Duplicar';
+  const duplicate = administrationIconButton('copy', 'Duplicar tema');
   duplicate.title = 'Copia el tema actual con otro nombre';
   duplicate.addEventListener('click', () => handlers.onDesignCreated(true));
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.textContent = 'Eliminar';
+  const remove = administrationIconButton('trash-2', `Eliminar ${active.name}`, { danger: true });
   remove.disabled = library.designs.length < 2;
   remove.title = remove.disabled ? 'Debe quedar al menos un tema' : `Elimina ${active.name}`;
   remove.addEventListener('click', () => handlers.onDesignRemoved());
   actions.append(add, duplicate, remove);
-  designs.append(designsHeading, designsNote, chooserRow, nameRow, actions);
 
   /*
    * Claro u oscuro, aquí y no en la barra.
@@ -3200,7 +3203,12 @@ function drawAppearance(
     button.addEventListener('click', () => handlers.onScheme(option.value));
     chooser.append(button);
   }
-  host.append(chooser);
+  const themeControls = document.createElement('div');
+  themeControls.className = 'appearance-theme-controls';
+  themeControls.append(chooserRow, nameRow);
+  const themeToolbar = document.createElement('div');
+  themeToolbar.className = 'appearance-theme-toolbar';
+  themeToolbar.append(themeControls, actions, chooser);
 
   const intro = document.createElement('p');
   intro.className = 'settings-note';
@@ -3208,14 +3216,12 @@ function drawAppearance(
     `Se está editando el esquema ${scheme === 'dark' ? 'oscuro' : 'claro'}. ` +
     'El tema modifica sus colores y conserva las medidas generales.';
 
-  const list = document.createElement('div');
-  list.className = 'tokens';
   const advanced = document.createElement('details');
   advanced.className = 'appearance-advanced';
   const advancedSummary = document.createElement('summary');
   advancedSummary.textContent = 'Colores del tema';
-  const advancedList = document.createElement('div'); advancedList.className = 'tokens';
-  advanced.append(advancedSummary, advancedList);
+  const advancedList = document.createElement('div');
+  advancedList.className = 'tokens appearance-color-grid';
 
   for (const token of tokens) {
     const row = document.createElement('label');
@@ -3354,19 +3360,20 @@ function drawAppearance(
     (kind === 'color' ? advancedList : list).append(row);
   }
 
-  // La muestra pertenece al umbral entre elegir el tema y editar sus colores:
-  // primero se fijan las medidas generales y el tema; después se mira el
-  // resultado; recién entonces se abre la paleta. Ponerla al comienzo hacía
-  // parecer que era una explicación previa, no una consecuencia viva.
-  host.append(list, designs, chooser, intro, appearancePreview(), advanced);
-  drawTokenPortability(host, tokens, handlers);
+  // La muestra es parte de la paleta: permanece plegada con ella y aparece
+  // justo antes de los controles para comparar el efecto de cada cambio.
+  advanced.append(advancedSummary, appearancePreview(), advancedList);
+  designs.append(designsSummary, designsNote, themeToolbar, intro, advanced);
+  drawTokenPortability(designs, tokens, handlers);
 
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'settings-reset';
   reset.textContent = 'Restituir los colores del tema';
   reset.addEventListener('click', () => handlers.onReset());
-  host.append(reset);
+  designs.append(reset);
+
+  host.append(language, common, designs);
 }
 
 function appearancePreview(): HTMLElement {

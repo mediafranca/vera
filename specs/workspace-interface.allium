@@ -1939,10 +1939,14 @@ surface VeraWorkspace {
         -- persona agrega después viajan con su biblioteca e identidad; abrir una
         -- instalación nueva no los reduce al único tema que traía un cliente viejo.
 
-    @guarantee CommonAppearancePrecedesTheDesignSystem
-        -- Apariencia comienza con tipografías y medidas generales y las muestra
-        -- sobre dos muestras vivas: texto y mapa. Después ofrece tema de color y
-        -- esquema claro u oscuro. Cada cambio se aprecia en ambas muestras.
+    @guarantee AppearanceUsesProgressiveDisclosure
+        -- El idioma de interfaz pertenece a Apariencia y no compite con la
+        -- identidad ni con la salud de servicios en la cabecera del Centro.
+        -- Lectura e interfaz y Temas de color son secciones plegables que parten
+        -- cerradas. El resumen de temas nombra el tema y esquema vigentes; al
+        -- abrirlo, crear, duplicar y eliminar son acciones icónicas con nombre
+        -- accesible. La muestra viva se pliega dentro de Colores del tema y los
+        -- colores ocupan dos columnas cuando hay ancho y una en teléfono.
 
     @guarantee RepeatedControlsNameTheirSubject
         -- Repeated controls expose the thing they govern in their accessible

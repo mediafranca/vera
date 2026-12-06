@@ -21,7 +21,7 @@ describe('administración de invitaciones', () => {
   });
 
   it('permite eliminar definitivamente invitaciones de cualquier estado con confirmación', () => {
-    assert.match(settings, /remove\.textContent = 'Eliminar'/);
+    assert.match(settings, /administrationIconButton\('trash-2', 'Eliminar invitación'/);
     assert.match(settings, /¿Eliminar definitivamente esta invitación\?/);
     assert.match(settings, /también se revocará el acceso/);
     assert.match(settings, /invitations\/\$\{encodeURIComponent\(invitation\.id\)\}\/permanent/);
