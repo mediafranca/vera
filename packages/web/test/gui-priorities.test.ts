@@ -62,16 +62,37 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(settings, /onDesignRemoved/);
   });
 
+  it('pliega Apariencia por niveles y saca el idioma de la cabecera', () => {
+    const header = settings.match(/export function renderSettings[\s\S]*?const tabs/)?.[0] ?? '';
+    const appearance = settings.match(/function drawAppearance[\s\S]*?function appearancePreview/)?.[0] ?? '';
+    assert.doesNotMatch(header, /settings-language/);
+    assert.match(appearance, /settings-language appearance-language/);
+    assert.match(appearance, /common\.className = 'appearance-group appearance-common'/);
+    assert.match(appearance, /designs\.className = 'appearance-group appearance-designs'/);
+    assert.doesNotMatch(appearance, /common\.open\s*=/);
+    assert.doesNotMatch(appearance, /designs\.open\s*=/);
+    assert.match(appearance, /themeSummaryState\.textContent = `\$\{active\.name\} ·/);
+  });
+
+  it('compacta acciones, esquema, colores y muestra dentro del tema', () => {
+    assert.match(settings, /administrationIconButton\('plus', 'Nuevo tema'/);
+    assert.match(settings, /administrationIconButton\('copy', 'Duplicar tema'/);
+    assert.match(settings, /administrationIconButton\('trash-2', `Eliminar \$\{active\.name\}`/);
+    assert.match(settings, /themeToolbar\.append\(themeControls, actions, chooser\)/);
+    assert.match(settings, /advanced\.append\(advancedSummary, appearancePreview\(\), advancedList\)/);
+    assert.match(styles, /\.appearance-color-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
+    assert.match(styles, /@media \(max-width: 640px\)[\s\S]*\.appearance-color-grid\s*\{[^}]*grid-template-columns:\s*1fr/s);
+  });
+
   it('integra el selector de tema al lenguaje común de controles', () => {
     assert.match(styles, /:root \{[\s\S]*--form-control-height: 2\.75rem;/);
     assert.match(styles, /\.settings-field select,[\s\S]*\.settings-field input \{[\s\S]*height: var\(--form-control-height\);/);
     assert.match(styles, /\.settings-field select,[\s\S]*-webkit-appearance: none;[\s\S]*appearance: none;/);
-    assert.match(styles, /\.appearance-design-actions button \{[\s\S]*min-height: var\(--form-control-height\);/);
+    assert.match(styles, /\.appearance-design-actions \.administration-icon-action \{[\s\S]*min-height: var\(--form-control-height\);/);
   });
 
   it('sitúa una muestra compacta antes de los colores y representa el mapa con texto', () => {
-    const list = settings.indexOf('host.append(list, designs, chooser, intro, appearancePreview(), advanced)');
-    assert.ok(list >= 0, 'la muestra debe quedar inmediatamente antes de los colores avanzados');
+    assert.match(settings, /advanced\.append\(advancedSummary, appearancePreview\(\), advancedList\)/);
     assert.match(settings, /TOKEN_LABELS/);
     assert.match(settings, /<text class="central"/);
     assert.doesNotMatch(settings, /<circle class="central"/);
