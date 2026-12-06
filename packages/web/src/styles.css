@@ -1665,6 +1665,10 @@ button { touch-action: manipulation; }
   height: 100%;
   display: block;
   overflow: visible;
+  /* El gesto pertenece a la cámara D4. Si Safari amplía además el viewport de
+     la página, el mismo pinch se aplica dos veces y parece escapar de la mano. */
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 
 .d4-page {

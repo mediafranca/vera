@@ -45,7 +45,9 @@
 // conservar una generación incompleta después de los despliegues de hoy.
 // v15 fuerza la salida de clientes que aún dibujaban D4 con la cámara anterior:
 // una captura con títulos separados de sus recintos hizo visible esa retención.
-const SHELL = 'vera-shell-v15';
+// v16 retira la ruta viewBox de iPad: al cambiar el espacio bajo dos dedos,
+// realimentaba el pinch y podía dejar el HTML compuesto fuera de sus recintos.
+const SHELL = 'vera-shell-v16';
 const ASSETS = [
   '/',
   '/map-frame.html',

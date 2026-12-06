@@ -403,10 +403,6 @@ export function renderGraphD4(
     .attr('viewBox', `0 0 ${width} ${height}`)
     .attr('role', 'img')
     .attr('aria-label', 'D4: mapa dendrítico por grados');
-  const iosWebKit = /iP(?:ad|hone|od)/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // En iOS la cámara será el viewBox: una sola transformación nativa mueve
-  // geometría y foreignObject. El escritorio conserva su ruta SVG ya probada.
   const world = svg.append('g').attr('class', 'd4-geometry');
   const defs = svg.append('defs');
   defs.append('marker')
@@ -435,10 +431,10 @@ export function renderGraphD4(
   // una sola capa de mundo. Transformar cada foreignObject por separado dejaba
   // a WebKit/Chromium libertad para componer el HTML interno en otra capa: el
   // recinto se desplazaba, pero títulos sticky y franjas podían quedar pegados
-  // al viewport. En iOS la cámara sigue siendo exclusivamente el viewBox.
+  // al viewport. Cambiar el viewBox durante un gesto táctil tampoco sirve: mueve
+  // el sistema de coordenadas bajo los dedos y realimenta el pinch en iPad.
   const positionViewportCards = (): void => undefined;
   const positionViewportGeometry = (): void => {
-    if (iosWebKit) return;
     world.attr('transform', viewport.toString());
   };
   const touchStarts = new Map<number, { x: number; y: number }>();
@@ -459,16 +455,6 @@ export function renderGraphD4(
     .on('zoom', (event) => {
       viewport = event.transform;
       shownViewport = { kind: 'd4', x: viewport.x, y: viewport.y, k: viewport.k };
-      if (iosWebKit) {
-        // `transform` sobre foreignObject y CSS sobre su HTML forman dos capas
-        // de composición en WebKit. Cambiar la cámara evita ese parallax: nada
-        // dentro del dibujo recibe una segunda transformación.
-        svg.attr(
-          'viewBox',
-          `${-viewport.x / viewport.k} ${-viewport.y / viewport.k} ` +
-          `${width / viewport.k} ${height / viewport.k}`,
-        );
-      }
       positionViewportGeometry();
       positionViewportCards();
     });
@@ -477,7 +463,7 @@ export function renderGraphD4(
 
   const worldPoint = (event: PointerEvent): [number, number] => {
     const point = d3.pointer(event, svg.node());
-    return iosWebKit ? point : viewport.invert(point);
+    return viewport.invert(point);
   };
   const makeCardDraggable = (
     handle: d3.Selection<HTMLElement, unknown, null, undefined>,
