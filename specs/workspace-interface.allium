@@ -2181,6 +2181,12 @@ surface VeraWorkspace {
         -- caller, a finite sequence of alternating median/barycentre sweeps
         -- orders every layer with identity as the stable tie-breaker.
         --
+        -- Proveniences do not derive their order from a provisional page y.
+        -- Their declared connection identity seeds one stable ranking; exact
+        -- packing fixes the final page y and the arrival ports on the focus are
+        -- then assigned by that same final ranking. Incoming column and ports
+        -- therefore agree after one finite pass instead of chasing each other.
+        --
         -- The focus remains fixed, every page returns to the x coordinate of
         -- its signed degree and the existing rectangle layout moves only
         -- relation cards and editors. Every directed relation retains its own
