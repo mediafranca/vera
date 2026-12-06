@@ -19,12 +19,11 @@ describe('interacción de D4', () => {
     assert.doesNotMatch(styles, /@keyframes\s+d4-arrive/);
   });
 
-  it('usa una sola capa de mundo en escritorio y una sola cámara viewBox en iOS', () => {
+  it('usa una sola capa de mundo estable también durante gestos táctiles', () => {
     assert.match(renderer, /world\.attr\('transform', viewport\.toString\(\)\)/);
-    assert.match(renderer, /const iosWebKit = \/iP/);
-    assert.match(renderer, /if \(iosWebKit\) \{[\s\S]*?svg\.attr\([\s\S]*?'viewBox'/);
-    assert.match(renderer, /-viewport\.x \/ viewport\.k/);
-    assert.match(renderer, /width \/ viewport\.k/);
+    assert.doesNotMatch(renderer, /const iosWebKit/);
+    assert.doesNotMatch(renderer, /-viewport\.x \/ viewport\.k/);
+    assert.doesNotMatch(renderer, /svg\.attr\([\s\S]*?'viewBox'[\s\S]*?viewport/);
     assert.doesNotMatch(renderer, /entry\.foreign\.attr\('transform'/);
     assert.doesNotMatch(renderer, /entry\.card\.style\('transform'/);
     assert.match(renderer, /style\('height', `\$\{dim\.h\}px`\)/);
@@ -33,8 +32,11 @@ describe('interacción de D4', () => {
     assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', `d4-relation-card/);
     assert.doesNotMatch(renderer, /selectAll<SVGForeignObjectElement, unknown>\('\.d4-relation-draft-card'\)/);
     const pageTitleRule = styles.match(/\.d4-page h2\s*\{[^}]*\}/s)?.[0] ?? '';
+    const mapRule = styles.match(/\.d4-map\s*\{[^}]*\}/s)?.[0] ?? '';
     assert.match(pageTitleRule, /position:\s*static;/);
     assert.doesNotMatch(pageTitleRule, /position:\s*sticky;/);
+    assert.match(mapRule, /touch-action:\s*none;/);
+    assert.match(mapRule, /overscroll-behavior:\s*contain;/);
   });
 
   it('preserva el ojo y el rastro en los redibujos internos de D4', () => {
@@ -157,7 +159,7 @@ describe('interacción de D4', () => {
 
   it('permite apartar relaciones y editores por su cabecera sin soltar la cámara', () => {
     assert.match(renderer, /const worldPoint = \(event: PointerEvent\)/);
-    assert.match(renderer, /return iosWebKit \? point : viewport\.invert\(point\)/);
+    assert.match(renderer, /return viewport\.invert\(point\)/);
     assert.match(renderer, /const makeCardDraggable =/);
     assert.match(renderer, /setPointerCapture\(event\.pointerId\)/);
     assert.match(renderer, /rectangle\.anchorX = rectangle\.x/);

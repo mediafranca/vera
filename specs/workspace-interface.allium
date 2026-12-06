@@ -2190,7 +2190,10 @@ surface VeraWorkspace {
         -- cards, draft editors, branches, hit areas and trail threads -- obeys
         -- the same pan and zoom camera. Interface controls remain outside that
         -- camera. No diagram object stays fixed over a moving map, and no
-        -- object receives the camera twice.
+        -- object receives the camera twice. The SVG coordinate system stays
+        -- fixed throughout a touch gesture: D4, rather than the browser page,
+        -- owns the pinch, so iPad cannot feed a changed viewBox back into the
+        -- distance between the same two fingers.
 
     @guarantee D4LabelsDoNotCoverPages
         -- Relation labels are layout objects alongside page cards, not floating
