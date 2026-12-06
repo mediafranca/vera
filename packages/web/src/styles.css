@@ -1850,7 +1850,7 @@ button { touch-action: manipulation; }
 .d4-branch-hit {
   fill: none;
   stroke: transparent;
-  stroke-width: 30;
+  stroke-width: 44;
   vector-effect: non-scaling-stroke;
   cursor: pointer;
   pointer-events: stroke;

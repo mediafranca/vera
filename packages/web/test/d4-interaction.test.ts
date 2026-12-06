@@ -1,8 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { separateRelationCards, separateRelationCardsFromNodes } from '../src/graph/renderD4.ts';
-import type { GraphLink, GraphNode } from '../src/graph/types.ts';
+import { layoutD4Rectangles, type D4LayoutRect } from '../src/graph/renderD4.ts';
 
 const renderer = readFileSync(new URL('../src/graph/renderD4.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -65,7 +64,7 @@ describe('interacción de D4', () => {
 
   it('hace seleccionable una conectiva con un blanco táctil amplio', () => {
     assert.match(renderer, /attr\('class', 'd4-branch-hit'\)/);
-    assert.match(styles, /\.d4-branch-hit\s*\{[\s\S]*?stroke-width:\s*30/);
+    assert.match(styles, /\.d4-branch-hit\s*\{[\s\S]*?stroke-width:\s*44/);
     assert.match(renderer, /openRelations\.add\(crossing\)/);
   });
 
@@ -81,7 +80,7 @@ describe('interacción de D4', () => {
   });
 
   it('separa páginas y puertos según la geometría interactiva, no la altura del viewport', () => {
-    assert.match(renderer, /const branchHitWidth = 30/);
+    assert.match(renderer, /const branchHitWidth = 44/);
     assert.match(renderer, /const nodeGap = 14/);
     assert.match(renderer, /y \+= dim\.h \+ nodeGap/);
     assert.match(renderer, /const targetY = \(node: GraphNode, link: GraphLink\): number =>/);
@@ -119,47 +118,45 @@ describe('interacción de D4', () => {
     assert.match(renderer, /let crossing = link\.crossing \?\? crossingBetween\(data, source\.id, target\.id\)/);
   });
 
-  it('trata los rótulos de relaciones como objetos del layout y evita que colisionen', () => {
-    assert.match(renderer, /export function separateRelationCards/);
-    assert.match(renderer, /const overlapX = cardWidth \+ gap/);
-    assert.match(renderer, /const overlapY = cardHeight \+ gap/);
-    assert.match(renderer, /if \(focusedLink === undefined\) \{[\s\S]*?separateRelationCards\(relationCards\)/);
-    const source = { id: 'a', name: 'A' } as GraphNode;
-    const cards = ['r1', 'r2', 'r3'].map((crossing) => ({
-      link: { source: 'a', target: 'b', crossing } as GraphLink,
-      source,
-      x: 500,
-      y: 300,
-    }));
-    separateRelationCards(cards);
-    for (let left = 0; left < cards.length; left += 1) {
-      for (let right = left + 1; right < cards.length; right += 1) {
-        const a = cards[left]!;
-        const b = cards[right]!;
-        assert.ok(Math.abs(a.x - b.x) >= 200 || Math.abs(a.y - b.y) >= 46);
+  it('compone páginas, relaciones y editor con rectángulos reales y deterministas', () => {
+    const make = (): D4LayoutRect[] => [
+      { id: 'page:focus', x: 500, y: 300, anchorX: 500, anchorY: 300,
+        width: 320, height: 180, fixed: true },
+      { id: 'relation:b', x: 500, y: 300, anchorX: 500, anchorY: 300,
+        width: 190, height: 36, fixed: false },
+      { id: 'relation:a', x: 500, y: 300, anchorX: 500, anchorY: 300,
+        width: 360, height: 160, fixed: false },
+      { id: 'editor:a:b', x: 500, y: 300, anchorX: 500, anchorY: 300,
+        width: 372, height: 144, fixed: false },
+    ];
+    const first = make();
+    const second = make().reverse();
+    layoutD4Rectangles(first);
+    layoutD4Rectangles(second);
+    const ordered = (rects: D4LayoutRect[]) => [...rects].sort((a, b) => a.id.localeCompare(b.id))
+      .map(({ id, x, y }) => ({ id, x, y }));
+    assert.deepEqual(ordered(first), ordered(second));
+    const focus = first.find((rectangle) => rectangle.id === 'page:focus')!;
+    assert.deepEqual({ x: focus.x, y: focus.y }, { x: 500, y: 300 });
+    for (let left = 0; left < first.length; left += 1) {
+      for (let right = left + 1; right < first.length; right += 1) {
+        const a = first[left]!;
+        const b = first[right]!;
+        const overlapX = (a.width + b.width) / 2 + 44 - Math.abs(a.x - b.x);
+        const overlapY = (a.height + b.height) / 2 + 44 - Math.abs(a.y - b.y);
+        assert.ok(overlapX <= 0 || overlapY <= 0, `${a.id} y ${b.id} se traslapan`);
       }
     }
-  });
-
-  it('aparta los rótulos de relaciones de las páginas', () => {
-    const source = { id: 'a', name: 'A' } as GraphNode;
-    const cards = [{
-      link: { source: 'a', target: 'b', crossing: 'r1' } as GraphLink,
-      source,
-      x: 500,
-      y: 300,
-    }];
-    const nodes = [{ left: 430, right: 570, top: 260, bottom: 340 }];
-    separateRelationCardsFromNodes(cards, nodes);
-    const card = cards[0]!;
-    assert.ok(card.y + 18 + 10 <= 260 || card.y - 18 - 10 >= 340);
-    assert.match(renderer, /separateRelationCardsFromNodes\(relationCards/);
+    assert.match(renderer, /placeRelationCards\(draftRectangle\)/);
+    assert.match(renderer, /article\.node\(\)\?\.scrollHeight/);
+    assert.match(renderer, /new ResizeObserver\([\s\S]*?placeDraft\(\)/);
+    assert.match(renderer, /relation\.height = nextHeight;[\s\S]*?placeRelationCards\(\)/);
   });
 
   it('declara la dirección y permite abrir incluso una relación vacía desde el cable', () => {
     assert.match(renderer, /attr\('id', 'd4-relation-arrow'\)/);
     assert.match(renderer, /path\.attr\('marker-end', 'url\(#d4-relation-arrow\)'\)/);
-    assert.match(renderer, /if \(link\.kind === 'crossing' && link\.crossing !== undefined\) \{/);
+    assert.match(renderer, /if \(link\.kind === 'crossing' && link\.crossing !== undefined &&/);
     assert.match(renderer, /attr\('class', 'd4-branch-hit'\)/);
     assert.match(renderer, /options\.relations!\.createRelation!\(source\.id, target\.id, content, term\)/);
     assert.match(renderer, /attr\('aria-label', 'Tipo de relación'\)/);
