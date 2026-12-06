@@ -3030,7 +3030,31 @@ async function openTitle(title: string, gesture: NavigationGesture): Promise<voi
   }
 
   if (created.status === 'rejected') {
-    notice(`no se pudo crear «${title}»: ${created.reason}`);
+    /*
+     * El índice local puede ir unos segundos detrás del corpus. En ese lapso la
+     * página ya existe, pero este aparato todavía cree que el enlace está
+     * esperando y prueba a crearla otra vez. El rechazo no es un error de la
+     * persona: se relee la autoridad, se aprende la página y se abre.
+     *
+     * Se relee ante cualquier rechazo, sin interpretar el texto del dominio. Si
+     * la causa fue realmente otra, no habrá página homónima y entonces sí se
+     * muestra una explicación localizada.
+     */
+    try {
+      const fresh = await api.pages();
+      pages = byWeight(fresh);
+      reconcileTrace(fresh);
+      if (!isAnybody()) await held.keepIndex(fresh);
+      const existing = fresh.find((page) => page.title.toLowerCase() === title.toLowerCase());
+      if (existing !== undefined) {
+        await openPage(existing.id, null, { gesture });
+        return;
+      }
+    } catch {
+      // El rechazo original sigue siendo la evidencia disponible si tampoco se
+      // puede releer el índice canónico.
+    }
+    notice(`no se pudo crear «${title}»: el corpus rechazó el cambio`);
     return;
   }
 

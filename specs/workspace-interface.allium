@@ -2399,6 +2399,19 @@ surface VeraWorkspace {
         -- nothing pre-written. See graph-navigation.allium, where the change
         -- itself is governed.
 
+    @guarantee ACreatedPageIsKnownAndOpenedInTheSameGesture
+        -- Creating a page from any workspace control immediately adds it to the
+        -- device's known pages and opens it ready to edit. The participant must
+        -- not have to find the new page again, reload the corpus, or press its
+        -- still-unresolved name a second time.
+
+    @guarantee AStaleIndexNeverRecreatesAnExistingPage
+        -- A retained index can briefly omit a page created here or on another
+        -- device. If following its name meets the canonical page already in the
+        -- corpus, Vera refreshes that knowledge and opens the existing page. It
+        -- does not expose a duplicate-title refusal as if creation were the
+        -- participant's mistake.
+
     @guarantee GraphNodesAreTheirNames
         -- A node in the map is the text of what it names, not a circle beside
         -- it. The name is the thing a reader is looking for, and a mark that
