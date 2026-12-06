@@ -2210,6 +2210,19 @@ surface VeraWorkspace {
         -- header in world coordinates; that deliberate offset stays attached to
         -- the cable across internal redraws and still participates in collision
         -- separation. Page cards and the central focus remain fixed by layout.
+        --
+        -- The soft anchor of a relation card is the evaluated midpoint of the
+        -- route actually drawn after layer ordering, not a second approximation
+        -- made before routing. A route change therefore moves its label's home
+        -- with the cable while a deliberate dragged offset remains relative to
+        -- that home.
+        --
+        -- In a channel with at most five named relations, their compact labels
+        -- remain inline. Beyond that density, resting labels disclose only a
+        -- forty-four-pixel interactive chip; pointing, keyboard focus or touch
+        -- reveals the complete compact label, and selecting it opens the same
+        -- canonical relation editor. Progressive disclosure changes neither the
+        -- relation nor its accessible name.
 
     @guarantee AnEmptyRelationIsStillAPlaceToWrite
         -- A relation with no blocks still exposes the same generous selectable

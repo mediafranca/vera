@@ -2,8 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  denseD4RelationIds,
   layoutD4Rectangles,
   orderD4Columns,
+  routeD4Edge,
   type D4LayoutRect,
 } from '../src/graph/renderD4.ts';
 
@@ -80,7 +82,7 @@ describe('interacción de D4', () => {
     assert.match(renderer, /let focusedRelation: string \| null = null/);
     assert.match(renderer, /held\.set\(source, \{ x: centreX - editorHalfWidth/);
     assert.match(renderer, /held\.set\(target, \{ x: centreX \+ editorHalfWidth/);
-    assert.match(renderer, /isFocused\s*\? `M\$\{x1\},\$\{height \/ 2\} L\$\{x2\},\$\{height \/ 2\}`/);
+    assert.match(renderer, /isFocused\s*\? routeD4Edge\(x1, height \/ 2, x2, height \/ 2, 0, true\)/);
     assert.match(renderer, /focusedRelation = crossing/);
     assert.match(renderer, /if \(focusedRelation === crossing\) focusedRelation = null/);
     assert.match(styles, /\.d4-map\.relation-focused \.d4-branch\.context\s*\{[^}]*opacity:\s*0\.1/);
@@ -136,6 +138,12 @@ describe('interacción de D4', () => {
     assert.deepEqual(ordered.get(1), ['out-b', 'out-c', 'out-a']);
   });
 
+  it('mantiene el anillo ego-céntrico sin aristas laterales entre vecinos', () => {
+    assert.match(renderer, /const egoCentred = thread === null && data\.nodes\.every/);
+    assert.match(renderer, /data\.links\.filter\(\(link\) => endpoint\(link\.source\) === focus \|\| endpoint\(link\.target\) === focus\)/);
+    assert.match(renderer, /const visibleData: GraphData = \{ \.\.\.data, links: visibleLinks \}/);
+  });
+
   it('aplica barridos deterministas en capas hondas sin depender del orden de entrada', () => {
     const edges = [
       { source: 'focus', target: 'a' }, { source: 'focus', target: 'b' },
@@ -152,10 +160,36 @@ describe('interacción de D4', () => {
     assert.deepEqual(first.get(2), ['z', 'y']);
   });
 
+  it('ancla la tarjeta en el punto medio de la ruta realmente dibujada', () => {
+    const curved = routeD4Edge(10, 20, 210, 100, 90);
+    assert.equal(curved.path, 'M10,20 C100,20 120,100 210,100');
+    assert.deepEqual(curved.midpoint, { x: 110, y: 60 });
+    const straight = routeD4Edge(20, 70, 220, 70, 0, true);
+    assert.deepEqual(straight.midpoint, { x: 120, y: 70 });
+    assert.match(renderer, /anchorX: cableX,[\s\S]*?anchorY: cableY/);
+    assert.match(renderer, /const cableX = routed\.midpoint\.x/);
+    assert.match(renderer, /const cableY = routed\.midpoint\.y/);
+  });
+
+  it('repliega sólo los abanicos con más de cinco relaciones nombradas', () => {
+    const relations = Array.from({ length: 6 }, (_, index) => ({
+      id: `dense-${index}`,
+      channel: '0:1',
+      label: `relación ${index}`,
+    }));
+    relations.push({ id: 'anonymous', channel: '0:1', label: null });
+    relations.push({ id: 'sparse', channel: '-1:0', label: 'aislada' });
+    assert.deepEqual([...denseD4RelationIds(relations)].sort(),
+      ['dense-0', 'dense-1', 'dense-2', 'dense-3', 'dense-4', 'dense-5']);
+    assert.equal(denseD4RelationIds(relations.slice(0, 5)).size, 0);
+    assert.match(styles, /\.d4-relation\.compact:hover,[\s\S]*?\.d4-relation\.compact:focus-within/);
+    assert.match(renderer, /dense \? branchHitWidth : 190/);
+  });
+
   it('reutiliza la conectiva de una pareja al pulsar su enlace gris', () => {
     assert.match(renderer, /function crossingBetween/);
     assert.match(renderer, /\(from === source && to === target\) \|\| \(from === target && to === source\)/);
-    assert.match(renderer, /let crossing = link\.crossing \?\? crossingBetween\(data, source\.id, target\.id\)/);
+    assert.match(renderer, /let crossing = link\.crossing \?\? crossingBetween\(visibleData, source\.id, target\.id\)/);
   });
 
   it('compone páginas, relaciones y editor con rectángulos reales y deterministas', () => {
@@ -198,7 +232,7 @@ describe('interacción de D4', () => {
     assert.match(renderer, /return viewport\.invert\(point\)/);
     assert.match(renderer, /const makeCardDraggable =/);
     assert.match(renderer, /setPointerCapture\(event\.pointerId\)/);
-    assert.match(renderer, /rectangle\.anchorX = rectangle\.x/);
+    assert.match(renderer, /rectangle\.homeX = rectangle\.x/);
     assert.match(renderer, /makeCardDraggable\(draftHeader, draftRectangle, placeDraft\)/);
     assert.match(renderer, /makeCardDraggable\(head, relation/);
     assert.match(renderer, /relationOffsets\.set\(crossing/);

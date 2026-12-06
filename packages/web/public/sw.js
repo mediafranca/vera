@@ -49,7 +49,8 @@
 // realimentaba el pinch y podía dejar el HTML compuesto fuera de sus recintos.
 // v17 fija D4 como anillo ego-céntrico y reemplaza el orden por resortes por
 // capas deterministas; controles y geometría deben renovarse juntos.
-const SHELL = 'vera-shell-v17';
+// v18 ancla las etiquetas a la ruta evaluada y repliega los abanicos densos.
+const SHELL = 'vera-shell-v18';
 const ASSETS = [
   '/',
   '/map-frame.html',
