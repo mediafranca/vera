@@ -6,6 +6,7 @@ import { federatedDestination } from '../src/federated-navigation.ts';
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const federatedPage = readFileSync(new URL('../src/federated-page.ts', import.meta.url), 'utf8');
 const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const publicationPage = readFileSync(new URL('../src/publication-page.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -96,7 +97,10 @@ describe('suscripción entre VERAs', () => {
     assert.match(settings, /read\.textContent = t\('federation\.readReplica'\)/);
     assert.match(settings, /\/replicas\/\$\{encodeURIComponent\(subscription\.id\)\}\/pages\//);
     assert.match(main, /onNavigate: \(title\) => void openFederatedTitle\(view, title\)/);
-    assert.match(main, /Sólo lectura · réplica de \$\{view\.subscription\.sourceName\}/);
+    assert.match(federatedPage, /key: 'función'/);
+    assert.match(federatedPage, /contribution \? 'contribución revisada' : 'sólo lectura'/);
+    assert.match(federatedPage, /key: 'revisión de origen'/);
+    assert.match(federatedPage, /key: 'sincronización'/);
     assert.doesNotMatch(settings, /replicaOutline\(page\)/);
     assert.match(settings, /t\('federation\.annotate'\)/);
     assert.match(settings, /Origen federado::/);
@@ -146,7 +150,11 @@ describe('suscripción entre VERAs', () => {
     assert.match(main, /refreshFederatedPageIndex/);
     assert.match(main, /searchablePages\(\)/);
     assert.match(main, /drawFederatedReplicaGraph\(view, sourcePage\)/);
-    assert.match(main, /Gobernar superficie/);
+    assert.doesNotMatch(main, /federated-page-custody/);
+    assert.match(federatedPage, /Administrar superficie/);
+    assert.match(federatedPage, /\/compartir\?subscription=/);
+    assert.match(settings, /dataset\['subscriptionId'\] = subscription\.id/);
+    assert.match(settings, /requestedSubscription === subscription\.id/);
     assert.match(main, /procedencia: view\.subscription\.sourceName/);
   });
 

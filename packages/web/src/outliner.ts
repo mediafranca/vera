@@ -4734,6 +4734,9 @@ export function renderOutliner(
     container.addEventListener('click', (event) => {
       if (!container.classList.contains('read-only')) return;
       const target = event.target as HTMLElement;
+      // Los valores sintéticos del front matter pueden conducir a otra
+      // superficie de Vera sin prometer que la propiedad recibida sea editable.
+      if (target.closest('a[href]') !== null) return;
       // La viñeta pública conserva un menú de lectura aunque la superficie no
       // exponga trazabilidad: copiar el bloque sigue siendo una acción inocua.
       if (target.closest('.bullet') !== null) return;
@@ -5469,28 +5472,30 @@ export function renderOutliner(
       continue;
     }
 
-    key.tabIndex = 0;
-    key.title = 'renombrar la propiedad';
-    key.addEventListener('click', () => {
-      editInPlace(key, property.key, 'nombre de la propiedad', async (next) => {
-        const name = next.trim();
-        if (name === '' || name === property.key) return true;
-        // Renombrar son dos cambios del modelo, pero una sola decisión. Antes se
-        // enviaban separados y una desconexión entre ambos podía dejar la
-        // propiedad borrada. El mismo lote canónico que usa el resto de Vera
-        // conserva ahora el valor o no cambia nada.
-        const result = await api.submitCanonicalBatch([
-          { change: { kind: 'remove_property', page: page.id, propertyKey: property.key } },
-          { change: { kind: 'set_property', page: page.id, propertyKey: name, propertyValue: property.value } },
-        ]);
-        if (result.status === 'rejected') {
-          toast(result.reason);
-          return false;
-        }
-        callbacks.onReload(null);
-        return true;
+    if (!readOnly) {
+      key.tabIndex = 0;
+      key.title = 'renombrar la propiedad';
+      key.addEventListener('click', () => {
+        editInPlace(key, property.key, 'nombre de la propiedad', async (next) => {
+          const name = next.trim();
+          if (name === '' || name === property.key) return true;
+          // Renombrar son dos cambios del modelo, pero una sola decisión. Antes se
+          // enviaban separados y una desconexión entre ambos podía dejar la
+          // propiedad borrada. El mismo lote canónico que usa el resto de Vera
+          // conserva ahora el valor o no cambia nada.
+          const result = await api.submitCanonicalBatch([
+            { change: { kind: 'remove_property', page: page.id, propertyKey: property.key } },
+            { change: { kind: 'set_property', page: page.id, propertyKey: name, propertyValue: property.value } },
+          ]);
+          if (result.status === 'rejected') {
+            toast(result.reason);
+            return false;
+          }
+          callbacks.onReload(null);
+          return true;
+        });
       });
-    });
+    }
 
     const value = document.createElement('dd');
     value.className = 'property-value';
@@ -5577,7 +5582,14 @@ export function renderOutliner(
       editFieldInPlace(value, property.value, `valor de ${property.key}`, field, answer, input);
     };
 
-    if (participantReference && participantDirectory !== null) {
+    if (property.href !== undefined) {
+      const link = document.createElement('a');
+      link.className = 'property-word property-internal';
+      link.href = property.href;
+      link.textContent = property.value;
+      link.title = `ir a ${property.value}`;
+      value.append(link);
+    } else if (participantReference && participantDirectory !== null) {
       const profile = document.createElement('a');
       profile.className = 'property-word property-participant';
       profile.href = participantProfilePath(property.value);
@@ -5779,21 +5791,22 @@ export function renderOutliner(
     // Editar siempre tiene un gesto visible. El valor puede navegar —referencia
     // o URL— y por eso no se le vuelve a cargar además la responsabilidad de
     // revelar cómo se corrige.
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'property-edit property-edit-visible';
-    edit.innerHTML = icon(field === 'posición geográfica' ? 'map' : field === 'fecha' ? 'calendar' : 'edit-2');
-    edit.setAttribute('aria-label', field === 'fecha' ? `elegir fecha para ${property.key}` : `editar ${property.key}`);
-    edit.title = field === 'posición geográfica'
-      ? `elegir ${property.key} en el mapa`
-      : field === 'fecha'
-        ? `elegir fecha para ${property.key}`
-        : `editar ${property.key}`;
-    edit.addEventListener('click', (event) => {
-      event.stopPropagation();
-      editValue();
-    });
-    actions.append(edit);
+    if (!readOnly) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'property-edit property-edit-visible';
+      edit.innerHTML = icon(field === 'posición geográfica' ? 'map' : field === 'fecha' ? 'calendar' : 'edit-2');
+      edit.setAttribute('aria-label', field === 'fecha' ? `elegir fecha para ${property.key}` : `editar ${property.key}`);
+      edit.title = field === 'posición geográfica'
+        ? `elegir ${property.key} en el mapa`
+        : field === 'fecha'
+          ? `elegir fecha para ${property.key}`
+          : `editar ${property.key}`;
+      edit.addEventListener('click', (event) => {
+        event.stopPropagation();
+        editValue();
+      });
+      actions.append(edit);
 
     /*
      * El tipo de un día no se ofrece para quitar.
@@ -5802,26 +5815,27 @@ export function renderOutliner(
      * sería ofrecer algo que el servidor va a negar. El valor sigue siendo
      * editable: lo que no se puede es dejar al día sin decir que es un día.
      */
-    if (!(day && property.key === 'type')) {
-      const drop = document.createElement('button');
-      drop.type = 'button';
-      drop.className = 'property-drop';
-      drop.innerHTML = icon('x');
-      drop.setAttribute('aria-label', `quitar ${property.key}`);
-      drop.title = `quitar ${property.key}`;
-      drop.addEventListener('click', async (event) => {
-        event.stopPropagation();
-        if (!await veraConfirm(
-          `Se va a quitar la propiedad «${property.key}» de «${page.title}».\n\n` +
-          'Su valor y la operación quedarán en el Registro de Actividad, desde donde puede restaurarse.\n\n' +
-          '¿Quitarla?', true,
-        )) return;
-        void submitAndReload(
-          { kind: 'remove_property', page: page.id, propertyKey: property.key },
-          callbacks,
-        );
-      });
-      actions.append(drop);
+      if (!(day && property.key === 'type')) {
+        const drop = document.createElement('button');
+        drop.type = 'button';
+        drop.className = 'property-drop';
+        drop.innerHTML = icon('x');
+        drop.setAttribute('aria-label', `quitar ${property.key}`);
+        drop.title = `quitar ${property.key}`;
+        drop.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          if (!await veraConfirm(
+            `Se va a quitar la propiedad «${property.key}» de «${page.title}».\n\n` +
+            'Su valor y la operación quedarán en el Registro de Actividad, desde donde puede restaurarse.\n\n' +
+            '¿Quitarla?', true,
+          )) return;
+          void submitAndReload(
+            { kind: 'remove_property', page: page.id, propertyKey: property.key },
+            callbacks,
+          );
+        });
+        actions.append(drop);
+      }
     }
 
     if (actions.children.length > 0) value.append(actions);

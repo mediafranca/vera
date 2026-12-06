@@ -5892,6 +5892,28 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return;
     }
 
+    if (request.method === 'GET' && /^\/federation\/subscriptions\/[^/]+\/media\/[a-f0-9]{64}$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const parts = path.split('/');
+      const id = decodeURIComponent(parts[3] ?? '');
+      const hash = decodeURIComponent(parts[5] ?? '');
+      const asset = replicaMedia(store, id).find((candidate) => candidate.hash === hash);
+      const file = objectsRoot === null ? null : objectPath(objectsRoot, hash);
+      if (asset === undefined || file === null || !existsSync(file)) {
+        send(response, 404, { error: 'el medio no pertenece a esta suscripción' }); return;
+      }
+      response.writeHead(200, {
+        'content-type': asset.mediaType,
+        'content-length': asset.byteSize,
+        'cache-control': 'private, max-age=31536000, immutable',
+        'content-security-policy': "default-src 'none'; sandbox",
+        'x-content-type-options': 'nosniff',
+      });
+      createReadStream(file).pipe(response);
+      return;
+    }
+
     if (request.method === 'GET' && /^\/federation\/subscriptions\/[^/]+$/.test(path)) {
       const blocked = ownerOnly();
       if (blocked !== null) { send(response, 403, blocked); return; }
@@ -5902,7 +5924,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         subscription,
         pages: replicaPages(store, id),
         media: replicaMedia(store, id).map((asset) => ({
-          ...asset, url: `/media/${encodeURIComponent(asset.hash)}`,
+          ...asset,
+          url: `/federation/subscriptions/${encodeURIComponent(id)}/media/${encodeURIComponent(asset.hash)}`,
         })),
         retirements: replicaRetirements(store, id),
         convergence: federationConvergenceRounds(store, id),

@@ -239,9 +239,18 @@ contract SovereignSubscription {
 
     @invariant ReplicaCustodyIsVisibleAsPageMetadata
         -- Una página recibida se lee como cualquier otra página del corpus. Su
-        -- front matter nombra que viene de otra VERA, la dirección y superficie
-        -- de origen y el estado efectivo de sincronización o divergencia; no
-        -- relega esa procedencia a un rincón de Configuración.
+        -- front matter nombra que viene de otra VERA, la dirección e instancia
+        -- de origen, superficie, función, revisión, identidad pareada y estado
+        -- efectivo de sincronización o divergencia. Desde allí enlaza a la
+        -- administración exacta de esa suscripción. No duplica esos hechos en
+        -- un aviso de custodia ni los relega a un rincón de Configuración.
+
+    @invariant ReplicaAssetsTravelWithTheirPage
+        -- Toda imagen, audio o PDF referenciado por una página seleccionada
+        -- entra al manifiesto por ruta y hash, se copia con verificación de
+        -- bytes y queda disponible sólo desde la suscripción que lo recibió.
+        -- La ruta escrita en el bloque sigue resolviendo dentro de la réplica;
+        -- retirar la superficie purga el objeto y vuelve imposible servirlo.
 
     @invariant ReplicaLinksStayInsideTheirSurface
         -- Un enlace leído dentro de una página federada se resuelve primero y

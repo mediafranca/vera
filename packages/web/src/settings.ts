@@ -1307,8 +1307,10 @@ function federationSubscriptionsAdministration(
   subscriptions: FederationSubscriptionView[],
   localPages: PageSummary[],
 ): HTMLElement {
+  const requestedSubscription = new URLSearchParams(location.search).get('subscription');
   const card = document.createElement('details'); card.className = 'sharing-space federation-subscriptions';
   card.dataset['sharingKey'] = 'federation-subscriptions';
+  card.open = requestedSubscription !== null;
   card.append(sharingSummary('authenticated', t('federation.subscriptionsTitle'), t('common.readOnly'),
     tn('federation.subscription.one', 'federation.subscription.many', subscriptions.length)));
   const body = document.createElement('div'); body.className = 'sharing-space-body';
@@ -1319,6 +1321,7 @@ function federationSubscriptionsAdministration(
   const list = document.createElement('div'); list.className = 'federation-subscription-list';
   for (const subscription of subscriptions) {
     const one = document.createElement('details'); one.className = 'federation-subscription';
+    one.dataset['subscriptionId'] = subscription.id;
     const summary = document.createElement('summary');
     summary.textContent = `${subscription.sourceName} · ${subscriptionLabel(subscription)} · ${tn('federation.page.one', 'federation.page.many', subscription.pages ?? 0)}`;
     const controls = document.createElement('div'); controls.className = 'participant-credential-actions';
@@ -1407,6 +1410,7 @@ function federationSubscriptionsAdministration(
         }
       } catch (error) { pages.textContent = error instanceof Error ? error.message : t('federation.readFailed'); }
     })();
+    one.open = requestedSubscription === subscription.id;
     one.append(summary, facts, controls, pages); list.append(one);
   }
   if (subscriptions.length === 0) {
