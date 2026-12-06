@@ -6,7 +6,7 @@ const stage = 'dist/legacy-macos';
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 cpSync('dist/desktop', `${stage}/desktop`, { recursive: true });
-cpSync('packages/web/dist', `${stage}/web`, { recursive: true });
+cpSync('dist/desktop-web', `${stage}/web`, { recursive: true });
 cpSync('schema/schema.sql', `${stage}/schema.sql`);
 cpSync('node_modules/p5/lib/p5.min.js', `${stage}/p5.min.js`);
 

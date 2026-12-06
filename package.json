@@ -28,7 +28,7 @@
     "test": "bash scripts/check-specs.test.sh && node --test scripts/context-baseline.test.mjs \"packages/*/test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit && tsc --noEmit -p packages/web",
     "build": "npm run build --workspace @vera/web",
-    "build:desktop": "npm run build && node scripts/build-desktop.mjs",
+    "build:desktop": "npm run build:desktop --workspace @vera/web && node scripts/build-desktop.mjs",
     "build:desktop:legacy": "VERA_DESKTOP_NODE_TARGET=node20 VERA_LEGACY_SQLITE=1 npm run build:desktop && node scripts/stage-macos-legacy.mjs",
     "verify:desktop-package": "node scripts/verify-desktop-package.mjs",
     "pack:windows": "npm run build:desktop && electron-builder --win nsis portable --x64",
@@ -102,7 +102,7 @@
     ],
     "extraResources": [
       {
-        "from": "packages/web/dist",
+        "from": "dist/desktop-web",
         "to": "web"
       },
       {
