@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { separateRelationCards } from '../src/graph/renderD4.ts';
+import { separateRelationCards, separateRelationCardsFromNodes } from '../src/graph/renderD4.ts';
 import type { GraphLink, GraphNode } from '../src/graph/types.ts';
 
 const renderer = readFileSync(new URL('../src/graph/renderD4.ts', import.meta.url), 'utf8');
@@ -33,6 +33,13 @@ describe('interacción de D4', () => {
     assert.match(renderer, /svg\.append\('foreignObject'\)[\s\S]*?\.attr\('class', 'd4-card'\)/);
     assert.doesNotMatch(renderer, /world\.append\('foreignObject'\)/);
     assert.doesNotMatch(renderer, /\.attr\('transform', viewport\.toString\(\)\)[\s;]*\n\s*foreign/);
+    assert.match(renderer, /selectAll<SVGForeignObjectElement, unknown>\('\.d4-relation-draft-card'\)[\s\S]*?viewport\.toString\(\)/);
+  });
+
+  it('preserva el ojo y el rastro en los redibujos internos de D4', () => {
+    assert.doesNotMatch(renderer, /container\.innerHTML\s*=\s*''/);
+    assert.match(renderer, /child\.id !== 'map-controls' && child\.id !== 'map-trail'/);
+    assert.match(main, /finally \{\s*container\.append\(controls, trail\)/);
   });
 
   it('deja un solo scroll vertical en el editor de una relación', () => {
@@ -116,7 +123,7 @@ describe('interacción de D4', () => {
     assert.match(renderer, /export function separateRelationCards/);
     assert.match(renderer, /const overlapX = cardWidth \+ gap/);
     assert.match(renderer, /const overlapY = cardHeight \+ gap/);
-    assert.match(renderer, /if \(focusedLink === undefined\) separateRelationCards\(relationCards\)/);
+    assert.match(renderer, /if \(focusedLink === undefined\) \{[\s\S]*?separateRelationCards\(relationCards\)/);
     const source = { id: 'a', name: 'A' } as GraphNode;
     const cards = ['r1', 'r2', 'r3'].map((crossing) => ({
       link: { source: 'a', target: 'b', crossing } as GraphLink,
@@ -132,6 +139,21 @@ describe('interacción de D4', () => {
         assert.ok(Math.abs(a.x - b.x) >= 200 || Math.abs(a.y - b.y) >= 46);
       }
     }
+  });
+
+  it('aparta los rótulos de relaciones de las páginas', () => {
+    const source = { id: 'a', name: 'A' } as GraphNode;
+    const cards = [{
+      link: { source: 'a', target: 'b', crossing: 'r1' } as GraphLink,
+      source,
+      x: 500,
+      y: 300,
+    }];
+    const nodes = [{ left: 430, right: 570, top: 260, bottom: 340 }];
+    separateRelationCardsFromNodes(cards, nodes);
+    const card = cards[0]!;
+    assert.ok(card.y + 18 + 10 <= 260 || card.y - 18 - 10 >= 340);
+    assert.match(renderer, /separateRelationCardsFromNodes\(relationCards/);
   });
 
   it('declara la dirección y permite abrir incluso una relación vacía desde el cable', () => {

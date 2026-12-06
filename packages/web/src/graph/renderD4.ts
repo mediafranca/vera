@@ -46,6 +46,13 @@ interface RelationCardPosition {
   y: number;
 }
 
+export interface D4NodeBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 /** La conectiva es una sola entidad aunque el mapa la alcance desde el otro extremo. */
 function crossingBetween(data: GraphData, source: string, target: string): GraphLink | undefined {
   return data.links.find((candidate) => {
@@ -87,6 +94,35 @@ export function separateRelationCards(
         a.y -= sign * amount;
         b.y += sign * amount;
       }
+    }
+  }
+}
+
+/** Aparta los rótulos de las cajas de página sin fingir otra relación. */
+export function separateRelationCardsFromNodes(
+  cards: RelationCardPosition[],
+  nodes: D4NodeBox[],
+  cardWidth = 190,
+  cardHeight = 36,
+  gap = 10,
+): void {
+  for (const card of cards) {
+    for (let pass = 0; pass < nodes.length + 2; pass += 1) {
+      let moved = false;
+      for (const node of nodes) {
+        const halfWidth = cardWidth / 2;
+        const halfHeight = cardHeight / 2;
+        const overlapsX = card.x + halfWidth + gap > node.left &&
+          card.x - halfWidth - gap < node.right;
+        const overlapsY = card.y + halfHeight + gap > node.top &&
+          card.y - halfHeight - gap < node.bottom;
+        if (!overlapsX || !overlapsY) continue;
+        const above = node.top - halfHeight - gap;
+        const below = node.bottom + halfHeight + gap;
+        card.y = Math.abs(card.y - above) <= Math.abs(card.y - below) ? above : below;
+        moved = true;
+      }
+      if (!moved) break;
     }
   }
 }
@@ -169,7 +205,12 @@ export function renderGraphD4(
   } = {},
 ): void {
   cleanupGraphD4();
-  container.innerHTML = '';
+  // D4 se redibuja a sí mismo al abrir o cerrar una relación. El ojo y el
+  // rastro son interfaz del mapa, no parte del dibujo reemplazable: retirarlos
+  // aquí dejaba a la persona atrapada en D4 después del primer redibujo.
+  for (const child of [...container.children]) {
+    if (child.id !== 'map-controls' && child.id !== 'map-trail') child.remove();
+  }
   const focus = data.nodes.find((node) => node.central)?.id ?? data.nodes[0]?.id;
   if (focus === undefined) return;
 
@@ -395,6 +436,8 @@ export function renderGraphD4(
     for (const entry of viewportCards) {
       entry.foreign.attr('transform', viewport.toString());
     }
+    svg.selectAll<SVGForeignObjectElement, unknown>('.d4-relation-draft-card')
+      .attr('transform', viewport.toString());
   };
   const positionViewportGeometry = (): void => {
     if (iosWebKit) return;
@@ -548,6 +591,7 @@ export function renderGraphD4(
           .attr('width', 360)
           .attr('height', 128)
           .style('overflow', 'visible');
+        positionViewportCards();
         const article = draft.append<HTMLElement>('xhtml:article')
           .attr('class', 'd4-relation expanded')
           .style('width', '360px')
@@ -630,7 +674,22 @@ export function renderGraphD4(
     }
   }
 
-  if (focusedLink === undefined) separateRelationCards(relationCards);
+  if (focusedLink === undefined) {
+    separateRelationCards(relationCards);
+    separateRelationCardsFromNodes(relationCards, data.nodes.map((node) => {
+      const at = held.get(node.id)!;
+      const dim = dims.get(node.id)!;
+      return {
+        left: at.x - dim.w / 2,
+        right: at.x + dim.w / 2,
+        top: at.y - dim.h / 2,
+        bottom: at.y + dim.h / 2,
+      };
+    }));
+    // Apartar un rótulo de una página puede acercarlo a otro rótulo. Una
+    // segunda pasada breve restablece también el aire entre conectivas.
+    separateRelationCards(relationCards);
+  }
 
   // D4 ordena el vecindario en columnas, pero el argumento no nace de esa
   // geometría: conserva la secuencia que declaró su texto. El hilo se superpone
