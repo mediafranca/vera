@@ -271,7 +271,7 @@ describe('matchingCommands', () => {
     assert.equal(iframe?.inserts, '');
     assert.equal(iframe?.acts, 'iframe');
     assert.match(String(clip?.inserts), /desde: 00:00[\s\S]*hasta: 00:30/);
-    assert.match(String(map?.inserts), /página: \[\[\]\][\s\S]*alcance: 2[\s\S]*alto: 640/);
+    assert.match(String(map?.inserts), /página: \[\[\]\][\s\S]*alcance: 1[\s\S]*alto: 640/);
   });
 });
 

@@ -172,6 +172,106 @@ const foldedLineHeight = 11;
 const branchHitWidth = 44;
 const nodeGap = 14;
 
+export interface D4OrderingEdge {
+  source: string;
+  target: string;
+}
+
+function median(values: readonly number[]): number {
+  if (values.length === 0) return Number.NaN;
+  const ordered = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(ordered.length / 2);
+  return ordered.length % 2 === 1
+    ? ordered[middle]!
+    : (ordered[middle - 1]! + ordered[middle]!) / 2;
+}
+
+/**
+ * Ordena las capas de D4 antes de empaquetarlas.
+ *
+ * En el anillo inmediato, la altura del puerto sobre el foco es el orden
+ * canónico. Para grafos más hondos conserva esa semilla y ejecuta seis barridos
+ * alternos de mediana/baricentro. Las listas, aristas y vecinos se ordenan por
+ * identidad antes de decidir empates: el resultado no depende del orden de un
+ * Map, del backend ni de una simulación viva.
+ */
+export function orderD4Columns(
+  input: ReadonlyMap<number, readonly string[]>,
+  edges: readonly D4OrderingEdge[],
+  focusAnchors: ReadonlyMap<string, number>,
+): Map<number, string[]> {
+  const columns = new Map<number, string[]>();
+  for (const column of [...input.keys()].sort((a, b) => a - b)) {
+    columns.set(column, [...(input.get(column) ?? [])]);
+  }
+  const columnOf = new Map<string, number>();
+  for (const [column, ids] of columns) for (const id of ids) columnOf.set(id, column);
+  const neighbours = new Map<string, string[]>();
+  for (const edge of [...edges].sort((a, b) =>
+    a.source.localeCompare(b.source) || a.target.localeCompare(b.target))) {
+    if (!columnOf.has(edge.source) || !columnOf.has(edge.target)) continue;
+    const from = neighbours.get(edge.source) ?? [];
+    const to = neighbours.get(edge.target) ?? [];
+    if (!from.includes(edge.target)) from.push(edge.target);
+    if (!to.includes(edge.source)) to.push(edge.source);
+    neighbours.set(edge.source, from);
+    neighbours.set(edge.target, to);
+  }
+  for (const list of neighbours.values()) list.sort((a, b) => a.localeCompare(b));
+
+  const byFocusAnchor = (a: string, b: string): number => {
+    const ay = focusAnchors.get(a);
+    const by = focusAnchors.get(b);
+    if (ay !== undefined || by !== undefined) {
+      if (ay === undefined) return 1;
+      if (by === undefined) return -1;
+      if (ay !== by) return ay - by;
+    }
+    return a.localeCompare(b);
+  };
+  for (const ids of columns.values()) ids.sort(byFocusAnchor);
+
+  const depth = Math.max(0, ...[...columns.keys()].map((column) => Math.abs(column)));
+  if (depth <= 1) return columns;
+
+  const focusRanks = new Map<string, number>();
+  for (const ids of columns.values()) {
+    const anchored = ids.filter((id) => focusAnchors.has(id));
+    anchored.forEach((id, index) => focusRanks.set(id, index));
+  }
+
+  const sweep = (orderedColumns: readonly number[], direction: -1 | 1): void => {
+    const ranks = new Map<string, number>();
+    for (const ids of columns.values()) ids.forEach((id, index) => ranks.set(id, index));
+    for (const column of orderedColumns) {
+      if (column === 0) continue;
+      const ids = columns.get(column);
+      if (ids === undefined || ids.length < 2) continue;
+      const prior = new Map(ids.map((id, index) => [id, index]));
+      const score = (id: string): number => {
+        const candidates = (neighbours.get(id) ?? []).filter((neighbour) => {
+          const neighbourColumn = columnOf.get(neighbour);
+          return neighbourColumn !== undefined &&
+            (direction > 0 ? neighbourColumn < column : neighbourColumn > column);
+        }).map((neighbour) => ranks.get(neighbour) ?? 0);
+        const anchor = focusRanks.get(id);
+        if (anchor !== undefined) candidates.push(anchor);
+        const value = median(candidates);
+        return Number.isNaN(value) ? (prior.get(id) ?? 0) : value;
+      };
+      ids.sort((a, b) => score(a) - score(b) || a.localeCompare(b));
+      ids.forEach((id, index) => ranks.set(id, index));
+    }
+  };
+  const ascending = [...columns.keys()].sort((a, b) => a - b);
+  const descending = [...ascending].reverse();
+  for (let pass = 0; pass < 3; pass += 1) {
+    sweep(ascending, 1);
+    sweep(descending, -1);
+  }
+  return columns;
+}
+
 function sides(data: GraphData, focus: string): Map<string, Side> {
   const side = new Map<string, Side>([[focus, 0]]);
   for (const link of data.links) {
@@ -252,8 +352,10 @@ export function renderGraphD4(
     nodes.sort((a, b) => {
       const ao = threadOrder.get(a.id);
       const bo = threadOrder.get(b.id);
-      if (ao !== undefined || bo !== undefined) return (ao ?? Number.MAX_SAFE_INTEGER) - (bo ?? Number.MAX_SAFE_INTEGER);
-      return (held.get(a.id)?.y ?? 0) - (held.get(b.id)?.y ?? 0) || a.name.localeCompare(b.name);
+      if (ao !== undefined || bo !== undefined) {
+        return (ao ?? Number.MAX_SAFE_INTEGER) - (bo ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id);
+      }
+      return a.id.localeCompare(b.id);
     });
     // El blanco táctil del cable mide 44 px. Dejar menos aire entre páginas
     // produce zonas interactivas superpuestas aunque los trazos aún parezcan
@@ -271,90 +373,68 @@ export function renderGraphD4(
     }
   }
 
-  // Las columnas son la semilla semántica del dibujo, no rieles rígidos. Una
-  // relajación determinista separa las tarjetas en ambas dimensiones y luego
-  // las atrae suavemente hacia su grado original. Así el mapa conserva la
-  // dirección general sin apilar cajas ni depender de una simulación animada.
-  const anchors = new Map([...held].map(([id, position]) => [id, { ...position }]));
-  const movable = data.nodes.filter((node) => !node.central);
-  const columnOf = new Map<string, number>();
-  for (const [column, nodes] of columns) for (const node of nodes) columnOf.set(node.id, column);
-  const nodeById = new Map(data.nodes.map((node) => [node.id, node]));
-  // Los enlaces operan como resortes, pero no deciden por sí solos el orden de
-  // lectura. Acercan verticalmente aquello que se relaciona y corrigen sólo una
-  // fracción de la distancia horizontal; las anclas de grado mantienen el flujo
-  // de izquierda a derecha. La simulación es finita y determinista: no deja un
-  // `requestAnimationFrame` vivo en mapas grandes.
-  for (let pass = 0; pass < 144; pass += 1) {
-    for (const link of data.links) {
-      const sourceNode = nodeById.get(endpoint(link.source));
-      const targetNode = nodeById.get(endpoint(link.target));
-      if (sourceNode === undefined || targetNode === undefined) continue;
-      const source = held.get(sourceNode.id)!;
-      const target = held.get(targetNode.id)!;
-      const sourceColumn = columnOf.get(sourceNode.id) ?? 0;
-      const targetColumn = columnOf.get(targetNode.id) ?? sourceColumn + 1;
-      const direction = Math.sign(targetColumn - sourceColumn) || 1;
-      const desiredX = Math.max(1, Math.abs(targetColumn - sourceColumn)) * columnGap * direction;
-      const xError = (target.x - source.x) - desiredX;
-      const yError = target.y - source.y;
-      const spring = link.kind === 'crossing' ? 0.018 : 0.009;
-      if (!sourceNode.central) {
-        source.x += xError * spring * 0.22;
-        source.y += yError * spring;
-      }
-      if (!targetNode.central) {
-        target.x -= xError * spring * 0.22;
-        target.y -= yError * spring;
-      }
-    }
-    for (let left = 0; left < data.nodes.length; left += 1) {
-      const aNode = data.nodes[left]!;
-      const a = held.get(aNode.id)!;
-      const ad = dims.get(aNode.id)!;
-      for (let right = left + 1; right < data.nodes.length; right += 1) {
-        const bNode = data.nodes[right]!;
-        const b = held.get(bNode.id)!;
-        const bd = dims.get(bNode.id)!;
-        const overlapX = (ad.w + bd.w) / 2 + 34 - Math.abs(b.x - a.x);
-        const overlapY = (ad.h + bd.h) / 2 + nodeGap - Math.abs(b.y - a.y);
-        if (overlapX <= 0 || overlapY <= 0) continue;
-        const separateX = overlapX < overlapY;
-        const amount = (separateX ? overlapX : overlapY) / 2 + 0.5;
-        const sign = separateX
-          ? (b.x === a.x ? (bNode.name.localeCompare(aNode.name) || 1) : Math.sign(b.x - a.x))
-          : (b.y === a.y ? (bNode.name.localeCompare(aNode.name) || 1) : Math.sign(b.y - a.y));
-        if (!aNode.central) {
-          if (separateX) a.x -= sign * amount;
-          else a.y -= sign * amount;
-        }
-        if (!bNode.central) {
-          if (separateX) b.x += sign * amount;
-          else b.y += sign * amount;
-        }
-      }
-    }
-    for (const node of movable) {
-      const position = held.get(node.id)!;
-      const anchor = anchors.get(node.id)!;
-      position.x += (anchor.x - position.x) * 0.048;
-      position.y += (anchor.y - position.y) * 0.012;
+  const lineOffset = (node: GraphNode, link: GraphLink): number => {
+    const dim = dims.get(node.id)!;
+    const lines = projections.get(node.id)!.shown;
+    let index = lines.findIndex((line) =>
+      line.block === link.block &&
+      (link.targetTitle === undefined || line.text.toLocaleLowerCase().includes(link.targetTitle.toLocaleLowerCase())),
+    );
+    if (index < 0) index = Math.max(0, lines.findIndex((line) => line.block === link.block));
+    return -dim.h / 2 + 48 + index * foldedLineHeight + foldedLineHeight / 2;
+  };
+  const incoming = new Map<string, GraphLink[]>();
+  for (const link of data.links) {
+    const target = endpoint(link.target);
+    const links = incoming.get(target) ?? [];
+    links.push(link);
+    incoming.set(target, links);
+  }
+  const targetOffset = (node: GraphNode, link: GraphLink): number => {
+    const links = [...(incoming.get(node.id) ?? [link])].sort((a, b) => {
+      const ay = held.get(endpoint(a.source))?.y ?? 0;
+      const by = held.get(endpoint(b.source))?.y ?? 0;
+      return ay - by || endpoint(a.source).localeCompare(endpoint(b.source));
+    });
+    const index = Math.max(0, links.indexOf(link));
+    const dim = dims.get(node.id)!;
+    const span = Math.max(0, Math.min(dim.h - 24, (links.length - 1) * 18));
+    return links.length < 2 ? 0 : -span / 2 + span * index / (links.length - 1);
+  };
+  const focusNode = data.nodes.find((node) => node.id === focus)!;
+  const anchorValues = new Map<string, number[]>();
+  for (const link of data.links) {
+    const source = endpoint(link.source);
+    const target = endpoint(link.target);
+    if (source === focus && target !== focus) {
+      const values = anchorValues.get(target) ?? [];
+      values.push(lineOffset(focusNode, link));
+      anchorValues.set(target, values);
+    } else if (target === focus && source !== focus) {
+      const values = anchorValues.get(source) ?? [];
+      values.push(targetOffset(focusNode, link));
+      anchorValues.set(source, values);
     }
   }
+  const focusAnchors = new Map([...anchorValues].map(([id, values]) => [id, median(values)]));
+  const orderedColumns = orderD4Columns(
+    new Map([...columns].map(([column, nodes]) => [column, nodes.map((node) => node.id)])),
+    data.links.map((link) => ({ source: endpoint(link.source), target: endpoint(link.target) })),
+    focusAnchors,
+  );
+  const nodeById = new Map(data.nodes.map((node) => [node.id, node]));
+  for (const [column, ids] of orderedColumns) columns.set(column, ids.map((id) => nodeById.get(id)!).filter(Boolean));
 
-  // La relajación sirve para descubrir un orden vertical mejor, no para borrar
-  // las columnas ni para dejar tarjetas montadas. Cerramos el cálculo con un
-  // empaquetado exacto: x vuelve a su grado y cada columna queda compacta,
-  // centrada y sin traslapes, conservando el orden que produjeron los resortes.
-  for (const nodes of columns.values()) {
-    nodes.sort((a, b) => held.get(a.id)!.y - held.get(b.id)!.y || a.name.localeCompare(b.name));
+  // El orden ya expresa las anclas del foco (o los barridos por capas). Ahora
+  // cada columna se empaqueta exactamente: x vuelve a su grado, el foco queda
+  // clavado y ninguna simulación altera el resultado después de dibujarlo.
+  for (const [column, nodes] of columns) {
     const total = nodes.reduce((sum, node) => sum + dims.get(node.id)!.h, 0) +
       Math.max(0, nodes.length - 1) * nodeGap;
     let y = (height - total) / 2;
     for (const node of nodes) {
       const dim = dims.get(node.id)!;
-      const anchor = anchors.get(node.id)!;
-      held.set(node.id, { x: anchor.x, y: y + dim.h / 2 });
+      held.set(node.id, { x: centreX + column * columnGap, y: y + dim.h / 2 });
       y += dim.h + nodeGap;
     }
   }
@@ -542,37 +622,14 @@ export function renderGraphD4(
 
   const lineY = (node: GraphNode, link: GraphLink): number => {
     const pos = held.get(node.id)!;
-    const dim = dims.get(node.id)!;
-    const lines = projections.get(node.id)!.shown;
-    let index = lines.findIndex((line) =>
-      line.block === link.block &&
-      (link.targetTitle === undefined || line.text.toLocaleLowerCase().includes(link.targetTitle.toLocaleLowerCase())),
-    );
-    if (index < 0) index = Math.max(0, lines.findIndex((line) => line.block === link.block));
-    return pos.y - dim.h / 2 + 48 + index * foldedLineHeight + foldedLineHeight / 2;
+    return pos.y + lineOffset(node, link);
   };
-  const incoming = new Map<string, GraphLink[]>();
-  for (const link of data.links) {
-    const target = endpoint(link.target);
-    const links = incoming.get(target) ?? [];
-    links.push(link);
-    incoming.set(target, links);
-  }
   // Varias ramas ya no desembocan en el mismo píxel. Los puertos se reparten
   // en una franja estable de la tarjeta de destino y conservan su orden por la
   // altura de las fuentes, de modo que el abanico reduce cruces al hacer zoom.
   const targetY = (node: GraphNode, link: GraphLink): number => {
-    const links = incoming.get(node.id) ?? [link];
-    links.sort((a, b) => {
-      const ay = held.get(endpoint(a.source))?.y ?? 0;
-      const by = held.get(endpoint(b.source))?.y ?? 0;
-      return ay - by || endpoint(a.source).localeCompare(endpoint(b.source));
-    });
-    const index = Math.max(0, links.indexOf(link));
     const pos = held.get(node.id)!;
-    const dim = dims.get(node.id)!;
-    const span = Math.max(0, Math.min(dim.h - 24, (links.length - 1) * 18));
-    return links.length < 2 ? pos.y : pos.y - span / 2 + span * index / (links.length - 1);
+    return pos.y + targetOffset(node, link);
   };
   const relationCards: RelationCardPosition[] = [];
   const pageRectangles: D4LayoutRect[] = data.nodes.map((node) => {

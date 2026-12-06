@@ -73,8 +73,8 @@ describe('entrada segura a D4', () => {
     assert.equal(reachForGraphViewChange('graph_3d', 'graph_d4', 2), 1);
   });
 
-  it('no impide que dentro de D4 se amplíe ni altera las otras transiciones', () => {
-    assert.equal(reachForGraphViewChange('graph_d4', 'graph_d4', 3), 3);
+  it('conserva D4 en alcance uno sin alterar las otras transiciones', () => {
+    assert.equal(reachForGraphViewChange('graph_d4', 'graph_d4', 3), 1);
     assert.equal(reachForGraphViewChange('graph_d4', 'graph_2d', 2), 2);
     assert.equal(reachForGraphViewChange('graph_2d', 'graph_3d', 3), 3);
   });

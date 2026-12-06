@@ -26,7 +26,12 @@ function configuration(): EmbeddedMapConfig | null {
     if (height === null) return null;
     const camera = value.camera === undefined ? undefined : embeddedMapCamera(value.camera, value.view);
     if (value.camera !== undefined && camera === null) return null;
-    return { ...value, height, ...(camera === undefined ? {} : { camera }) } as EmbeddedMapConfig;
+    return {
+      ...value,
+      reach: value.view === 'd4' ? 1 : value.reach,
+      height,
+      ...(camera === undefined ? {} : { camera }),
+    } as EmbeddedMapConfig;
   } catch {
     return null;
   }
