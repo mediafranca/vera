@@ -166,6 +166,21 @@ describe('suscripción entre VERAs', () => {
     assert.match(main, /procedencia: view\.subscription\.sourceName/);
   });
 
+  it('honra 2D, 3D y D4 también dentro de una réplica federada', () => {
+    const drawing = main.slice(
+      main.indexOf('async function drawFederatedReplicaGraph('),
+      main.indexOf('let federatedEditing'),
+    );
+    assert.match(drawing, /setMapBusy\(true\)/);
+    assert.match(drawing, /await new Promise<void>\(\(resolve\) => window\.requestAnimationFrame/);
+    assert.match(drawing, /workspace\.graphView === 'graph_3d'[\s\S]*renderGraph3D/);
+    assert.match(drawing, /workspace\.graphView === 'graph_d4'[\s\S]*renderGraphD4/);
+    assert.match(drawing, /else \{[\s\S]*renderGraph\(container/);
+    assert.match(drawing, /setMapBusy\(false\)/);
+    assert.match(drawing, /const target = byIdentity\.get\(id\)/);
+    assert.doesNotMatch(drawing, /byTitle\.get\(title\.toLocaleLowerCase/);
+  });
+
   it('resuelve los enlaces dentro de la misma superficie y no por el índice global', () => {
     const surface = [
       { id: 'remote:project', title: 'Proyecto' },

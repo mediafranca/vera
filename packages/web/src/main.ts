@@ -2379,7 +2379,7 @@ async function openFederatedReplica(subscription: string, sourcePageId: string):
       enableFederatedPageEditing(host, view, sourcePage);
     }
     showFederatedConflicts(host, view, sourcePage);
-    drawFederatedReplicaGraph(view, sourcePage);
+    await drawFederatedReplicaGraph(view, sourcePage);
   } catch (error) {
     const failure = document.createElement('p'); failure.className = 'participant-profile-error';
     failure.textContent = error instanceof Error ? error.message : 'No se pudo leer la réplica.';
@@ -2454,15 +2454,24 @@ async function openFederatedTitle(view: FederatedReplicaView, title: string): Pr
   await openFederatedReplica(view.subscription.id, target.id);
 }
 
-function drawFederatedReplicaGraph(
+async function drawFederatedReplicaGraph(
   view: FederatedReplicaView,
   current: FederatedReplicaView['pages'][number],
-): void {
+): Promise<void> {
   if (workspace.layout === 'text_only') return;
   const container = document.querySelector<HTMLElement>('#graph');
   if (container === null) return;
+  const turn = ++graphTurn;
+  setMapBusy(true);
+  try {
+  // La réplica es local y puede empezar a componer antes de que Chromium pinte
+  // el ojo. La misma garantía que el mapa canónico: primero un cuadro visible.
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  if (turn !== graphTurn) return;
+
   const identity = (page: string): string => `federated:${view.subscription.id}:${page}`;
   const byTitle = new Map(view.pages.map((page) => [page.title.toLocaleLowerCase('es'), page]));
+  const byIdentity = new Map(view.pages.map((page) => [identity(page.id), page]));
   const pairs = new Set<string>();
   const links: GraphData['links'] = [];
   const degree = new Map(view.pages.map((page) => [page.id, 0]));
@@ -2490,12 +2499,17 @@ function drawFederatedReplicaGraph(
     nodes: [
       ...view.pages.map((page) => ({
         id: identity(page.id), name: page.title, central: page.id === current.id,
+        distance: page.id === current.id ? 0 : 1,
         degree: degree.get(page.id) ?? 0, blockCount: page.blocks.length,
+        lines: page.blocks.map((block) => ({
+          block: block.id,
+          content: effectiveFederatedContent(view, block),
+        })),
         properties: { procedencia: view.subscription.sourceName, instancia: view.subscription.sourceInstance },
       })),
       {
         id: source, name: view.subscription.sourceName, central: false,
-        degree: view.pages.length, blockCount: 0,
+        distance: 1, degree: view.pages.length, blockCount: 0,
         properties: { instancia: view.subscription.sourceInstance, superficie: view.subscription.sourceSlug },
       },
     ],
@@ -2504,23 +2518,41 @@ function drawFederatedReplicaGraph(
   const controls = container.querySelector<HTMLElement>('#map-controls');
   const trail = container.querySelector<HTMLElement>('#map-trail');
   controls?.remove(); trail?.remove();
-  cleanupGraph3D(); cleanupGraphD4();
-  selectNode(identity(current.id));
-  renderGraph(container, data, (title) => {
-    const target = byTitle.get(title.toLocaleLowerCase('es'));
+  const onClick = (id: string): void => {
+    const target = byIdentity.get(id);
     if (target === undefined) return;
     const route = `/replicas/${encodeURIComponent(view.subscription.id)}/pages/${encodeURIComponent(target.id)}`;
     window.history.pushState({}, '', route);
     void openFederatedReplica(view.subscription.id, target.id).then(() => {
       if (isPhone()) setLayout('text_only');
     });
-  }, {
+  };
+  const settings = {
     dark: workspace.scheme === 'dark', history: [], showEdges: true, showTitles: true,
+    autoRotate: workspace.graphAutoRotate,
     graphBalance: workspace.graphBalance,
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() || 'system-ui, sans-serif',
-  });
-  if (controls !== null) container.append(controls);
-  if (trail !== null) container.append(trail);
+  };
+  try {
+    if (workspace.graphView === 'graph_3d') {
+      cleanupGraphD4();
+      selectNode3D(identity(current.id));
+      renderGraph3D(container, data, onClick, settings);
+    } else if (workspace.graphView === 'graph_d4') {
+      cleanupGraph3D();
+      renderGraphD4(container, data, onClick, settings);
+    } else {
+      cleanupGraph3D(); cleanupGraphD4();
+      selectNode(identity(current.id));
+      renderGraph(container, data, onClick, settings);
+    }
+  } finally {
+    if (controls !== null) container.append(controls);
+    if (trail !== null) container.append(trail);
+  }
+  } finally {
+    if (turn === graphTurn) setMapBusy(false);
+  }
 }
 
 let federatedEditing: AbortController | null = null;
@@ -3722,7 +3754,7 @@ function setMapBusy(working: boolean): void {
 
 async function drawGraph(reach = 1): Promise<void> {
   if (federatedGraphContext !== null) {
-    drawFederatedReplicaGraph(federatedGraphContext.view, federatedGraphContext.current);
+    await drawFederatedReplicaGraph(federatedGraphContext.view, federatedGraphContext.current);
     return;
   }
   const graphFocus = journalMapPage ?? workspace.activePage;
@@ -3735,6 +3767,18 @@ async function drawGraph(reach = 1): Promise<void> {
   setMapBusy(true);
 
   try {
+  /*
+   * Confirmar un cuadro con el ojo trabajando antes de pedir y componer.
+   *
+   * En Desktop el servidor vive en la misma máquina y puede contestar antes de
+   * que el navegador alcance a pintar el cambio de `data-working`. D4 toma
+   * después el hilo principal durante su layout finito: la señal existía en el
+   * DOM, pero la persona veía el mapa anterior inmóvil hasta que todo terminaba.
+   * Un solo cuadro basta para que el estado de trabajo sea visible sin volver
+   * asíncrono ni indeterminista el layout.
+   */
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  if (turn !== graphTurn) return;
 
   /*
    * Las páginas rectoras no necesitan el vecindario del corpus para gobernar:

@@ -44,6 +44,11 @@ describe('carga progresiva del mapa', () => {
     assert.match(main, /eye\.dataset\['working'\] = String\(working\)/);
     assert.match(main, /eye\.setAttribute\('aria-busy', String\(working\)\)/);
     assert.match(draw, /setMapBusy\(true\)/);
+    assert.match(
+      draw,
+      /setMapBusy\(true\)[\s\S]*?await new Promise<void>\(\(resolve\) => window\.requestAnimationFrame/,
+      'el navegador debe pintar la señal antes de que D4 ocupe el hilo con su layout',
+    );
     assert.match(draw, /finally \{[\s\S]*?turn === graphTurn[\s\S]*?setMapBusy\(false\)/);
     assert.match(styles, /#map-panel-toggle\[data-working='true'\][\s\S]*animation: map-eye-working/);
     assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/);
