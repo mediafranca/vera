@@ -2539,6 +2539,10 @@ async function askForNewPage(callbacks: OutlinerCallbacks): Promise<void> {
     toast(`rechazado: ${result.reason}`);
     return;
   }
+  // La página ya existe en el corpus; el índice retenido de este aparato debe
+  // saberlo antes de navegar. De otro modo, volver al enlace que la nombraba
+  // intentaría crearla por segunda vez hasta que terminara el refresco de fondo.
+  callbacks.onPageKnown?.({ id: result.subjectId, title: title.trim() });
   // Una página recién creada desde el buscador de la barra: se llegó a por
   // ella, no siguiendo nada de lo que se estaba leyendo.
   callbacks.onOpen(result.subjectId, 'searched');
