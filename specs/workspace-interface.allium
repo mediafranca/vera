@@ -1819,6 +1819,11 @@ surface VeraWorkspace {
         -- administrativo, y los demás agentes permanecen en Participantes.
         -- Las superficies históricas que ya no gobiernan la instancia tampoco
         -- ocupan un lugar en el menú; su historia permanece en el corpus.
+        -- Toda superficie administrativa que sale del Centro reemplaza el
+        -- rótulo ornamental sobre su título por una ruta de navegación con la
+        -- misma jerarquía tipográfica. La ruta vuelve al Centro y, cuando la
+        -- superficie desciende de otra, enlaza también a su administración
+        -- madre; el último tramo nombra el lugar actual sin fingir otro enlace.
 
     @guarantee ConfigurationIsMadeOfControlsNotProse
         -- Un ajuste se presenta como input, selector, interruptor, casilla,

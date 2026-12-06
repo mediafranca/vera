@@ -28,7 +28,8 @@ describe('superficies especiales', () => {
     assert.doesNotMatch(styles, /#vera-root\.special-surface #view-switch \{ display: none; \}/);
     assert.match(main, /button\.disabled = special && layout !== 'text_only'/);
     assert.match(main, /setSpecialSurface\(true\)/);
-    assert.match(configuration, /Administración operativa/);
+    assert.match(configuration, /Ruta de administración/);
+    assert.match(configuration, /Centro de Vera/);
     assert.match(configuration, /Las páginas del corpus conservan su mapa, procedencia e historia/);
     assert.match(styles, /#vera-root\.special-surface[\s\S]*?--administration-width: 80rem/);
     assert.match(styles, /\.configuration-surface[\s\S]*?width: min\(var\(--administration-width\), calc\(100% - 2rem\)\)/);

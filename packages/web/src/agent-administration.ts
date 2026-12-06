@@ -650,10 +650,11 @@ function territoryPanel(
 }
 
 export async function renderAgentAdministration(host: HTMLElement): Promise<void> {
-  const { root, title, introduction, body } = createConfigurationSurface(host, {
+  const { root, title, breadcrumbCurrent, introduction, body } = createConfigurationSurface(host, {
     title: 'Agente de biblioteca',
     introduction: 'Agente de biblioteca es un oficio singular de esta Vera. Su nombre y sus prácticas son editables; el modelo y el runtime pueden cambiar sin reemplazar su identidad.',
     className: 'agent-administration',
+    section: 'bibliotecario',
   });
   const boundary = root.querySelector<HTMLElement>('.configuration-surface-boundary');
   if (boundary !== null) boundary.textContent = 'Esta administración ocupa una página completa porque no es una página del corpus ni tiene un nodo focal para el mapa. Las páginas constitutivas enlazadas abajo sí conservan mapa, procedencia, historia y edición.';
@@ -681,6 +682,7 @@ export async function renderAgentAdministration(host: HTMLElement): Promise<void
     }
 
     title.textContent = librarianMode ? `${agent.agent.name} · Agente de biblioteca` : `${agent.agent.name} · Agente`;
+    breadcrumbCurrent.textContent = title.textContent;
     introduction.textContent = librarianMode
       ? 'Identidad, constitución, harness, runtime y territorio del único agente de biblioteca activo de esta Vera.'
       : 'Constitución y territorio de este participante agente. El agente de biblioteca se administra en su panel singular.';

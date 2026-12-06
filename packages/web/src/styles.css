@@ -6096,6 +6096,28 @@ body.settings-open #text {
   letter-spacing: .08em;
   text-transform: uppercase;
 }
+.administration-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.administration-breadcrumb li { display: inline-flex; align-items: baseline; gap: .25rem; }
+.administration-breadcrumb li + li::before {
+  content: '›';
+  color: var(--text-dim);
+}
+.administration-breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.administration-breadcrumb a:hover,
+.administration-breadcrumb a:focus-visible { border-bottom-color: currentColor; }
+.administration-breadcrumb [aria-current='page'] { color: var(--accent); }
 .configuration-surface-back {
   flex: 0 0 2.25rem;
 }

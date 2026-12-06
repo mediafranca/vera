@@ -5074,6 +5074,12 @@ function wireTheme(): void {
     }
   };
 
+  document.addEventListener('vera:open-centre', (event) => {
+    const requested = (event as CustomEvent<{ section?: Section }>).detail?.section;
+    if (requested !== undefined) section = requested;
+    openSettings();
+  });
+
   /** Hablar desde la barra conserva el punto de escritura, igual que `/audio`. */
   /*
    * El buscador plegado, en un teléfono.

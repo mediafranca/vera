@@ -7,6 +7,7 @@
 import { api, type CredentialView, type ParticipantProfileView } from './api.ts';
 import { participantActivityPath, participantProfilePath } from './activity-page.ts';
 import { veraAlert, veraConfirm } from './confirm-dialog.ts';
+import { administrationBreadcrumb } from './configuration-surface.ts';
 import { icon } from './icons.ts';
 
 export { participantProfilePath };
@@ -104,9 +105,9 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
 
   const header = document.createElement('header');
   header.className = 'participant-profile-header';
-  const eyebrow = document.createElement('p');
-  eyebrow.className = 'participant-profile-eyebrow';
-  eyebrow.textContent = 'Identidad de sistema';
+  const breadcrumb = administrationBreadcrumb(participantProfileTitle(view.participant.name), 'personas', [
+    { label: 'Participantes', href: '/participantes' },
+  ]);
   const titleLine = document.createElement('div');
   titleLine.className = 'surface-title-line';
   const back = document.createElement('button');
@@ -119,7 +120,7 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
   const explanation = document.createElement('p');
   explanation.className = 'participant-profile-explanation';
   explanation.textContent = 'Identidad operativa de Vera. Esta ficha se deriva del sistema y no se edita como contenido.';
-  header.append(eyebrow, titleLine, explanation);
+  header.append(breadcrumb.nav, titleLine, explanation);
 
   const facts = document.createElement('dl');
   facts.className = 'participant-profile-facts';
