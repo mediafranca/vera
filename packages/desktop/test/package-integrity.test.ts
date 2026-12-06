@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const root = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
   dependencies?: Record<string, string>;
+  scripts?: Record<string, string>;
   build?: {
     asar?: { unpack?: string[] };
     mac?: { universal?: { x64ArchFiles?: string } };
@@ -118,6 +119,13 @@ test('Desktop empaqueta una generación web limpia, no el historial de la PWA', 
     resource.from === 'dist/desktop-web' && resource.to === 'web'
   ));
   assert.match(desktopBuilder, /dist\/desktop-web/);
+});
+
+test('cada paquete nace en un directorio de artefactos vacío', () => {
+  for (const name of ['pack:windows', 'pack:mac', 'pack:linux']) {
+    assert.match(root.scripts?.[name] ?? '', /clean-desktop-output\.mjs release/);
+  }
+  assert.match(root.scripts?.['pack:mac:legacy'] ?? '', /clean-desktop-output\.mjs release-legacy/);
 });
 
 test('un cargador CommonJS distinto no convierte el actualizador en pantalla blanca', () => {
