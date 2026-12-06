@@ -1,8 +1,16 @@
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const outdir = 'dist/desktop';
+const desktopWeb = 'dist/desktop-web';
+const desktopBuild = `${desktopWeb}/build`;
+if (!existsSync(`${desktopWeb}/index.html`) || !existsSync(desktopBuild)) {
+  throw new Error('falta la generación web limpia de Desktop');
+}
+if (!readdirSync(desktopBuild).some((name) => /^renderD4-.*\.js$/.test(name))) {
+  throw new Error('la generación web de Desktop no contiene el lente D4');
+}
 const legacySqlite = process.env['VERA_LEGACY_SQLITE'] === '1';
 const target = process.env['VERA_DESKTOP_NODE_TARGET'] ?? 'node24';
 const legacySqlitePath = fileURLToPath(new URL('./sqlite-legacy.mjs', import.meta.url));

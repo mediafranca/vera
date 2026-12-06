@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { listPackage } from '@electron/asar';
 
@@ -36,6 +36,20 @@ for (const archive of archives) {
       `${archive} no contiene el puente y todos los binarios nativos de @napi-rs/canvas` +
       (missing.length === 0 ? '' : `: faltan ${missing.join(', ')}`),
     );
+  }
+  const webRoot = join(archive, '..', 'web');
+  const buildRoot = join(webRoot, 'build');
+  const packagedBuild = existsSync(buildRoot) ? readdirSync(buildRoot) : [];
+  const currentMain = packagedBuild.filter((name) => /^main-.*\.js$/.test(name));
+  const currentD4 = packagedBuild.filter((name) => /^renderD4-.*\.js$/.test(name));
+  if (currentMain.length !== 1 || currentD4.length !== 1) {
+    throw new Error(
+      `${archive} debe llevar una sola generación web: main=${currentMain.length}, D4=${currentD4.length}`,
+    );
+  }
+  const index = readFileSync(join(webRoot, 'index.html'), 'utf8');
+  if (!index.includes(`/build/${currentMain[0]}`)) {
+    throw new Error(`${archive} no enlaza la generación main empaquetada`);
   }
   process.stdout.write(`Paquete Desktop cerrado: ${archive}\n`);
 }

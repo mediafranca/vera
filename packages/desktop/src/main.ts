@@ -23,6 +23,7 @@ import { appendDiagnostic } from '../../server/src/diagnostics.ts';
 import {
   inspectLibrary, migrateLibrary, readLibrarySelection, uniqueLibraries, writeLibrarySelection,
 } from './library-location.ts';
+import { desktopEntryUrl } from './entry-url.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -621,7 +622,7 @@ async function startVera(initialPath = '/'): Promise<void> {
     });
     conecta.start();
   }
-  await window?.loadURL(`${LOCAL_VERA_URL}${initialPath}`);
+  await window?.loadURL(desktopEntryUrl(LOCAL_VERA_URL, initialPath, app.getVersion()));
 }
 
 async function closeVera(): Promise<void> {

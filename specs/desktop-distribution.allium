@@ -37,6 +37,17 @@ contract DesktopUpdateSafety {
         -- de su plataforma. Una capacidad secundaria como importar PDF se carga
         -- cuando se usa y nunca puede impedir abrir una biblioteca existente.
 
+    @invariant PackagedWebGenerationIsClosed
+        -- El paquete lleva una sola generación web autoconsistente. El historial
+        -- de assets con huella que conserva el servidor para una PWA ya abierta
+        -- no viaja al instalador como generaciones ejecutables alternativas.
+
+    @invariant DesktopLaunchesItsPackagedGeneration
+        -- Al arrancar una versión instalada, la primera navegación pide
+        -- explícitamente el armazón incluido en esa versión y no acepta como
+        -- vigente un index.html retenido por el service worker de una versión
+        -- anterior. Las preferencias de lectura sobreviven; el código no.
+
     @invariant FailedReplacementKeepsLastWorkingProgramRecoverable
         -- Si la prueba posterior al reinicio falla, la última versión operativa
         -- sigue disponible para recuperar el servicio sin tocar la memoria ni

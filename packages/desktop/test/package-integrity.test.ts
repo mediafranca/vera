@@ -29,11 +29,16 @@ const desktopBuilder = readFileSync(
   'utf8',
 );
 const desktopMain = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const desktopEntry = readFileSync(new URL('../src/entry-url.ts', import.meta.url), 'utf8');
 const preload = readFileSync(new URL('../src/preload.ts', import.meta.url), 'utf8');
 const desktopWorkflow = readFileSync(
   new URL('../../../.github/workflows/desktop.yml', import.meta.url),
   'utf8',
 );
+const webPackage = JSON.parse(readFileSync(
+  new URL('../../web/package.json', import.meta.url),
+  'utf8',
+)) as { scripts?: Record<string, string> };
 
 test('Desktop lleva el canvas nativo que PDF.js resuelve en ejecución', () => {
   assert.equal(root.dependencies?.['@napi-rs/canvas'], '0.1.80');
@@ -100,6 +105,19 @@ test('Desktop observa su MCP local y la disponibilidad del relay comunitario', (
   assert.match(desktopMain, /mcpStatusOrigin:\s*LOCAL_VERA_URL/);
   assert.match(desktopMain, /conectaHealthUrl:\s*VERA_CONECTA_HEALTH_URL/);
   assert.match(desktopMain, /https:\/\/conecta\.mediafranca\.net\/health/);
+});
+
+test('Desktop arranca el armazón empaquetado de su propia versión', () => {
+  assert.match(desktopMain, /desktopEntryUrl\(LOCAL_VERA_URL, initialPath, app\.getVersion\(\)\)/);
+  assert.match(desktopEntry, /searchParams\.set\('fresh', version\)/);
+});
+
+test('Desktop empaqueta una generación web limpia, no el historial de la PWA', () => {
+  assert.equal(webPackage.scripts?.['build:desktop'], 'vite build --outDir ../../dist/desktop-web --emptyOutDir');
+  assert.ok(root.build?.extraResources?.some((resource) =>
+    resource.from === 'dist/desktop-web' && resource.to === 'web'
+  ));
+  assert.match(desktopBuilder, /dist\/desktop-web/);
 });
 
 test('un cargador CommonJS distinto no convierte el actualizador en pantalla blanca', () => {
