@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layoutD4Rectangles, type D4LayoutRect } from '../src/graph/renderD4.ts';
+import {
+  layoutD4Rectangles,
+  orderD4Columns,
+  type D4LayoutRect,
+} from '../src/graph/renderD4.ts';
 
 const renderer = readFileSync(new URL('../src/graph/renderD4.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -104,16 +108,48 @@ describe('interacción de D4', () => {
     assert.match(styles, /\.d4-branch\.editable-hover/);
   });
 
-  it('relaja las columnas como anclas blandas y evita colisiones entre tarjetas', () => {
-    assert.match(renderer, /const anchors = new Map/);
-    assert.match(renderer, /for \(let pass = 0; pass < 144; pass \+= 1\)/);
-    assert.match(renderer, /const spring = link\.kind === 'crossing' \? 0\.018 : 0\.009/);
-    assert.match(renderer, /const desiredX =/);
-    assert.match(renderer, /const overlapX =/);
-    assert.match(renderer, /const overlapY =/);
-    assert.match(renderer, /position\.x \+= \(anchor\.x - position\.x\) \* 0\.048/);
-    assert.match(renderer, /for \(const nodes of columns\.values\(\)\)/);
-    assert.match(renderer, /held\.set\(node\.id, \{ x: anchor\.x, y: y \+ dim\.h \/ 2 \}\)/);
+  it('ordena las columnas antes del empaque sin una simulación de resortes', () => {
+    assert.match(renderer, /const orderedColumns = orderD4Columns/);
+    assert.match(renderer, /for \(const \[column, nodes\] of columns\)/);
+    assert.match(renderer, /held\.set\(node\.id, \{ x: centreX \+ column \* columnGap, y: y \+ dim\.h \/ 2 \}\)/);
+    assert.doesNotMatch(renderer, /for \(let pass = 0; pass < 144; pass \+= 1\)/);
+    assert.doesNotMatch(renderer, /const spring = link\.kind/);
+  });
+
+  it('hace monótono el anillo inmediato según los puertos del foco', () => {
+    const columns = new Map<number, string[]>([
+      [-1, ['in-b', 'in-a']],
+      [0, ['focus']],
+      [1, ['out-c', 'out-a', 'out-b']],
+    ]);
+    const ordered = orderD4Columns(columns, [
+      { source: 'in-a', target: 'focus' },
+      { source: 'in-b', target: 'focus' },
+      { source: 'focus', target: 'out-a' },
+      { source: 'focus', target: 'out-b' },
+      { source: 'focus', target: 'out-c' },
+    ], new Map([
+      ['in-a', 30], ['in-b', 10],
+      ['out-a', 40], ['out-b', 20], ['out-c', 20],
+    ]));
+    assert.deepEqual(ordered.get(-1), ['in-b', 'in-a']);
+    assert.deepEqual(ordered.get(1), ['out-b', 'out-c', 'out-a']);
+  });
+
+  it('aplica barridos deterministas en capas hondas sin depender del orden de entrada', () => {
+    const edges = [
+      { source: 'focus', target: 'a' }, { source: 'focus', target: 'b' },
+      { source: 'a', target: 'z' }, { source: 'b', target: 'y' },
+    ];
+    const first = orderD4Columns(new Map([
+      [0, ['focus']], [1, ['b', 'a']], [2, ['y', 'z']],
+    ]), edges, new Map([['a', 10], ['b', 30]]));
+    const second = orderD4Columns(new Map([
+      [2, ['z', 'y']], [1, ['a', 'b']], [0, ['focus']],
+    ]), [...edges].reverse(), new Map([['b', 30], ['a', 10]]));
+    assert.deepEqual([...first], [...second]);
+    assert.deepEqual(first.get(1), ['a', 'b']);
+    assert.deepEqual(first.get(2), ['z', 'y']);
   });
 
   it('reutiliza la conectiva de una pareja al pulsar su enlace gris', () => {

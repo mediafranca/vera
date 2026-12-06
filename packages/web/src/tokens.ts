@@ -432,15 +432,15 @@ export type GraphViewMode = 'graph_2d' | 'graph_3d' | 'graph_d4';
  *
  * Es una frontera de coste y no una preferencia de presentación: una consulta
  * que era razonable en 2D o 3D puede ser demasiado pesada al componer todas las
- * columnas y conectivas de D4. Una vez entregado el primer anillo, la persona
- * conserva el control y puede ampliar el alcance normalmente.
+ * columnas y conectivas de D4. Navegar recentra el foco y entrega otro primer
+ * anillo; D4 no acumula profundidad mediante un control de alcance.
  */
 export function reachForGraphViewChange(
   from: GraphViewMode,
   to: GraphViewMode,
   reach: number,
 ): number {
-  return to === 'graph_d4' && from !== 'graph_d4' ? 1 : reach;
+  return to === 'graph_d4' ? 1 : reach;
 }
 
 /**

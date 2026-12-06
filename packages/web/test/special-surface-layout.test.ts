@@ -191,6 +191,8 @@ describe('superficies especiales', () => {
 
   it('entra a D4 con alcance uno antes de dibujarlo', () => {
     assert.match(main, /reachForGraphViewChange\(workspace\.graphView, view, workspace\.depth\)/);
+    assert.match(main, /workspace\.graphView === 'graph_d4' && workspace\.depth !== 1/);
+    assert.match(main, /\$\('#map-reach-field'\)\.hidden = workspace\.graphView === 'graph_d4'/);
     assert.match(main, /setGraphReach\(reach, false\)[\s\S]*?applyLayout\(\)/);
     assert.match(main, /\[data-view\][\s\S]*?setGraphView\(button\.dataset\['view'\] as GraphViewMode\)/);
   });
@@ -199,6 +201,7 @@ describe('superficies especiales', () => {
     assert.match(embeddedMap, /fetch\('\/pages'\)/);
     assert.match(embeddedMap, /one\.title\.toLocaleLowerCase\(\) === wanted/);
     assert.match(embeddedMap, /void draw\(1\)/);
+    assert.match(embeddedMap, /reach: value\.view === 'd4' \? 1 : value\.reach/);
     assert.match(embeddedMap, /reach < config\.reach/);
     assert.match(embeddedMap, /requestAnimationFrame\(\(\) => void draw\(reach \+ 1\)\)/);
     assert.match(embeddedMap, /autoRotate: config\.view === '3d' && config\.rotate/);

@@ -258,7 +258,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'mapa',
     hint: 'mapa 2D, 3D o D4 centrado en una página',
-    inserts: '```mapa\npágina: [[]]\nvista: 2D\nalcance: 2\nrotación: no\nalto: 640\n```',
+    inserts: '```mapa\npágina: [[]]\nvista: 2D\nalcance: 1\nrotación: no\nalto: 640\n```',
     caret: 20,
   },
   { name: 'svg', hint: 'SVG aislado para ilustraciones', inserts: '```svg\n<svg viewBox="0 0 800 600" role="img" aria-label="">\n\n</svg>\n```', caret: 67 },

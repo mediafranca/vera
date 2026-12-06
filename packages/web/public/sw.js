@@ -47,7 +47,9 @@
 // una captura con títulos separados de sus recintos hizo visible esa retención.
 // v16 retira la ruta viewBox de iPad: al cambiar el espacio bajo dos dedos,
 // realimentaba el pinch y podía dejar el HTML compuesto fuera de sus recintos.
-const SHELL = 'vera-shell-v16';
+// v17 fija D4 como anillo ego-céntrico y reemplaza el orden por resortes por
+// capas deterministas; controles y geometría deben renovarse juntos.
+const SHELL = 'vera-shell-v17';
 const ASSETS = [
   '/',
   '/map-frame.html',

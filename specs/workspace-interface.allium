@@ -2170,14 +2170,21 @@ surface VeraWorkspace {
         -- a change to the graph.
 
     @guarantee D4RelaxesColumnsWithoutErasingDirection
-        -- Degree columns are the starting anchors of D4 rather than immovable
-        -- rails. The drawing may relax pages away from those anchors to keep
-        -- their reading cards from colliding, while a gentle attraction retains
-        -- the neighbourhood's broad dendritic order.
+        -- D4 is an ego-centred view: it requests and exposes exactly the first
+        -- neighbourhood ring. Selecting a neighbouring page recentres that
+        -- same one-ring view instead of accumulating a deeper graph.
         --
-        -- Every directed relation carries its own arrow, so its sense remains
-        -- explicit even where the relaxed geometry no longer reads simply as
-        -- left relates toward right.
+        -- Degree columns are semantic rails. Before exact packing, the two
+        -- lateral columns are ordered by the attachment height of each branch
+        -- on the focus, so the visible fan is monotone rather than a broom of
+        -- crossings. If a deeper graph is supplied by an older or embedded
+        -- caller, a finite sequence of alternating median/barycentre sweeps
+        -- orders every layer with identity as the stable tie-breaker.
+        --
+        -- The focus remains fixed, every page returns to the x coordinate of
+        -- its signed degree and the existing rectangle layout moves only
+        -- relation cards and editors. Every directed relation retains its own
+        -- arrow, so ordering never erases its sense.
 
     @guarantee D4NeverRemovesItsWayOut
         -- D4 may redraw itself while a relation opens, closes or changes, but

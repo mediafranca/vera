@@ -620,6 +620,7 @@ function setSpecialSurface(active: boolean): void {
 // ---------------------------------------------------------------------------
 
 function applyLayout(): void {
+  if (workspace.graphView === 'graph_d4' && workspace.depth !== 1) setGraphReach(1, false);
   const root = $('#vera-root');
   // @invariant SinglePaneOnNarrowScreens: en un teléfono nunca hay vista dividida.
   const effective: WorkspaceLayout =
@@ -633,6 +634,7 @@ function applyLayout(): void {
     button.setAttribute('aria-pressed', String(button.dataset['view'] === workspace.graphView));
   }
   $('#map-auto-rotate-field').hidden = workspace.graphView !== 'graph_3d';
+  $('#map-reach-field').hidden = workspace.graphView === 'graph_d4';
   $('#map-lens-field').hidden = workspace.graphView === 'graph_d4';
   $('#map-reorganize').hidden = workspace.graphView === 'graph_d4';
   const lens = $<HTMLInputElement>('#map-lens');
@@ -660,7 +662,9 @@ function showGraphReach(): void {
 }
 
 function setGraphReach(reach: number, redraw = true): void {
-  const next = Math.min(REACH_MAX, Math.max(REACH_MIN, reach));
+  const next = workspace.graphView === 'graph_d4'
+    ? 1
+    : Math.min(REACH_MAX, Math.max(REACH_MIN, reach));
   if (next === workspace.depth) {
     showGraphReach();
     return;
