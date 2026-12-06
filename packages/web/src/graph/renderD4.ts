@@ -46,6 +46,7 @@ interface RelationActions {
 interface RelationCardPosition extends D4LayoutRect {
   link: GraphLink;
   source: GraphNode;
+  dense: boolean;
 }
 
 /** La conectiva es una sola entidad aunque el mapa la alcance desde el otro extremo. */
@@ -64,6 +65,9 @@ export interface D4LayoutRect {
   y: number;
   anchorX: number;
   anchorY: number;
+  /** Posición deliberada; el ancla puede seguir siendo el cable real. */
+  homeX?: number;
+  homeY?: number;
   width: number;
   height: number;
   fixed: boolean;
@@ -117,8 +121,8 @@ export function layoutD4Rectangles(
     const moved = separate();
     for (const rectangle of ordered) {
       if (rectangle.fixed) continue;
-      rectangle.x += (rectangle.anchorX - rectangle.x) * 0.045;
-      rectangle.y += (rectangle.anchorY - rectangle.y) * 0.045;
+      rectangle.x += ((rectangle.homeX ?? rectangle.anchorX) - rectangle.x) * 0.045;
+      rectangle.y += ((rectangle.homeY ?? rectangle.anchorY) - rectangle.y) * 0.045;
     }
     if (!moved && pass > 5) break;
   }
@@ -175,6 +179,68 @@ const nodeGap = 14;
 export interface D4OrderingEdge {
   source: string;
   target: string;
+}
+
+export interface D4EdgeRoute {
+  path: string;
+  midpoint: { x: number; y: number };
+}
+
+export interface D4RelationDensity {
+  id: string;
+  channel: string;
+  label: string | null | undefined;
+}
+
+/** Sólo los canales con más de cinco relaciones nombradas se repliegan. */
+export function denseD4RelationIds(
+  relations: readonly D4RelationDensity[],
+  threshold = 5,
+): Set<string> {
+  const byChannel = new Map<string, Set<string>>();
+  for (const relation of relations) {
+    if (!relation.label?.trim()) continue;
+    const ids = byChannel.get(relation.channel) ?? new Set<string>();
+    ids.add(relation.id);
+    byChannel.set(relation.channel, ids);
+  }
+  const dense = new Set<string>();
+  for (const ids of byChannel.values()) {
+    if (ids.size <= threshold) continue;
+    for (const id of ids) dense.add(id);
+  }
+  return dense;
+}
+
+/** Ruta finita cuyo punto medio es también el ancla canónica de su tarjeta. */
+export function routeD4Edge(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  tension: number,
+  straight = false,
+): D4EdgeRoute {
+  if (straight) {
+    return {
+      path: `M${x1},${y1} L${x2},${y2}`,
+      midpoint: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 },
+    };
+  }
+  const forward = x1 <= x2;
+  const control1 = x1 + (forward ? tension : -tension);
+  const control2 = x2 - (forward ? tension : -tension);
+  // Bézier cúbica en t=.5. Aunque la curva vigente es simétrica, evaluar el
+  // punto evita que una futura ruta cambie y la tarjeta conserve una fórmula
+  // paralela que ya no describa su cable.
+  const midpoint = {
+    x: (x1 + 3 * control1 + 3 * control2 + x2) / 8,
+    y: (y1 + 3 * y1 + 3 * y2 + y2) / 8,
+  };
+  return {
+    path: `M${x1},${y1} C${control1},${y1} ${control2},${y2} ${x2},${y2}`,
+    midpoint,
+  };
 }
 
 function median(values: readonly number[]): number {
@@ -321,16 +387,26 @@ export function renderGraphD4(
   const columnGap = Math.max(680, Math.min(980, width * 0.62));
   const boxWidth = Math.max(300, Math.min(440, columnGap - 300));
   const thread = options.thread ?? null;
+  // El servidor entrega el subgrafo inducido del vecindario. En alcance uno
+  // eso incluye relaciones laterales entre dos vecinos y contradice la vista
+  // ego-céntrica: esas aristas no tocan el foco y vuelven a formar la escoba
+  // que el anillo inmediato debía retirar. D4 conserva sólo los radios; al
+  // recentrar cualquiera de sus extremos, la relación vuelve a aparecer.
+  const egoCentred = thread === null && data.nodes.every((node) => (node.distance ?? 0) <= 1);
+  const visibleLinks = egoCentred
+    ? data.links.filter((link) => endpoint(link.source) === focus || endpoint(link.target) === focus)
+    : data.links;
+  const visibleData: GraphData = { ...data, links: visibleLinks };
   const focusedLink = focusedRelation === null
     ? undefined
-    : data.links.find((link) => link.kind === 'crossing' && link.crossing === focusedRelation);
+    : visibleLinks.find((link) => link.kind === 'crossing' && link.crossing === focusedRelation);
   if (focusedRelation !== null && focusedLink === undefined) focusedRelation = null;
   const threadOrder = new Map<string, number>();
   for (const stop of thread?.stops ?? []) {
     if (stop.page !== null && !threadOrder.has(stop.page)) threadOrder.set(stop.page, stop.ordinal);
   }
-  const side = sides(data, focus);
-  const projections = new Map(data.nodes.map((node) => [node.id, projectedSentences(node, data)]));
+  const side = sides(visibleData, focus);
+  const projections = new Map(data.nodes.map((node) => [node.id, projectedSentences(node, visibleData)]));
   const dims = new Map<string, { w: number; h: number }>();
   for (const node of data.nodes) {
     const projection = projections.get(node.id)!;
@@ -384,7 +460,7 @@ export function renderGraphD4(
     return -dim.h / 2 + 48 + index * foldedLineHeight + foldedLineHeight / 2;
   };
   const incoming = new Map<string, GraphLink[]>();
-  for (const link of data.links) {
+  for (const link of visibleLinks) {
     const target = endpoint(link.target);
     const links = incoming.get(target) ?? [];
     links.push(link);
@@ -403,7 +479,7 @@ export function renderGraphD4(
   };
   const focusNode = data.nodes.find((node) => node.id === focus)!;
   const anchorValues = new Map<string, number[]>();
-  for (const link of data.links) {
+  for (const link of visibleLinks) {
     const source = endpoint(link.source);
     const target = endpoint(link.target);
     if (source === focus && target !== focus) {
@@ -419,7 +495,7 @@ export function renderGraphD4(
   const focusAnchors = new Map([...anchorValues].map(([id, values]) => [id, median(values)]));
   const orderedColumns = orderD4Columns(
     new Map([...columns].map(([column, nodes]) => [column, nodes.map((node) => node.id)])),
-    data.links.map((link) => ({ source: endpoint(link.source), target: endpoint(link.target) })),
+    visibleLinks.map((link) => ({ source: endpoint(link.source), target: endpoint(link.target) })),
     focusAnchors,
   );
   const nodeById = new Map(data.nodes.map((node) => [node.id, node]));
@@ -567,8 +643,8 @@ export function renderGraphD4(
         gesture.moved = true;
         event.preventDefault(); event.stopPropagation();
         const [x, y] = worldPoint(event);
-        rectangle.anchorX = rectangle.x = x + gesture.dx;
-        rectangle.anchorY = rectangle.y = y + gesture.dy;
+        rectangle.homeX = rectangle.x = x + gesture.dx;
+        rectangle.homeY = rectangle.y = y + gesture.dy;
         remember?.(); redraw();
       })
       .on('pointerup.d4-drag pointercancel.d4-drag', (event: PointerEvent) => {
@@ -652,8 +728,8 @@ export function renderGraphD4(
   }>();
   const placeRelationCards = (editor?: D4LayoutRect): void => {
     for (const relation of relationCards) {
-      relation.x = relation.anchorX;
-      relation.y = relation.anchorY;
+      relation.x = relation.homeX ?? relation.anchorX;
+      relation.y = relation.homeY ?? relation.anchorY;
     }
     const rectangles: D4LayoutRect[] = [...pageRectangles, ...relationCards];
     if (editor !== undefined) rectangles.push(editor);
@@ -673,7 +749,19 @@ export function renderGraphD4(
     }
     positionViewportCards();
   };
-  for (const link of data.links) {
+  const columnOf = new Map<string, number>();
+  for (const [column, nodes] of columns) for (const node of nodes) columnOf.set(node.id, column);
+  const denseRelations = denseD4RelationIds(visibleLinks.flatMap((link) => {
+    if (link.kind !== 'crossing' || link.crossing === undefined) return [];
+    const sourceColumn = columnOf.get(endpoint(link.source)) ?? 0;
+    const targetColumn = columnOf.get(endpoint(link.target)) ?? 0;
+    return [{
+      id: link.crossing,
+      channel: `${Math.min(sourceColumn, targetColumn)}:${Math.max(sourceColumn, targetColumn)}`,
+      label: link.label,
+    }];
+  }));
+  for (const link of visibleLinks) {
     const source = data.nodes.find((node) => node.id === endpoint(link.source));
     const target = data.nodes.find((node) => node.id === endpoint(link.target));
     if (source === undefined || target === undefined) continue;
@@ -689,9 +777,10 @@ export function renderGraphD4(
     const y1 = lineY(source, link);
     const y2 = targetY(target, link);
     const tension = Math.max(90, Math.abs(x2 - x1) * 0.46);
-    const route = isFocused
-      ? `M${x1},${height / 2} L${x2},${height / 2}`
-      : `M${x1},${y1} C${x1 + (forward ? tension : -tension)},${y1} ${x2 - (forward ? tension : -tension)},${y2} ${x2},${y2}`;
+    const routed = isFocused
+      ? routeD4Edge(x1, height / 2, x2, height / 2, 0, true)
+      : routeD4Edge(x1, y1, x2, y2, tension);
+    const route = routed.path;
     const path = world.append('path')
       .attr('class', `d4-branch ${link.kind ?? 'reference'}${isFocused ? ' focused' : focusedLink === undefined ? '' : ' context'}`)
       .attr('d', route);
@@ -701,15 +790,15 @@ export function renderGraphD4(
       // Una referencia y su conectiva pueden llegar como dos aristas derivadas
       // de la misma pareja. Pulsar la gris debe abrir la conectiva existente,
       // no intentar crear un duplicado que el dominio rechaza correctamente.
-      let crossing = link.crossing ?? crossingBetween(data, source.id, target.id)?.crossing;
+      let crossing = link.crossing ?? crossingBetween(visibleData, source.id, target.id)?.crossing;
       if (crossing === undefined && options.relations?.createRelation !== undefined) {
         // Una conectiva no puede existir vacía. El toque sólo abre el lugar de
         // escritura; el acto canónico nace al decir qué relación hay.
         svg.selectAll('.d4-relation-draft-card').remove();
         const draft = world.append('foreignObject')
           .attr('class', 'd4-relation-draft-card')
-          .attr('x', (x1 + x2) / 2 - 180)
-          .attr('y', (y1 + y2) / 2 - 64)
+          .attr('x', routed.midpoint.x - 180)
+          .attr('y', routed.midpoint.y - 64)
           .attr('width', 360)
           .attr('height', 128)
           .style('overflow', 'visible');
@@ -738,10 +827,12 @@ export function renderGraphD4(
         const draftHeight = Math.max(128, article.node()?.scrollHeight ?? 128);
         const draftRectangle: D4LayoutRect = {
           id: `editor:${source.id}:${target.id}`,
-          x: (x1 + x2) / 2,
-          y: (y1 + y2) / 2,
-          anchorX: (x1 + x2) / 2,
-          anchorY: (y1 + y2) / 2,
+          x: routed.midpoint.x,
+          y: routed.midpoint.y,
+          anchorX: routed.midpoint.x,
+          anchorY: routed.midpoint.y,
+          homeX: routed.midpoint.x,
+          homeY: routed.midpoint.y,
           width: draftWidth,
           height: draftHeight,
           fixed: false,
@@ -780,8 +871,8 @@ export function renderGraphD4(
           activeDraftObserver?.disconnect();
           activeDraftObserver = null;
           relationOffsets.set(crossing, {
-            x: draftRectangle.anchorX - (x1 + x2) / 2,
-            y: draftRectangle.anchorY - (y1 + y2) / 2,
+            x: (draftRectangle.homeX ?? draftRectangle.anchorX) - routed.midpoint.x,
+            y: (draftRectangle.homeY ?? draftRectangle.anchorY) - routed.midpoint.y,
           });
           focusedRelation = crossing;
           openRelations.clear();
@@ -827,28 +918,30 @@ export function renderGraphD4(
         (focusedLink === undefined || link.crossing === focusedRelation)) {
       const expanded = openRelations.has(link.crossing);
       const blocks = link.blocks ?? [];
+      const dense = denseRelations.has(link.crossing);
       const relationWidth = expanded
         ? (focusedLink === undefined ? 360 : Math.max(300, Math.min(420, width - boxWidth * 2 - 72)))
-        : 190;
+        : dense ? branchHitWidth : 190;
       const relationHeight = expanded
         ? Math.min(height * 0.8, Math.max(118, 76 + blocks.length * 48))
-        : 36;
-      const cableX = (x1 + x2) / 2;
-      const cableY = isFocused ? height / 2 : (y1 + y2) / 2;
+        : dense ? branchHitWidth : 36;
+      const cableX = routed.midpoint.x;
+      const cableY = routed.midpoint.y;
       const offset = relationOffsets.get(link.crossing) ?? { x: 0, y: 0 };
-      const anchorX = cableX + offset.x;
-      const anchorY = cableY + offset.y;
       relationCards.push({
         id: `relation:${link.crossing}`,
         link,
         source,
-        x: anchorX,
-        y: anchorY,
-        anchorX,
-        anchorY,
+        x: cableX + offset.x,
+        y: cableY + offset.y,
+        anchorX: cableX,
+        anchorY: cableY,
+        homeX: cableX + offset.x,
+        homeY: cableY + offset.y,
         width: relationWidth,
         height: relationHeight,
         fixed: false,
+        dense,
       });
     }
   }
@@ -1037,18 +1130,19 @@ export function renderGraphD4(
     const crossing = link.crossing!;
     if (focusedLink !== undefined && crossing !== focusedRelation) continue;
     const expanded = openRelations.has(crossing);
+    const compact = relation.dense && !expanded;
     const blocks = link.blocks ?? [];
     const relationWidth = relation.width;
     const relationHeight = relation.height;
     const foreign = world.append('foreignObject')
-      .attr('class', `d4-relation-card${expanded ? ' expanded' : ''}`)
+      .attr('class', `d4-relation-card${expanded ? ' expanded' : ''}${compact ? ' compact' : ''}`)
       .attr('x', x - relationWidth / 2)
       .attr('y', y - relationHeight / 2)
       .attr('width', relationWidth)
       .attr('height', relationHeight)
       .style('overflow', 'visible');
     const card = foreign.append<HTMLElement>('xhtml:article')
-      .attr('class', `d4-relation${expanded ? ' expanded' : ''}`)
+      .attr('class', `d4-relation${expanded ? ' expanded' : ''}${compact ? ' compact' : ''}`)
       .style('width', `${relationWidth}px`)
       .style('height', `${relationHeight}px`)
       .style('transform-origin', '0 0')
@@ -1076,14 +1170,19 @@ export function renderGraphD4(
     const stopMapGesture = (event: Event): void => event.stopPropagation();
     card.on('pointerdown', stopMapGesture).on('wheel', stopMapGesture);
     const head = card.append('header');
-    const cableX = relation.anchorX - (relationOffsets.get(crossing)?.x ?? 0);
-    const cableY = relation.anchorY - (relationOffsets.get(crossing)?.y ?? 0);
+    const cableX = relation.anchorX;
+    const cableY = relation.anchorY;
     makeCardDraggable(head, relation, () => placeRelationCards(), () => {
-      relationOffsets.set(crossing, { x: relation.anchorX - cableX, y: relation.anchorY - cableY });
+      relationOffsets.set(crossing, {
+        x: (relation.homeX ?? relation.x) - cableX,
+        y: (relation.homeY ?? relation.y) - cableY,
+      });
     });
+    const compactLabel = link.label?.trim() || 'relación';
     head.append('button')
       .attr('type', 'button')
       .attr('class', 'd4-relation-title')
+      .attr('aria-label', compact ? `Abrir relación: ${compactLabel}` : null)
       .attr('aria-expanded', String(expanded))
       .on('click', (event: MouseEvent) => {
         event.stopPropagation();
@@ -1098,7 +1197,7 @@ export function renderGraphD4(
         }
         renderGraphD4(container, data, onClickPage, options);
       })
-      .text(link.label?.trim() || 'relación');
+      .text(compactLabel);
     if (!expanded) continue;
     head.append('span').attr('class', 'd4-relation-direction').text(`${source.name} → ${link.targetTitle ?? ''}`);
     const type = card.append<HTMLSelectElement>('select')
