@@ -119,6 +119,8 @@ test('Desktop empaqueta una generación web limpia, no el historial de la PWA', 
     resource.from === 'dist/desktop-web' && resource.to === 'web'
   ));
   assert.match(desktopBuilder, /dist\/desktop-web/);
+  assert.match(packageVerifier, /filesBelow\('dist\/desktop-web'\)/);
+  assert.match(packageVerifier, /no contiene exactamente la generación web vigente/);
 });
 
 test('cada paquete nace en un directorio de artefactos vacío', () => {

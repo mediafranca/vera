@@ -3,6 +3,16 @@ import { join } from 'node:path';
 import { listPackage } from '@electron/asar';
 
 const archives = [];
+const filesBelow = (directory, root = directory) => {
+  const files = [];
+  if (!existsSync(directory)) return files;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...filesBelow(path, root));
+    else files.push(path.slice(root.length + 1).replaceAll('\\', '/'));
+  }
+  return files.sort();
+};
 const visit = (directory) => {
   if (!existsSync(directory)) return;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -39,6 +49,19 @@ for (const archive of archives) {
   }
   const webRoot = join(archive, '..', 'web');
   const buildRoot = join(webRoot, 'build');
+  const expectedWeb = filesBelow('dist/desktop-web');
+  const packagedWeb = filesBelow(webRoot);
+  if (JSON.stringify(packagedWeb) !== JSON.stringify(expectedWeb)) {
+    const expected = new Set(expectedWeb);
+    const packaged = new Set(packagedWeb);
+    const extra = packagedWeb.filter((path) => !expected.has(path));
+    const missingWeb = expectedWeb.filter((path) => !packaged.has(path));
+    throw new Error(
+      `${archive} no contiene exactamente la generación web vigente` +
+      `; sobran=${extra.join(',') || 'ninguno'}` +
+      `; faltan=${missingWeb.join(',') || 'ninguno'}`,
+    );
+  }
   const packagedBuild = existsSync(buildRoot) ? readdirSync(buildRoot) : [];
   const currentMain = packagedBuild.filter((name) => /^main-.*\.js$/.test(name));
   const currentD4 = packagedBuild.filter((name) => /^renderD4-.*\.js$/.test(name));
