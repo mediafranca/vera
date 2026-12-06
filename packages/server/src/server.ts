@@ -369,6 +369,7 @@ import {
   flushFederatedProposalOutbox,
   issueFederationInvitation,
   refreshFederatedSurface,
+  replaceFederatedSourceOrigin,
   replicaMedia,
   replicaPages,
   replicaRetirements,
@@ -5977,6 +5978,23 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const subscription = await refreshFederatedSurface({ store, objectsRoot, subscription: id });
         const outbox = await flushFederatedProposalOutbox(store, id);
         send(response, 200, { subscription, pages: replicaPages(store, id), outbox });
+      } catch (error) {
+        send(response, 409, { error: error instanceof Error ? error.message : String(error),
+          subscription: federationSubscription(store, id) });
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && /^\/federation\/subscriptions\/[^/]+\/source$/.test(path)) {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const id = decodeURIComponent(path.split('/')[3] ?? '');
+      try {
+        const body = await readSmallJson();
+        const sourceOrigin = typeof body['sourceOrigin'] === 'string' ? body['sourceOrigin'].trim() : '';
+        if (sourceOrigin === '') { send(response, 400, { error: 'la dirección de la fuente es obligatoria' }); return; }
+        const subscription = await replaceFederatedSourceOrigin({ store, subscription: id, sourceOrigin });
+        send(response, 200, { subscription });
       } catch (error) {
         send(response, 409, { error: error instanceof Error ? error.message : String(error),
           subscription: federationSubscription(store, id) });

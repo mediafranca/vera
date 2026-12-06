@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
 
 import { listen } from '../src/server.ts';
 import { verifySurfaceManifest, type SurfaceManifest } from '../src/federated-surface.ts';
@@ -12,6 +13,15 @@ const roots = [
   mkdtempSync(join(tmpdir(), 'vera-federation-subscriber-')),
 ];
 const servers: ReturnType<typeof listen>[] = [];
+const sourceAlias = createServer(async (request, response) => {
+  const upstream = await fetch(`http://127.0.0.1:4391${request.url ?? '/'}`, {
+    method: request.method ?? 'GET',
+    headers: request.headers.authorization === undefined ? {} : { authorization: request.headers.authorization },
+  });
+  response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json' });
+  response.end(Buffer.from(await upstream.arrayBuffer()));
+});
+let sourceAliasOrigin = '';
 
 async function call(base: string, path: string, method = 'GET', body?: unknown, secret?: string) {
   const response = await fetch(`${base}${path}`, {
@@ -43,17 +53,23 @@ async function constitute(base: string, label: string): Promise<SurfaceManifest>
   return manifest.json as SurfaceManifest;
 }
 
-before(() => {
+before(async () => {
   servers.push(
     listen({ port: 4391, databasePath: join(roots[0]!, 'vera.sqlite'), objectsRoot: join(roots[0]!, 'objects'),
       owner: { id: 'participant:source-owner', name: 'Fuente' } }),
     listen({ port: 4392, databasePath: join(roots[1]!, 'vera.sqlite'), objectsRoot: join(roots[1]!, 'objects'),
       owner: { id: 'participant:subscriber-owner', name: 'Suscriptora' } }),
   );
+  await new Promise<void>((resolve) => sourceAlias.listen(0, '127.0.0.1', resolve));
+  const address = sourceAlias.address();
+  assert.ok(address !== null && typeof address !== 'string');
+  sourceAliasOrigin = `http://127.0.0.1:${address.port}`;
 });
 
 after(async () => {
   await Promise.all(servers.map((server) => server.close()));
+  sourceAlias.closeAllConnections();
+  await new Promise<void>((resolve, reject) => sourceAlias.close((error) => error == null ? resolve() : reject(error)));
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
@@ -119,6 +135,31 @@ describe('banco reproducible de dos VERAs para F1', () => {
     assert.ok(refreshed.json.subscription.observedCursor > followed.json.subscription.observedCursor);
     assert.ok(refreshed.json.pages[0].blocks.some((block: { content: string }) =>
       block.content === 'Cambio después del snapshot'));
+
+    // @invariant ASourceOriginChangesOnlyAfterIdentityProof
+    const previousCursor = refreshed.json.subscription.observedCursor;
+    const moved = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/source`, 'POST', {
+        sourceOrigin: sourceAliasOrigin,
+      });
+    assert.equal(moved.status, 200, JSON.stringify(moved.json));
+    assert.equal(moved.json.subscription.sourceOrigin, sourceAliasOrigin);
+    assert.equal(moved.json.subscription.sourceInstance, followed.json.subscription.sourceInstance);
+    assert.equal(moved.json.subscription.sourceSurface, followed.json.subscription.sourceSurface);
+    assert.equal(moved.json.subscription.observedCursor, previousCursor);
+    assert.equal((await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/refresh`, 'POST', {})).status, 200);
+
+    // @invariant NetworkFailureNamesTheUnreachableOrigin
+    const unreachable = await call(subscriberBase,
+      `/federation/subscriptions/${encodeURIComponent(subscription)}/source`, 'POST', {
+        sourceOrigin: 'http://127.0.0.1:4399',
+      });
+    assert.equal(unreachable.status, 409);
+    assert.match(unreachable.json.error, /fuente http:\/\/127\.0\.0\.1:4399 rechazó la conexión/);
+    assert.doesNotMatch(unreachable.json.error, /fetch failed/i);
+    assert.equal(unreachable.json.subscription.sourceOrigin, sourceAliasOrigin,
+      'una dirección no verificada no reemplaza el origen vigente');
 
     const invitation = issued.json.invitation.id as string;
     assert.equal((await call(sourceBase,

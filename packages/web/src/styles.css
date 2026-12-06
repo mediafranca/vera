@@ -6806,6 +6806,16 @@ body.settings-open #text {
 .participant-credential small,
 .participant-credential code { color: var(--text-dim); overflow-wrap: anywhere; }
 .participant-credential-actions button.danger { color: var(--warm); }
+.federation-source-controls {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) auto;
+  align-items: end;
+  gap: .55rem;
+}
+.federation-source-controls .sharing-field { min-width: 0; }
+@media (max-width: 42rem) {
+  .federation-source-controls { grid-template-columns: 1fr; }
+}
 .participant-credential-scope-editor { padding-top: .45rem; border-top: 1px solid var(--rule); }
 .participant-credential-scope-editor label,
 .participant-credential-issue label { display: inline-flex; align-items: center; gap: .3rem; }

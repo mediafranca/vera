@@ -575,21 +575,12 @@ export function renderGraphD4(
   let viewport = embedded === null
     ? d3.zoomIdentity
     : d3.zoomIdentity.translate(embedded.x, embedded.y).scale(embedded.k);
-  const viewportCards: Array<{
-    foreign: d3.Selection<SVGForeignObjectElement, unknown, null, undefined>;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    card: d3.Selection<HTMLElement, unknown, null, undefined>;
-  }> = [];
   // Páginas, sus títulos, sus líneas, relaciones, editores y cables comparten
   // una sola capa de mundo. Transformar cada foreignObject por separado dejaba
   // a WebKit/Chromium libertad para componer el HTML interno en otra capa: el
   // recinto se desplazaba, pero títulos sticky y franjas podían quedar pegados
   // al viewport. Cambiar el viewBox durante un gesto táctil tampoco sirve: mueve
   // el sistema de coordenadas bajo los dedos y realimenta el pinch en iPad.
-  const positionViewportCards = (): void => undefined;
   const positionViewportGeometry = (): void => {
     world.attr('transform', viewport.toString());
   };
@@ -612,7 +603,6 @@ export function renderGraphD4(
       viewport = event.transform;
       shownViewport = { kind: 'd4', x: viewport.x, y: viewport.y, k: viewport.k };
       positionViewportGeometry();
-      positionViewportCards();
     });
   svg.call(zoom);
   if (embedded !== null) svg.call(zoom.transform, viewport);
@@ -724,7 +714,6 @@ export function renderGraphD4(
   });
   const relationCardViews = new Map<string, {
     foreign: d3.Selection<SVGForeignObjectElement, unknown, null, undefined>;
-    viewport: (typeof viewportCards)[number];
   }>();
   const placeRelationCards = (editor?: D4LayoutRect): void => {
     for (const relation of relationCards) {
@@ -737,17 +726,12 @@ export function renderGraphD4(
     for (const relation of relationCards) {
       const view = relationCardViews.get(relation.id);
       if (view === undefined) continue;
-      view.viewport.x = relation.x - relation.width / 2;
-      view.viewport.y = relation.y - relation.height / 2;
-      view.viewport.width = relation.width;
-      view.viewport.height = relation.height;
       view.foreign
-        .attr('x', view.viewport.x)
-        .attr('y', view.viewport.y)
+        .attr('x', relation.x - relation.width / 2)
+        .attr('y', relation.y - relation.height / 2)
         .attr('width', relation.width)
         .attr('height', relation.height);
     }
-    positionViewportCards();
   };
   const columnOf = new Map<string, number>();
   for (const [column, nodes] of columns) for (const node of nodes) columnOf.set(node.id, column);
@@ -802,7 +786,6 @@ export function renderGraphD4(
           .attr('width', 360)
           .attr('height', 128)
           .style('overflow', 'visible');
-        positionViewportCards();
         const article = draft.append<HTMLElement>('xhtml:article')
           .attr('class', 'd4-relation expanded')
           .style('width', '360px')
@@ -844,7 +827,6 @@ export function renderGraphD4(
             .attr('y', draftRectangle.y - draftRectangle.height / 2)
             .attr('width', draftRectangle.width)
             .attr('height', draftRectangle.height);
-          positionViewportCards();
         };
         makeCardDraggable(draftHeader, draftRectangle, placeDraft);
         placeDraft();
@@ -1009,15 +991,6 @@ export function renderGraphD4(
       .style('height', `${dim.h}px`)
       .style('transform-origin', '0 0')
       .style('font-family', options.fontFamily ?? 'system-ui, sans-serif');
-    viewportCards.push({
-      foreign,
-      x: pos.x - dim.w / 2,
-      y: pos.y - dim.h / 2,
-      width: dim.w,
-      height: dim.h,
-      card,
-    });
-    positionViewportCards();
     const focusNow = (): void => {
       // La navegación trae después el nuevo vecindario, pero el gesto no debe
       // esperar dos lecturas de red para acusar recibo. Marcamos el nuevo foco
@@ -1147,17 +1120,7 @@ export function renderGraphD4(
       .style('height', `${relationHeight}px`)
       .style('transform-origin', '0 0')
       .style('font-family', options.fontFamily ?? 'system-ui, sans-serif');
-    const viewportEntry = {
-      foreign,
-      x: x - relationWidth / 2,
-      y: y - relationHeight / 2,
-      width: relationWidth,
-      height: relationHeight,
-      card,
-    };
-    viewportCards.push(viewportEntry);
-    relationCardViews.set(relation.id, { foreign, viewport: viewportEntry });
-    positionViewportCards();
+    relationCardViews.set(relation.id, { foreign });
     const resizeRelation = (): void => {
       if (!expanded) return;
       const maximum = height * 0.8;
@@ -1289,8 +1252,6 @@ export function renderGraphD4(
     }
     resizeRelation();
   }
-  positionViewportCards();
-
   // Primer encuadre: incluye tarjetas completas y conserva el centro semántico
   // del layout. El margen deja respiración para puertos, flechas y rótulos.
   // No se restringe a 0.25: el botón/rueda aún puede alejarse si el dibujo crece.

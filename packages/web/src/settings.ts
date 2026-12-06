@@ -1321,6 +1321,24 @@ function federationSubscriptionsAdministration(
       await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/stop`, 'POST'); await drawSharing(host);
     })();
     controls.append(refresh, stop);
+    const source = field(t('federation.sourceAddress'), subscription.sourceOrigin, 'https://vera.example');
+    source.input.type = 'url';
+    const saveSource = document.createElement('button'); saveSource.type = 'button';
+    saveSource.textContent = t('federation.verifySource');
+    saveSource.onclick = (event) => void (async () => {
+      event.preventDefault();
+      saveSource.disabled = true; saveSource.textContent = t('federation.verifyingSource');
+      try {
+        await sharingRequest(`/federation/subscriptions/${encodeURIComponent(subscription.id)}/source`, 'POST',
+          { sourceOrigin: source.input.value.trim() });
+        await drawSharing(host);
+      } catch (error) {
+        saveSource.disabled = false; saveSource.textContent = t('federation.verifySource');
+        await veraAlert(error instanceof Error ? error.message : t('federation.sourceFailed'));
+      }
+    })();
+    const sourceControls = document.createElement('div'); sourceControls.className = 'federation-source-controls';
+    sourceControls.append(source.label, saveSource);
     const facts = document.createElement('p'); facts.className = 'settings-note';
     const convergence = subscription.convergence == null ? ''
       : ` · ${subscription.convergence.strategy} · ${t('federation.operations', { count: subscription.convergence.operationCount })} · cursor ${subscription.convergence.fromCursor}→${subscription.convergence.toCursor}`;
@@ -1392,7 +1410,7 @@ function federationSubscriptionsAdministration(
       } catch (error) { pages.textContent = error instanceof Error ? error.message : t('federation.readFailed'); }
     })();
     one.open = requestedSubscription === subscription.id;
-    one.append(summary, facts, controls, pages); list.append(one);
+    one.append(summary, facts, sourceControls, controls, pages); list.append(one);
   }
   if (subscriptions.length === 0) {
     const empty = document.createElement('p'); empty.className = 'settings-note';

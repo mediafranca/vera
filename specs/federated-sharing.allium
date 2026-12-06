@@ -211,6 +211,19 @@ contract SovereignSubscription {
         -- subscription last checked. An unavailable source produces visible
         -- staleness rather than presenting a cached copy as current.
 
+    @invariant NetworkFailureNamesTheUnreachableOrigin
+        -- A failed transport never escapes as the runtime phrase "fetch failed".
+        -- The subscription keeps the exact source origin and reports in the
+        -- interface whether name resolution, connection, timeout or HTTPS
+        -- verification failed, without exposing its capability secret.
+
+    @invariant ASourceOriginChangesOnlyAfterIdentityProof
+        -- The owner may replace a stale network address without recreating the
+        -- subscription. Vera first uses the held capability against the proposed
+        -- origin and accepts it only when the returned instance and surface are
+        -- the same ones already subscribed; changing an address never changes
+        -- custody, identity, cursor or authority.
+
     @invariant SubscriptionDoesNotDelegateRedistribution
         -- Receiving a surface does not grant authority to offer that surface to
         -- third parties. Republishing requires a separate permission or an
