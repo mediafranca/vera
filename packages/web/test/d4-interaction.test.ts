@@ -19,20 +19,22 @@ describe('interacción de D4', () => {
     assert.doesNotMatch(styles, /@keyframes\s+d4-arrive/);
   });
 
-  it('usa una sola cámara viewBox en iOS y conserva la matriz SVG de escritorio', () => {
-    assert.match(renderer, /world\.selectAll<SVGGraphicsElement, unknown>\('\.d4-branch, \.d4-branch-hit, \.d4-thread, \.d4-thread-stop'\)[\s\S]*?\.attr\('transform', viewport\.toString\(\)\)/);
-    assert.doesNotMatch(renderer, /world\.attr\('transform'/);
+  it('usa una sola capa de mundo en escritorio y una sola cámara viewBox en iOS', () => {
+    assert.match(renderer, /world\.attr\('transform', viewport\.toString\(\)\)/);
     assert.match(renderer, /const iosWebKit = \/iP/);
     assert.match(renderer, /if \(iosWebKit\) \{[\s\S]*?svg\.attr\([\s\S]*?'viewBox'/);
     assert.match(renderer, /-viewport\.x \/ viewport\.k/);
     assert.match(renderer, /width \/ viewport\.k/);
-    assert.match(renderer, /if \(iosWebKit\) return;[\s\S]*?entry\.foreign\.attr\('transform', viewport\.toString\(\)\)/);
+    assert.doesNotMatch(renderer, /entry\.foreign\.attr\('transform'/);
     assert.doesNotMatch(renderer, /entry\.card\.style\('transform'/);
     assert.match(renderer, /style\('height', `\$\{dim\.h\}px`\)/);
-    assert.match(renderer, /svg\.append\('foreignObject'\)[\s\S]*?\.attr\('class', 'd4-card'\)/);
-    assert.doesNotMatch(renderer, /world\.append\('foreignObject'\)/);
-    assert.doesNotMatch(renderer, /\.attr\('transform', viewport\.toString\(\)\)[\s;]*\n\s*foreign/);
-    assert.match(renderer, /selectAll<SVGForeignObjectElement, unknown>\('\.d4-relation-draft-card'\)[\s\S]*?viewport\.toString\(\)/);
+    assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', 'd4-card'\)/);
+    assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', 'd4-relation-draft-card'\)/);
+    assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', `d4-relation-card/);
+    assert.doesNotMatch(renderer, /selectAll<SVGForeignObjectElement, unknown>\('\.d4-relation-draft-card'\)/);
+    const pageTitleRule = styles.match(/\.d4-page h2\s*\{[^}]*\}/s)?.[0] ?? '';
+    assert.match(pageTitleRule, /position:\s*static;/);
+    assert.doesNotMatch(pageTitleRule, /position:\s*sticky;/);
   });
 
   it('preserva el ojo y el rastro en los redibujos internos de D4', () => {
@@ -151,6 +153,18 @@ describe('interacción de D4', () => {
     assert.match(renderer, /article\.node\(\)\?\.scrollHeight/);
     assert.match(renderer, /new ResizeObserver\([\s\S]*?placeDraft\(\)/);
     assert.match(renderer, /relation\.height = nextHeight;[\s\S]*?placeRelationCards\(\)/);
+  });
+
+  it('permite apartar relaciones y editores por su cabecera sin soltar la cámara', () => {
+    assert.match(renderer, /const worldPoint = \(event: PointerEvent\)/);
+    assert.match(renderer, /return iosWebKit \? point : viewport\.invert\(point\)/);
+    assert.match(renderer, /const makeCardDraggable =/);
+    assert.match(renderer, /setPointerCapture\(event\.pointerId\)/);
+    assert.match(renderer, /rectangle\.anchorX = rectangle\.x/);
+    assert.match(renderer, /makeCardDraggable\(draftHeader, draftRectangle, placeDraft\)/);
+    assert.match(renderer, /makeCardDraggable\(head, relation/);
+    assert.match(renderer, /relationOffsets\.set\(crossing/);
+    assert.match(styles, /\.d4-relation header\.d4-drag-handle\s*\{[^}]*cursor:\s*grab/);
   });
 
   it('declara la dirección y permite abrir incluso una relación vacía desde el cable', () => {

@@ -769,6 +769,7 @@ export async function renderSharingAdministration(host: HTMLElement): Promise<vo
     title: 'Espacios compartidos',
     introduction: 'Gobierna la publicación y los espacios con acceso autenticado desde una sola superficie.',
     className: 'sharing-administration',
+    section: 'personas',
   });
   body.classList.add('sharing-administration-body');
   await drawSharing(body);
@@ -780,6 +781,7 @@ export async function renderCollectiveAdministration(host: HTMLElement): Promise
     title: 'Personas e identidad',
     introduction: 'Administra identidades humanas, roles, sesiones e invitaciones de la instancia.',
     className: 'sharing-administration',
+    section: 'personas',
   });
   body.classList.add('sharing-administration-body');
   await drawCollectiveAdministration(body);

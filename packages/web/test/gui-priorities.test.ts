@@ -7,6 +7,11 @@ const graph = readFileSync(new URL('../src/graph/render.ts', import.meta.url), '
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
 const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const configurationSurface = readFileSync(new URL('../src/configuration-surface.ts', import.meta.url), 'utf8');
+const participantProfile = readFileSync(new URL('../src/participant-profile.ts', import.meta.url), 'utf8');
+const humanIdentity = readFileSync(new URL('../src/human-identity-profile.ts', import.meta.url), 'utf8');
+const diagnostics = readFileSync(new URL('../src/diagnostics-page.ts', import.meta.url), 'utf8');
+const activity = readFileSync(new URL('../src/activity-page.ts', import.meta.url), 'utf8');
 
 describe('prioridades de interfaz posteriores al móvil', () => {
   it('encuadra las cajas completas de los nombres del mapa', () => {
@@ -89,6 +94,18 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(styles, /\.settings-field select,[\s\S]*\.settings-field input \{[\s\S]*height: var\(--form-control-height\);/);
     assert.match(styles, /\.settings-field select,[\s\S]*-webkit-appearance: none;[\s\S]*appearance: none;/);
     assert.match(styles, /\.appearance-design-actions \.administration-icon-action \{[\s\S]*min-height: var\(--form-control-height\);/);
+  });
+
+  it('reemplaza los rótulos administrativos por breadcrumbs navegables', () => {
+    assert.match(configurationSurface, /aria-label', 'Ruta de administración'/);
+    assert.match(configurationSurface, /centre\.textContent = 'Centro de Vera'/);
+    assert.match(configurationSurface, /aria-current', 'page'/);
+    assert.doesNotMatch(configurationSurface, /Administración operativa/);
+    assert.match(participantProfile, /label: 'Participantes', href: '\/participantes'/);
+    assert.match(humanIdentity, /administrationBreadcrumb\('Mi perfil', 'personas'\)/);
+    assert.match(diagnostics, /administrationBreadcrumb\('Registro de diagnóstico', 'biblioteca'\)/);
+    assert.match(activity, /administrationBreadcrumb\('Registro de actividad', 'biblioteca'\)/);
+    assert.match(styles, /\.administration-breadcrumb \[aria-current='page'\]/);
   });
 
   it('sitúa una muestra compacta antes de los colores y representa el mapa con texto', () => {

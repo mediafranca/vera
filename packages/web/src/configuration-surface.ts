@@ -18,13 +18,59 @@ export interface ConfigurationSurfaceOptions {
   title: string;
   introduction: string;
   className?: string;
+  section?: 'biblioteca' | 'gobierno' | 'personas' | 'bibliotecario' | 'conexiones' | 'apariencia';
+  ancestors?: readonly AdministrationBreadcrumbEntry[];
+}
+
+export interface AdministrationBreadcrumbEntry {
+  label: string;
+  href: string;
 }
 
 export interface ConfigurationSurface {
   root: HTMLElement;
   title: HTMLHeadingElement;
+  breadcrumbCurrent: HTMLSpanElement;
   introduction: HTMLParagraphElement;
   body: HTMLDivElement;
+}
+
+/**
+ * Ruta común para superficies operativas que no son páginas del corpus.
+ *
+ * El primer tramo abre el Centro de Vera en la sección de origen. Su `href`
+ * sigue ofreciendo una salida segura si JavaScript no intercepta el gesto.
+ * Los ancestros usan rutas reales y el último tramo sólo declara el lugar
+ * actual, como corresponde a un breadcrumb.
+ */
+export function administrationBreadcrumb(
+  current: string,
+  section: ConfigurationSurfaceOptions['section'] = 'biblioteca',
+  ancestors: readonly AdministrationBreadcrumbEntry[] = [],
+): { nav: HTMLElement; current: HTMLSpanElement } {
+  const nav = document.createElement('nav');
+  nav.className = 'administration-breadcrumb configuration-surface-kind';
+  nav.setAttribute('aria-label', 'Ruta de administración');
+  const list = document.createElement('ol');
+  const centreItem = document.createElement('li');
+  const centre = document.createElement('a');
+  centre.href = '/';
+  centre.textContent = 'Centro de Vera';
+  centre.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    document.dispatchEvent(new CustomEvent('vera:open-centre', { detail: { section } }));
+  });
+  centreItem.append(centre); list.append(centreItem);
+  for (const ancestor of ancestors) {
+    const item = document.createElement('li');
+    const link = document.createElement('a'); link.href = ancestor.href; link.textContent = ancestor.label;
+    item.append(link); list.append(item);
+  }
+  const currentItem = document.createElement('li');
+  const held = document.createElement('span'); held.textContent = current; held.setAttribute('aria-current', 'page');
+  currentItem.append(held); list.append(currentItem); nav.append(list);
+  return { nav, current: held };
 }
 
 export function configurationState(state: ConfigurationFieldState): HTMLSpanElement {
@@ -94,15 +140,14 @@ export function createConfigurationSurface(
   const header = document.createElement('header'); header.className = 'configuration-surface-header';
   const heading = document.createElement('div');
   heading.className = 'configuration-surface-heading';
-  const kind = document.createElement('p'); kind.className = 'configuration-surface-kind';
-  kind.textContent = 'Administración operativa';
+  const breadcrumb = administrationBreadcrumb(options.title, options.section, options.ancestors);
   const titleLine = document.createElement('div'); titleLine.className = 'surface-title-line';
   const back = document.createElement('button'); back.type = 'button'; back.className = 'surface-back configuration-surface-back';
   back.innerHTML = icon('chevron-left'); back.title = 'Volver'; back.setAttribute('aria-label', back.title);
   back.addEventListener('click', () => window.history.back());
   const title = document.createElement('h1'); title.className = 'page-title'; title.textContent = options.title;
   titleLine.append(back, title);
-  heading.append(kind, titleLine);
+  heading.append(breadcrumb.nav, titleLine);
   header.append(heading);
   const introduction = document.createElement('p'); introduction.className = 'configuration-surface-introduction';
   introduction.textContent = options.introduction;
@@ -110,5 +155,5 @@ export function createConfigurationSurface(
   boundary.textContent = 'Esta vista administra estado operativo. Las páginas del corpus conservan su mapa, procedencia e historia.';
   const body = document.createElement('div'); body.className = 'configuration-surface-body';
   root.append(header, introduction, boundary, body); host.append(root);
-  return { root, title, introduction, body };
+  return { root, title, breadcrumbCurrent: breadcrumb.current, introduction, body };
 }

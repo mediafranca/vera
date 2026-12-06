@@ -1819,6 +1819,11 @@ surface VeraWorkspace {
         -- administrativo, y los demás agentes permanecen en Participantes.
         -- Las superficies históricas que ya no gobiernan la instancia tampoco
         -- ocupan un lugar en el menú; su historia permanece en el corpus.
+        -- Toda superficie administrativa que sale del Centro reemplaza el
+        -- rótulo ornamental sobre su título por una ruta de navegación con la
+        -- misma jerarquía tipográfica. La ruta vuelve al Centro y, cuando la
+        -- superficie desciende de otra, enlaza también a su administración
+        -- madre; el último tramo nombra el lugar actual sin fingir otro enlace.
 
     @guarantee ConfigurationIsMadeOfControlsNotProse
         -- Un ajuste se presenta como input, selector, interruptor, casilla,
@@ -2191,7 +2196,10 @@ surface VeraWorkspace {
         -- Relation labels are layout objects alongside page cards, not floating
         -- decoration. Their deterministic separation avoids both other relation
         -- labels and the readable rectangles of pages before the first frame is
-        -- computed.
+        -- computed. A relation card or its active editor can be dragged by its
+        -- header in world coordinates; that deliberate offset stays attached to
+        -- the cable across internal redraws and still participates in collision
+        -- separation. Page cards and the central focus remain fixed by layout.
 
     @guarantee AnEmptyRelationIsStillAPlaceToWrite
         -- A relation with no blocks still exposes the same generous selectable

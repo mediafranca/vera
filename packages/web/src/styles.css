@@ -1687,8 +1687,7 @@ button { touch-action: manipulation; }
 }
 
 .d4-page h2 {
-  position: sticky;
-  top: 0;
+  position: static;
   z-index: 1;
   margin: 0;
   padding: 0.62rem 0.75rem 0.48rem;
@@ -1886,6 +1885,8 @@ button { touch-action: manipulation; }
   padding: 0 0.35rem;
   border-bottom: 1px solid transparent;
 }
+.d4-relation header.d4-drag-handle { cursor: grab; touch-action: none; }
+.d4-relation header.d4-drag-handle:active { cursor: grabbing; }
 .d4-relation.expanded header {
   position: sticky;
   top: 0;
@@ -6096,6 +6097,28 @@ body.settings-open #text {
   letter-spacing: .08em;
   text-transform: uppercase;
 }
+.administration-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.administration-breadcrumb li { display: inline-flex; align-items: baseline; gap: .25rem; }
+.administration-breadcrumb li + li::before {
+  content: '›';
+  color: var(--text-dim);
+}
+.administration-breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.administration-breadcrumb a:hover,
+.administration-breadcrumb a:focus-visible { border-bottom-color: currentColor; }
+.administration-breadcrumb [aria-current='page'] { color: var(--accent); }
 .configuration-surface-back {
   flex: 0 0 2.25rem;
 }

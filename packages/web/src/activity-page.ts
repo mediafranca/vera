@@ -3,6 +3,7 @@
 import { api, type Change, type DeletedPageActivity } from './api.ts';
 import { veraConfirm } from './confirm-dialog.ts';
 import { activityDayLabel, groupActivityDays } from './activity-days.ts';
+import { administrationBreadcrumb } from './configuration-surface.ts';
 
 export function isActivityPage(properties: readonly { key: string; value: string }[]): boolean {
   return properties.some(
@@ -137,9 +138,10 @@ export async function renderActivityPage(
 ): Promise<HTMLElement> {
   const root = document.createElement('section');
   root.className = 'activity-register';
+  const breadcrumb = administrationBreadcrumb('Registro de actividad', 'biblioteca');
   const loading = document.createElement('p');
   loading.textContent = 'leyendo el registro…';
-  root.append(loading);
+  root.append(breadcrumb.nav, loading);
 
   let currentTab = initialTab;
   const participant = new URL(window.location.href).searchParams.get('participant');
@@ -152,7 +154,7 @@ export async function renderActivityPage(
       api.activity(undefined, participant),
       api.participants(),
     ]);
-    root.replaceChildren();
+    root.replaceChildren(breadcrumb.nav);
 
     const filter = document.createElement('label');
     filter.className = 'activity-participant-filter';

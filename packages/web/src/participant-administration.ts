@@ -63,6 +63,7 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
     title: 'Participantes',
     introduction: 'Las personas gobiernan su presencia y su trabajo. Cada agente depende de una persona principal, que define su constitución, sus alcances y su continuidad.',
     className: 'participant-administration',
+    section: 'personas',
   });
   const roleAdministration = document.createElement('p'); roleAdministration.className = 'participant-administration-related';
   const roleLink = document.createElement('a'); roleLink.href = '/personas'; roleLink.textContent = 'Administrar roles e invitaciones de la instancia';

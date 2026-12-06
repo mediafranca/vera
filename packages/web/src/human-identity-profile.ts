@@ -4,6 +4,7 @@ import { participantProfilePath } from './activity-page.ts';
 import { administrationIconButton } from './administration-controls.ts';
 import { veraAlert, veraConfirm } from './confirm-dialog.ts';
 import { openDeviceEnrollment } from './settings.ts';
+import { administrationBreadcrumb } from './configuration-surface.ts';
 
 const purposeLabels: Record<ContactPurpose, string> = {
   contact: 'contacto', notification: 'avisos', recovery: 'recuperación',
@@ -37,11 +38,11 @@ export async function renderHumanIdentityProfile(onOpenAgents: () => void): Prom
   const view = await api.humanIdentity();
   const root = document.createElement('article'); root.className = 'participant-profile human-identity-profile';
   const header = document.createElement('header'); header.className = 'participant-profile-header';
-  const eyebrow = document.createElement('p'); eyebrow.className = 'participant-profile-eyebrow'; eyebrow.textContent = 'Identidad personal';
+  const breadcrumb = administrationBreadcrumb('Mi perfil', 'personas');
   const title = document.createElement('h1'); title.textContent = 'Mi perfil';
   const explanation = document.createElement('p'); explanation.className = 'participant-profile-explanation';
   explanation.textContent = 'Tu identidad estable reúne medios de acceso, contacto y agentes sin confundirlos entre sí.';
-  header.append(eyebrow, title, explanation);
+  header.append(breadcrumb.nav, title, explanation);
 
   const facts = document.createElement('dl'); facts.className = 'participant-profile-facts';
   const person = document.createElement('div');

@@ -1,4 +1,5 @@
 import { api, type DiagnosticEntryView } from './api.ts';
+import { administrationBreadcrumb } from './configuration-surface.ts';
 
 const button = (label: string, action: () => void | Promise<void>): HTMLButtonElement => {
   const control = document.createElement('button');
@@ -17,14 +18,12 @@ export async function renderDiagnosticsPage(): Promise<HTMLElement> {
   page.className = 'diagnostics-page';
   const header = document.createElement('header');
   const title = document.createElement('div');
-  const eyebrow = document.createElement('p');
-  eyebrow.className = 'diagnostics-eyebrow';
-  eyebrow.textContent = 'Esta instalación';
+  const breadcrumb = administrationBreadcrumb('Registro de diagnóstico', 'biblioteca');
   const heading = document.createElement('h1');
   heading.textContent = 'Registro de diagnóstico';
   const explanation = document.createElement('p');
   explanation.textContent = 'Errores y señales operativas de Vera, Desktop y el navegador. Es privado, acotado y separado del historial canónico de la biblioteca.';
-  title.append(eyebrow, heading, explanation);
+  title.append(breadcrumb.nav, heading, explanation);
   const actions = document.createElement('div');
   actions.className = 'diagnostics-actions';
   header.append(title, actions);
