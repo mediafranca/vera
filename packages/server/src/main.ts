@@ -215,6 +215,10 @@ const pictosApi = pictosApiBase !== undefined && pictosApiKey !== undefined
 const processConnections = pictosApi === undefined
   ? undefined
   : { 'pictos-next': pictosApi };
+const federationAutoReconcileIntervalMs = Number(setting('VERA_FEDERATION_RECONCILE_INTERVAL_MS') ?? 60_000);
+if (!Number.isFinite(federationAutoReconcileIntervalMs) || federationAutoReconcileIntervalMs < 0) {
+  throw new Error('VERA_FEDERATION_RECONCILE_INTERVAL_MS debe ser cero o un número positivo');
+}
 
 const { vera } = listen({
   port,
@@ -242,6 +246,7 @@ const { vera } = listen({
   ...(librarianHook === undefined ? {} : { librarianHook }),
   ...(contactVerification === undefined ? {} : { contactVerification }),
   ...(processConnections === undefined ? {} : { processConnections }),
+  federationAutoReconcileIntervalMs,
   ...(declaredOwner === undefined ? {} : { owner: declaredOwner }),
   ...(declaredProfile === undefined ? {} : { instanceProfile: declaredProfile }),
 });

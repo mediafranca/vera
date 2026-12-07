@@ -121,6 +121,7 @@ export const messages = {
   'federation.reconcile': { 'es-CL': 'Reconciliar ahora', en: 'Reconcile now' },
   'federation.reconciling': { 'es-CL': 'Reconciliando…', en: 'Reconciling…' },
   'federation.reconcileFailed': { 'es-CL': 'No se pudo reconciliar.', en: 'Could not reconcile.' },
+  'federation.autoReconcile': { 'es-CL': 'conciliación automática cada {seconds} s', en: 'automatic reconciliation every {seconds} s' },
   'federation.sourceAddress': { 'es-CL': 'Dirección de la VERA fuente', en: 'Source VERA address' },
   'federation.verifySource': { 'es-CL': 'Probar y guardar origen', en: 'Verify and save source' },
   'federation.verifyingSource': { 'es-CL': 'Comprobando origen…', en: 'Verifying source…' },
