@@ -540,6 +540,12 @@ export interface ServerOptions {
   pdfRenderer?: PdfRenderer;
   /** Mermaid local provisto por el cliente nativo, sin navegador externo. */
   diagramRenderer?: DiagramRenderer;
+  /**
+   * Cadencia de conciliación federada en segundo plano. Ausente o cero la
+   * desactiva; producción la declara de forma explícita para que los tests y
+   * herramientas efímeras no abran red por sorpresa.
+   */
+  federationAutoReconcileIntervalMs?: number;
 }
 
 export interface VeraServer {
@@ -1946,6 +1952,58 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
   const webRoot = options.webRoot === undefined ? null : resolve(options.webRoot);
   const objectsRoot = options.objectsRoot === undefined ? null : resolve(options.objectsRoot);
+
+  /*
+   * Una conciliación automática no es otra estrategia ni otra autoridad: usa
+   * exactamente el mismo recorrido que el botón humano. Primero incorpora la
+   * historia canónica de la fuente y sólo después reintenta la salida durable.
+   * La promesa compartida evita que el temporizador y un clic concurrente
+   * corran dos rondas sobre el mismo cursor.
+   */
+  const federationReconciliations = new Map<string, Promise<{
+    subscription: NonNullable<ReturnType<typeof federationSubscription>>;
+    outbox: ReturnType<typeof federationProposalOutbox>;
+  }>>();
+  const reconcileFederatedSubscription = (id: string): Promise<{
+    subscription: NonNullable<ReturnType<typeof federationSubscription>>;
+    outbox: ReturnType<typeof federationProposalOutbox>;
+  }> => {
+    const running = federationReconciliations.get(id);
+    if (running !== undefined) return running;
+    const next = (async () => {
+      const subscription = await refreshFederatedSurface({ store, objectsRoot, subscription: id });
+      const outbox = await flushFederatedProposalOutbox(store, id);
+      return { subscription, outbox };
+    })();
+    federationReconciliations.set(id, next);
+    void next.finally(() => {
+      if (federationReconciliations.get(id) === next) federationReconciliations.delete(id);
+    }).catch(() => undefined);
+    return next;
+  };
+  let federationAutoReconcileInProgress = false;
+  const autoReconcileFederatedSubscriptions = async (): Promise<void> => {
+    if (federationAutoReconcileInProgress) return;
+    federationAutoReconcileInProgress = true;
+    try {
+      for (const subscription of federationSubscriptions(store).filter((one) => one.status === 'active')) {
+        try {
+          await reconcileFederatedSubscription(subscription.id);
+        } catch {
+          // refreshFederatedSurface ya conserva frescura, fecha y error. Una
+          // fuente caída no detiene las otras ni borra la réplica retenida.
+        }
+      }
+    } finally {
+      federationAutoReconcileInProgress = false;
+    }
+  };
+  const federationAutoReconcileInterval = options.federationAutoReconcileIntervalMs ?? 0;
+  const federationAutoReconcileTimer = federationAutoReconcileInterval > 0
+    ? setInterval(() => void autoReconcileFederatedSubscriptions(), federationAutoReconcileInterval)
+    : null;
+  federationAutoReconcileTimer?.unref();
+  if (federationAutoReconcileTimer !== null) setImmediate(() => void autoReconcileFederatedSubscriptions());
 
   const publicSite = () => {
     const owned = graph.sites().filter((site) => site.owner === owner.id);
@@ -5845,6 +5903,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       if (blocked !== null) { send(response, 403, blocked); return; }
       send(response, 200, { subscriptions: federationSubscriptions(store).map((subscription) => ({
         ...subscription,
+        autoReconcileIntervalMs: federationAutoReconcileInterval,
         pages: replicaPages(store, subscription.id).length,
         convergence: federationConvergenceRounds(store, subscription.id)[0] ?? null,
         outbox: federationProposalOutbox(store, subscription.id).reduce((count, item) => ({
@@ -5975,8 +6034,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       if (blocked !== null) { send(response, 403, blocked); return; }
       const id = decodeURIComponent(path.split('/')[3] ?? '');
       try {
-        const subscription = await refreshFederatedSurface({ store, objectsRoot, subscription: id });
-        const outbox = await flushFederatedProposalOutbox(store, id);
+        const { subscription, outbox } = await reconcileFederatedSubscription(id);
         send(response, 200, { subscription, pages: replicaPages(store, id), outbox });
       } catch (error) {
         send(response, 409, { error: error instanceof Error ? error.message : String(error),
@@ -12561,6 +12619,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     close: () => {
       clearInterval(retryLibrarianDispatches);
       clearInterval(librarianRoutineTimer);
+      if (federationAutoReconcileTimer !== null) clearInterval(federationAutoReconcileTimer);
       if (options.voiceConfiguration !== undefined) options.voiceConfiguration.close();
       else options.speech?.close();
       store.close();

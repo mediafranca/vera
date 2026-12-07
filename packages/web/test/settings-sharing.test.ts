@@ -90,6 +90,8 @@ describe('suscripción entre VERAs', () => {
 
   it('hace visible origen, cursor, frescura y estado de la réplica', () => {
     assert.match(settings, /t\('federation\.sourceFacts'/);
+    assert.match(settings, /t\('federation\.autoReconcile'/);
+    assert.match(i18n, /conciliación automática cada \{seconds\} s/);
     assert.match(settings, /t\('federation\.reconcile'\)/);
     assert.match(settings, /subscription\.convergence\.strategy/);
     assert.match(settings, /operationCount/);

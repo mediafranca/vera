@@ -383,6 +383,19 @@ contract ReplicaConvergence {
         -- Al reconectarse, la suscriptora incorpora primero el estado nuevo de
         -- la fuente y sólo entonces intenta entregar su salida pendiente.
 
+    @invariant AutomaticReconciliationUsesTheProvenRound
+        -- Una suscripción activa puede repetir en segundo plano la misma ronda
+        -- verificable que ofrece la acción manual: refresca primero y reintenta
+        -- después la salida durable. El temporizador no acepta propuestas, no
+        -- elige una estrategia nueva y nunca corre dos rondas simultáneas sobre
+        -- el mismo cursor.
+
+    @invariant AutomaticReconciliationPreservesTheLastReadableReplica
+        -- Una fuente caída, revocada o inválida actualiza frescura y diagnóstico,
+        -- pero no vacía la copia retenida ni bloquea las demás suscripciones. Un
+        -- conflicto continúa visible y exige la misma elección explícita que en
+        -- la conciliación iniciada por una persona.
+
     @invariant DivergenceStopsBlindDelivery
         -- Si cambió la revisión base, Vera conserva base, estado actual y
         -- propuesta, marca conflicto y no envía ni descarta nada a ciegas.

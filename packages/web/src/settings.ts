@@ -580,6 +580,7 @@ interface FederationSubscriptionView {
   observedCursor: number; observedOperation: string | null; manifestDigest: string;
   lastCheckedAt: number; lastSuccessAt: number | null; lastError: string | null;
   createdAt: number; pages?: number;
+  autoReconcileIntervalMs?: number;
   outbox?: { queued: number; sent: number; conflicted: number };
   convergence?: null | {
     id: string; strategy: string; fromCursor: number; toCursor: number;
@@ -1346,9 +1347,12 @@ function federationSubscriptionsAdministration(
       : ` · ${t('federation.outbox', { queued: subscription.outbox.queued, conflicted: subscription.outbox.conflicted })}`;
     const identity = subscription.identity === null ? ''
       : ` · ${t('federation.pairedIdentity', { participant: subscription.identity.participant })}`;
+    const automatic = (subscription.autoReconcileIntervalMs ?? 0) > 0
+      ? ` · ${t('federation.autoReconcile', { seconds: Math.round(subscription.autoReconcileIntervalMs! / 1_000) })}`
+      : '';
     facts.textContent = `${t('federation.sourceFacts', { source: subscription.sourceOrigin,
       cursor: subscription.observedCursor, checked: formatDateTime(subscription.lastCheckedAt) })}${subscription.lastSuccessAt !== null
-      ? ` · ${t('federation.lastSuccess', { date: formatDateTime(subscription.lastSuccessAt) })}` : ''}${convergence}${outbox}${identity}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
+      ? ` · ${t('federation.lastSuccess', { date: formatDateTime(subscription.lastSuccessAt) })}` : ''}${automatic}${convergence}${outbox}${identity}${subscription.lastError === null ? '' : ` · ${subscription.lastError}`}`;
     const pages = document.createElement('div'); pages.className = 'federated-replica-pages';
     let loaded = false;
     one.ontoggle = () => void (async () => {

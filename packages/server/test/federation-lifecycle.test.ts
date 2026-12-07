@@ -28,6 +28,18 @@ async function call(base: string, path: string, method = 'GET', body?: unknown, 
   return { status: response.status, json: await response.json() as any };
 }
 
+async function waitFor<T>(read: () => Promise<T>, accepts: (value: T) => boolean,
+  timeoutMs = 2_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  let value = await read();
+  while (!accepts(value) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    value = await read();
+  }
+  assert.ok(accepts(value), 'la condición automática no se alcanzó antes del plazo');
+  return value;
+}
+
 async function createSpaceWithPage(base: string, label: string, slug: string): Promise<{ manifest: SurfaceManifest; pageId: string }> {
   const page = await call(base, '/operations', 'POST', {
     originId: `${label}:page`,
@@ -751,6 +763,106 @@ describe('S8b: salida durable y divergencia simultánea', () => {
     assert.equal(detail.json.outbox.length, 0);
     assert.equal(detail.json.pages[0].blocks.find((one: { id: string }) => one.id === setup.block).content,
       'Versión canónica elegida');
+  });
+});
+
+describe('S8d: conciliación automática conservadora', () => {
+  it('incorpora cambios, reintenta la salida y conserva divergencias para decisión humana', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'vera-auto-reconcile-'));
+    const autoBase = 'http://127.0.0.1:4395';
+    const automatic = listen({
+      port: 4395,
+      databasePath: join(root, 'vera.sqlite'),
+      objectsRoot: join(root, 'objects'),
+      owner: { id: 'participant:auto-owner', name: 'Automática' },
+      federationAutoReconcileIntervalMs: 25,
+    });
+    try {
+      const made = await createSpaceWithPage(sourceBase, 'Auto conciliación', 'auto-reconcile');
+      const first = await call(sourceBase, '/operations', 'POST', {
+        originId: 'auto-reconcile:first',
+        change: { kind: 'create_block', page: made.pageId, parent: null, position: 0, content: 'Primero' },
+      });
+      const second = await call(sourceBase, '/operations', 'POST', {
+        originId: 'auto-reconcile:second',
+        change: { kind: 'create_block', page: made.pageId, parent: null, position: 1, content: 'Segundo' },
+      });
+      const issued = await call(sourceBase, '/shared-spaces/auto-reconcile/federation-invitations', 'POST', {
+        permissions: ['read', 'contribute'],
+      });
+      const followed = await call(autoBase, '/federation/subscriptions', 'POST', {
+        sourceOrigin: sourceBase, slug: 'auto-reconcile', secret: issued.json.secret,
+      });
+      assert.equal(followed.status, 201, JSON.stringify(followed.json));
+      const subscription = followed.json.subscription.id as string;
+
+      const changed = await call(sourceBase, '/operations', 'POST', {
+        originId: 'auto-reconcile:source-change',
+        change: { kind: 'edit_block', block: first.json.subjectId, content: 'Primero actualizado' },
+      });
+      assert.equal(changed.status, 201, JSON.stringify(changed.json));
+      const refreshed = await waitFor(
+        () => call(autoBase, `/federation/subscriptions/${encodeURIComponent(subscription)}`),
+        (view) => view.json.pages[0].blocks.some((block: { id: string; content: string }) =>
+          block.id === first.json.subjectId && block.content === 'Primero actualizado'),
+      );
+      const policy = await call(autoBase, '/federation/subscriptions');
+      assert.equal(policy.json.subscriptions[0].autoReconcileIntervalMs, 25);
+
+      automatic.vera.store.db.prepare('UPDATE federation_subscriptions SET source_origin=? WHERE id=?')
+        .run('http://127.0.0.1:1', subscription);
+      const replicaSecond = refreshed.json.pages[0].blocks.find((block: { id: string }) =>
+        block.id === second.json.subjectId);
+      const queued = await call(autoBase,
+        `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`, 'POST', {
+          originId: 'auto-reconcile:offline', block: second.json.subjectId,
+          revision: replicaSecond.revision, content: 'Segundo propuesto sin red',
+        });
+      assert.equal(queued.json.status, 'queued');
+      automatic.vera.store.db.prepare('UPDATE federation_subscriptions SET source_origin=? WHERE id=?')
+        .run(sourceBase, subscription);
+      const delivered = await waitFor(
+        () => call(autoBase, `/federation/subscriptions/${encodeURIComponent(subscription)}`),
+        (view) => view.json.outbox.some((item: { originId: string; status: string }) =>
+          item.originId === 'auto-reconcile:offline' && item.status === 'sent'),
+      );
+      assert.ok(delivered.json.outbox.some((item: { originId: string }) =>
+        item.originId === 'auto-reconcile:offline'));
+
+      automatic.vera.store.db.prepare('UPDATE federation_subscriptions SET source_origin=? WHERE id=?')
+        .run('http://127.0.0.1:1', subscription);
+      const replicaFirst = refreshed.json.pages[0].blocks.find((block: { id: string }) =>
+        block.id === first.json.subjectId);
+      const local = await call(autoBase,
+        `/federation/subscriptions/${encodeURIComponent(subscription)}/proposals`, 'POST', {
+          originId: 'auto-reconcile:conflict', block: first.json.subjectId,
+          revision: replicaFirst.revision, content: 'Primero divergente',
+        });
+      assert.equal(local.json.status, 'queued');
+      assert.equal((await call(sourceBase, '/operations', 'POST', {
+        originId: 'auto-reconcile:second-source-change',
+        change: { kind: 'edit_block', block: first.json.subjectId, content: 'Primero volvió a cambiar' },
+      })).status, 201);
+      automatic.vera.store.db.prepare('UPDATE federation_subscriptions SET source_origin=? WHERE id=?')
+        .run(sourceBase, subscription);
+      const conflicted = await waitFor(
+        () => call(autoBase, `/federation/subscriptions/${encodeURIComponent(subscription)}`),
+        (view) => view.json.outbox.some((item: { originId: string; status: string }) =>
+          item.originId === 'auto-reconcile:conflict' && item.status === 'conflicted'),
+      );
+      const conflict = conflicted.json.outbox.find((item: { originId: string }) =>
+        item.originId === 'auto-reconcile:conflict');
+      assert.equal(conflict.proposedContent, 'Primero divergente');
+      assert.equal(conflict.currentContent, 'Primero volvió a cambiar');
+      const spaces = await call(sourceBase, '/shared-spaces');
+      const proposals = spaces.json.spaces.find((space: { slug: string }) => space.slug === 'auto-reconcile').proposals;
+      assert.equal(proposals.some((proposal: { originId: string }) =>
+        proposal.originId === 'auto-reconcile:conflict'), false,
+      'la conciliación automática no envía una divergencia a ciegas');
+    } finally {
+      await automatic.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
