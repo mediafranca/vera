@@ -43,6 +43,13 @@ export interface PaperBlock {
 export interface PaperOptions {
   title: string;
   blocks: readonly PaperBlock[];
+  /**
+   * Los bloques que estaban plegados al pedir el documento.
+   *
+   * El bloque plegado viaja —es la frase visible en la página— y sus
+   * descendientes no. Es una fotografía de la lectura, no contenido del grafo.
+   */
+  folded?: readonly string[];
   /** A qué resuelve cada `../assets/foo.png` que la página nombre. */
   assets?: readonly { path: string; url: string; mediaType: string }[];
   /** De qué servidores se aceptan incrustaciones, para decir de dónde venían. */
@@ -129,6 +136,34 @@ function inReadingOrder(blocks: readonly PaperBlock[]): { block: PaperBlock; dep
     }
   }
   return ordered;
+}
+
+/**
+ * La misma divulgación que la página tenía al salir.
+ *
+ * Se filtra antes de renderizar Markdown y buscar diagramas: ocultar después
+ * sólo maquillaría el HTML, mientras una rama plegada todavía podría ejecutar
+ * compositores costosos o fallar la exportación. Un bloque plegado permanece;
+ * lo que deja de viajar son todos sus descendientes, aunque estén a varias
+ * generaciones de distancia.
+ */
+function visibleBlocks(
+  blocks: readonly PaperBlock[],
+  folded: readonly string[] = [],
+): PaperBlock[] {
+  if (folded.length === 0) return [...blocks];
+  const shut = new Set(folded);
+  const byId = new Map(blocks.map((block) => [block.stableId, block]));
+  return blocks.filter((block) => {
+    const visited = new Set<string>();
+    let parent = block.parent;
+    while (parent !== null && !visited.has(parent)) {
+      if (shut.has(parent)) return false;
+      visited.add(parent);
+      parent = byId.get(parent)?.parent ?? null;
+    }
+    return true;
+  });
 }
 
 function escapeHtml(text: string): string {
@@ -655,7 +690,7 @@ export function paperHtml(options: PaperOptions): string {
     };
   }
 
-  const renderedBody = inReadingOrder(options.blocks)
+  const renderedBody = inReadingOrder(visibleBlocks(options.blocks, options.folded))
     .filter(({ block }) => block.content.trim() !== '')
     .map(({ block, depth }) => {
       const sangría =

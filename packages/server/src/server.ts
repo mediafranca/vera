@@ -1952,6 +1952,10 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
   const webRoot = options.webRoot === undefined ? null : resolve(options.webRoot);
   const objectsRoot = options.objectsRoot === undefined ? null : resolve(options.objectsRoot);
+  // El compositor vuelve a entrar por `/paper` sin la sesión HTTP de quien
+  // pidió el PDF. Un token efímero conserva exactamente su divulgación sin
+  // poner identidades privadas ni listas potencialmente largas en la URL.
+  const paperFoldSnapshots = new Map<string, readonly string[]>();
 
   /*
    * Una conciliación automática no es otra estrategia ni otra autoridad: usa
@@ -11274,6 +11278,15 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           return;
         }
         const title = url.searchParams.get('title')?.trim() || 'Recorrido de Vera';
+        const foldSnapshot = url.searchParams.get('fold-snapshot');
+        if (foldSnapshot !== null && !paperFoldSnapshots.has(foldSnapshot)) {
+          send(response, 410, { error: 'el estado de plegado de este papel expiró' });
+          return;
+        }
+        const explicitFolds = foldSnapshot === null ? null : paperFoldSnapshots.get(foldSnapshot)!;
+        const foldsFor = (page: string): readonly string[] => explicitFolds ?? (publicAccess
+          ? presentationFoldsOnPage(store, page)
+          : foldedOnPage(store, participant, page));
         note(asPdf ? 'GET /booklet/pdf' : 'GET /booklet/paper', found[0]!.id, 0, found.map((page) => page.id));
         if (!asPdf) {
           void composeBooklet({
@@ -11284,6 +11297,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
                 stableId: block.stableId, parent: block.parent,
                 position: block.position, content: block.content,
               })),
+              folded: foldsFor(page.id),
               assets: assetsOf(page.id),
               embedHosts: embedHosts(),
               indent: url.searchParams.get('sangria') !== null,
@@ -11311,6 +11325,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         for (const page of found) query.append('page', page.id);
         query.set('title', title);
         if (url.searchParams.get('sangria') !== null) query.set('sangria', '1');
+        const foldToken = randomUUID();
+        paperFoldSnapshots.set(foldToken, found.flatMap((page) => foldsFor(page.id)));
+        query.set('fold-snapshot', foldToken);
         const where = `http://127.0.0.1:${port}/booklet/paper?${query.toString()}`;
         const renderPdf = options.pdfRenderer ?? toPdf;
         void renderPdf(where).then((made) => {
@@ -11322,7 +11339,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             'content-disposition': `${disposition}; filename="recorrido-vera.pdf"; filename*=UTF-8''${encodeURIComponent(`${title}.pdf`)}`,
           });
           response.end(made.pdf);
-        });
+        }).finally(() => paperFoldSnapshots.delete(foldToken));
         return;
       }
 
@@ -11361,6 +11378,17 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         // repetida es la señal de que alguien está bajando páginas en papel.
         note(asPdf ? 'GET /pages/:id/pdf' : 'GET /pages/:id/paper', page.id, 0, [page.id]);
 
+        const foldSnapshot = url.searchParams.get('fold-snapshot');
+        if (foldSnapshot !== null && !paperFoldSnapshots.has(foldSnapshot)) {
+          send(response, 410, { error: 'el estado de plegado de este papel expiró' });
+          return;
+        }
+        const folded = foldSnapshot === null
+          ? publicAccess
+            ? presentationFoldsOnPage(store, page.id)
+            : foldedOnPage(store, participant, page.id)
+          : paperFoldSnapshots.get(foldSnapshot)!;
+
         if (!asPdf) {
           /*
            * Los diagramas se dibujan aquí, y por eso esto espera.
@@ -11381,6 +11409,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               position: block.position,
               content: block.content,
             })),
+            folded,
             assets: assetsOf(page.id),
             embedHosts: embedHosts(),
             indent: url.searchParams.get('sangria') !== null,
@@ -11433,8 +11462,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const port = publicAccess
           ? options.publicPreviewPort!
           : (request.socket.localPort ?? 4173);
-        const suffix = url.searchParams.get('sangria') !== null ? '?sangria=1' : '';
-        const where = `http://127.0.0.1:${port}/pages/${encodeURIComponent(page.id)}/paper${suffix}`;
+        const foldToken = randomUUID();
+        paperFoldSnapshots.set(foldToken, folded);
+        const paperQuery = new URLSearchParams({ 'fold-snapshot': foldToken });
+        if (url.searchParams.get('sangria') !== null) paperQuery.set('sangria', '1');
+        const where = `http://127.0.0.1:${port}/pages/${encodeURIComponent(page.id)}/paper?${paperQuery.toString()}`;
         const renderPdf = options.pdfRenderer ?? toPdf;
         void renderPdf(where).then((made) => {
           if ('error' in made) {
@@ -11452,7 +11484,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               `filename*=UTF-8''${encodeURIComponent(`${page.title}.pdf`)}`,
           });
           response.end(made.pdf);
-        });
+        }).finally(() => paperFoldSnapshots.delete(foldToken));
         return;
       }
 
