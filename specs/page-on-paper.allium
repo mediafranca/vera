@@ -39,14 +39,23 @@ contract APageBecomesADocument {
 
     @invariant TheSameDocumentEveryTime
         -- El tamaño, los márgenes y la tipografía los decide Vera y no el
-        -- sistema de quien exporta. Dos personas que exportan la misma página
-        -- obtienen el mismo documento.
+        -- sistema de quien exporta. Con la misma página y el mismo estado de
+        -- plegado se obtiene el mismo documento; una divulgación distinta es
+        -- una selección distinta y no una variación de impresora.
 
     @invariant WhatIsNavigatedDoesNotTravel
         -- Al papel no van las propiedades de la cabecera ni las referencias del
         -- pie. No es que estorben: es que no se pueden usar. Una propiedad que
         -- no se puede pulsar y un retroenlace que no lleva a ninguna parte son
         -- ruido con forma de información.
+
+    @invariant FoldedBranchesStayFolded
+        -- El papel conserva la divulgación de la página en el instante de
+        -- exportar: el bloque plegado sigue visible y ninguno de sus
+        -- descendientes viaja. La rama se retira antes de renderizar Markdown o
+        -- dibujar diagramas; esconderla sólo con CSS seguiría componiendo lo que
+        -- la persona decidió no incluir y podría hacer fallar el PDF por
+        -- contenido que ni siquiera debía salir.
 
     @invariant ExternalLinksCarryTheirAddress
         -- Un vínculo a una dirección HTTP o HTTPS conserva las palabras con que

@@ -41,6 +41,42 @@ describe('paperHtml', () => {
     assert.ok(dónde('el hijo') < dónde('el segundo'));
   });
 
+  it('conserva el bloque plegado y omite todos sus descendientes', () => {
+    const html = paperHtml({
+      title: 'Plegado',
+      blocks: [
+        bloque('block:padre', null, 0, 'el padre visible'),
+        bloque('block:hijo', 'block:padre', 0, 'el hijo oculto'),
+        bloque('block:nieto', 'block:hijo', 0, 'el nieto oculto'),
+        bloque('block:hermano', null, 1, 'el hermano visible'),
+      ],
+      folded: ['block:padre'],
+    });
+    assert.match(html, /el padre visible/);
+    assert.match(html, /el hermano visible/);
+    assert.doesNotMatch(html, /el hijo oculto/);
+    assert.doesNotMatch(html, /el nieto oculto/);
+  });
+
+  it('una rama plegada no llega siquiera al compositor de diagramas', async () => {
+    let asked: readonly string[] = ['no se llamó'];
+    const html = await composePaper({
+      title: 'Plegado antes de componer',
+      blocks: [
+        bloque('block:padre', null, 0, 'resumen'),
+        bloque('block:figura', 'block:padre', 0, '```mermaid\ngraph TD\nA-->B\n```'),
+      ],
+      folded: ['block:padre'],
+    }, {
+      diagramRenderer: async (sources) => {
+        asked = sources;
+        return new Map();
+      },
+    });
+    assert.deepEqual(asked, ['no se llamó']);
+    assert.doesNotMatch(html, /graph TD/);
+  });
+
   it('un bloque cuyo padre no está en la página no se pierde', () => {
     // No debería pasar, y por eso mismo hay que decidir qué hacer si pasa: un
     // documento al que le falta un párrafo sin avisar es peor que uno con el

@@ -7,6 +7,8 @@ import { listen } from '../src/server.ts';
 
 let base: string;
 let running: ReturnType<typeof listen>;
+let renderedPdfUrl: string | null = null;
+let renderedPaperHtml: string | null = null;
 
 const PORT = 4271;
 const OWNER = 'participant:herbert';
@@ -21,6 +23,11 @@ before(() => {
       close: () => undefined,
     },
     transcribe: async () => ({ text: 'Una banda tiene integrantes que son personas' }),
+    pdfRenderer: async (url) => {
+      renderedPdfUrl = url;
+      renderedPaperHtml = await fetch(url).then((response) => response.text());
+      return { pdf: Buffer.from('%PDF-1.4\n% prueba') };
+    },
   });
   base = `http://localhost:${PORT}`;
 });
@@ -119,6 +126,45 @@ describe('lectura local', () => {
       body: JSON.stringify({ text: 'x'.repeat(301) }),
     });
     assert.equal(response.status, 422);
+  });
+});
+
+describe('papel y PDF respetan el plegado de la página', () => {
+  it('conserva el bloque cerrado, omite su rama y fotografía ese estado para el compositor', async () => {
+    const page = await write({
+      kind: 'create_page', stableId: 'page:test-paper-folded',
+      title: 'Papel plegado', visibility: 'private',
+    });
+    const root = await write({
+      kind: 'create_block', stableId: 'block:test-paper-folded-root',
+      page, parent: null, position: 0, content: 'Resumen visible',
+    });
+    await write({
+      kind: 'create_block', stableId: 'block:test-paper-folded-child',
+      page, parent: root, position: 0, content: 'Detalle que no viaja',
+    });
+    const folded = await fetch(`${base}/folds`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ block: root, folded: true }),
+    });
+    assert.equal(folded.status, 200, await folded.text());
+
+    const paper = await fetch(`${base}/pages/${encodeURIComponent(page)}/paper`);
+    assert.equal(paper.status, 200, await paper.clone().text());
+    const html = await paper.text();
+    assert.match(html, /Resumen visible/);
+    assert.doesNotMatch(html, /Detalle que no viaja/);
+
+    renderedPdfUrl = null;
+    renderedPaperHtml = null;
+    const pdf = await fetch(`${base}/pages/${encodeURIComponent(page)}/pdf`);
+    assert.equal(pdf.status, 200, await pdf.clone().text());
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+    assert.ok(renderedPdfUrl !== null);
+    const source = new URL(renderedPdfUrl);
+    assert.ok(source.searchParams.get('fold-snapshot'));
+    assert.match(renderedPaperHtml ?? '', /Resumen visible/);
+    assert.doesNotMatch(renderedPaperHtml ?? '', /Detalle que no viaja/);
   });
 });
 
