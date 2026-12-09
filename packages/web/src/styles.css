@@ -1713,6 +1713,16 @@ button { touch-action: manipulation; }
   cursor: pointer;
 }
 
+/* D4 dibuja títulos HTML dentro de `foreignObject`, no elementos SVG `text`.
+   Conserva aquí la misma señal argumental que 2D y 3D. */
+.d4-page.trail-node h2 {
+  font-style: italic;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.28em;
+}
+
 .d4-lines { padding: 0.18rem 0 0.5rem; }
 .d4-line {
   position: relative;

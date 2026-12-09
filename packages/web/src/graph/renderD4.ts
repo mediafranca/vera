@@ -1011,7 +1011,7 @@ export function renderGraphD4(
       .attr('width', dim.w).attr('height', dim.h);
     foreign.style('overflow', 'visible');
     const card = foreign.append<HTMLElement>('xhtml:article')
-      .attr('class', `d4-page${node.central ? ' focus' : ''}${
+      .attr('class', `d4-page${node.trail === true ? ' trail-node' : ''}${node.central ? ' focus' : ''}${
         focusedLink === undefined || node.id === endpoint(focusedLink.source) || node.id === endpoint(focusedLink.target)
           ? ''
           : ' relation-context'

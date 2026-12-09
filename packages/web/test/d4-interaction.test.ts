@@ -26,6 +26,11 @@ describe('interacción de D4', () => {
     assert.doesNotMatch(styles, /@keyframes\s+d4-arrive/);
   });
 
+  it('conserva en D4 la señal tipográfica de los argumentos', () => {
+    assert.match(renderer, /node\.trail === true \? ' trail-node' : ''/);
+    assert.match(styles, /\.d4-page\.trail-node h2\s*\{[^}]*font-style:\s*italic/s);
+  });
+
   it('usa una sola capa de mundo estable también durante gestos táctiles', () => {
     assert.match(renderer, /world\.attr\('transform', viewport\.toString\(\)\)/);
     assert.doesNotMatch(renderer, /const iosWebKit/);

@@ -25,6 +25,7 @@
 
 import { ARGUMENT_KIND } from './argument-workbench.ts';
 import type { PropertyNames } from './property-names.ts';
+import { wikiReference } from './text.ts';
 
 /** El valor de `tipo` con que una página dice que su orden es un argumento. */
 export const TRAIL_KIND = ARGUMENT_KIND;
@@ -221,7 +222,13 @@ function pieces(blocks: readonly TrailBlock[]): Piece[] {
       }
       said.push({
         kind: 'node',
-        said: (found[1] ?? found[2] ?? '').trim(),
+        // El recorrido y el grafo leen la misma referencia. Antes, esta lectura
+        // conservaba también el rótulo de `[[Página|palabras visibles]]` y
+        // buscaba literalmente «Página|palabras visibles», por lo que una
+        // parada existente aparecía como puente cortado.
+        said: found[1] === undefined
+          ? (found[2] ?? '').trim()
+          : (wikiReference(found[1])?.title ?? found[1].trim()),
         block: block.stableId,
         ...(found[2] === undefined ? {} : { targetBlock: found[2] }),
         testimony,
