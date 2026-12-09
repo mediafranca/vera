@@ -31,5 +31,19 @@ describe('crear y abrir una página es un solo gesto', () => {
     assert.ok(existing > refresh, 'la recuperación debe buscar el título ya existente');
     assert.ok(open > existing, 'la página canónica encontrada debe abrirse');
     assert.doesNotMatch(opening, /notice\(`no se pudo crear «\$\{title\}»: \$\{created\.reason\}`\)/);
+    assert.doesNotMatch(opening, /notice\([^)]*el corpus rechazó el cambio/);
+  });
+
+  it('una creación todavía local se abre en vez de someterse otra vez', () => {
+    const opening = main.slice(
+      main.indexOf('async function openTitleOnce('),
+      main.indexOf('/** Una página recién nacida'),
+    );
+    const pending = opening.indexOf('pendingPageCreation(');
+    const create = opening.indexOf('created = await createPage(title)');
+    const open = opening.indexOf('await rememberAndOpenNewPage(pending.id', pending);
+    assert.ok(pending >= 0);
+    assert.ok(open > pending, 'la copia local debe abrirse');
+    assert.ok(create > open, 'sólo se crea cuando no hay una creación pendiente');
   });
 });

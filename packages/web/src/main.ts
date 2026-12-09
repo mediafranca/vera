@@ -72,7 +72,7 @@ import { voice } from './voice.ts';
 import { brandMark, icon, type IconName } from './icons.ts';
 import { is } from './bindings.ts';
 import { pageSearchResults } from './search-results.ts';
-import { createPage, dailyPageId } from './pages.ts';
+import { createPage, dailyPageId, PageOpeningGate, pendingPageCreation } from './pages.ts';
 import { isMissingPageError, recoveryAfterPageDeletion } from './deleted-page-recovery.ts';
 import { forgetEditingDraft, recoverEditingDraft } from './editing-draft.ts';
 import { askDeletedPageDecision } from './deleted-page-resolution-dialog.ts';
@@ -223,6 +223,8 @@ const searchablePages = (): PageSummary[] => [
 
 /** La apertura vigente; una respuesta tardía de la anterior no puede tocarla. */
 let opening = 0;
+/** Dos pulsaciones del mismo enlace comparten la misma creación o búsqueda. */
+const titleOpenings = new PageOpeningGate();
 /** La entrega que sigue siendo útil; navegar abandona de inmediato la anterior. */
 let pageDelivery: AbortController | null = null;
 
@@ -3051,6 +3053,11 @@ async function refreshFederatedPageIndex(): Promise<void> {
 
 /** Abrir por título es lo que hace un [[enlace]]. */
 async function openTitle(title: string, gesture: NavigationGesture): Promise<void> {
+  const canonical = title.trim();
+  return titleOpenings.run(canonical, () => openTitleOnce(canonical, gesture));
+}
+
+async function openTitleOnce(title: string, gesture: NavigationGesture): Promise<void> {
   const found = searchablePages().find((page) => page.title.toLowerCase() === title.toLowerCase());
   if (found !== undefined) {
     await openPage(found.id, null, { gesture });
@@ -3059,6 +3066,22 @@ async function openTitle(title: string, gesture: NavigationGesture): Promise<voi
 
   if (isReadOnly()) {
     notice(`«${title}» no forma parte de este sitio público.`);
+    return;
+  }
+
+  /*
+   * La página puede haber nacido ya en este aparato y seguir viajando.
+   *
+   * En ese intervalo todavía no figura en `/pages`. Crear de nuevo hacía que el
+   * mismo dominio local contestara «ya existe» y la interfaz lo disfrazara de
+   * «el corpus rechazó el cambio», aunque la primera creación acabara llegando
+   * segundos después. Lo pendiente es evidencia suficiente para abrir la copia
+   * local: tiene identidad estable, título y una operación durable que saldrá en
+   * orden por la bandeja.
+   */
+  const pending = pendingPageCreation(outbox?.pending() ?? [], title);
+  if (pending !== null) {
+    await rememberAndOpenNewPage(pending.id, pending.title, gesture);
     return;
   }
 
@@ -3110,7 +3133,10 @@ async function openTitle(title: string, gesture: NavigationGesture): Promise<voi
       // El rechazo original sigue siendo la evidencia disponible si tampoco se
       // puede releer el índice canónico.
     }
-    notice(`no se pudo crear «${title}»: el corpus rechazó el cambio`);
+    const collision = /already carries the title/i.test(created.reason);
+    notice(collision
+      ? `«${title}» ya existe, pero todavía no se pudo abrir.`
+      : `no se pudo crear «${title}»: ${created.reason}`);
     return;
   }
 
@@ -3122,22 +3148,29 @@ async function openTitle(title: string, gesture: NavigationGesture): Promise<voi
    * identidad la acuñó este aparato. Era el tramo más largo de un gesto que
    * debería no tener ninguno.
    */
+  await rememberAndOpenNewPage(created.subjectId, title, gesture);
+}
+
+/** Aprende y abre una página vacía sin esperar una segunda vuelta al servidor. */
+async function rememberAndOpenNewPage(
+  id: string,
+  title: string,
+  gesture: NavigationGesture,
+): Promise<void> {
   pages = [
-    { id: created.subjectId, title, visibility: 'private', blockCount: 0, linkCount: 0 },
-    ...pages,
+    { id, title, visibility: 'private', blockCount: 0, linkCount: 0 },
+    ...pages.filter((page) => page.id !== id && page.title.toLocaleLowerCase('es') !== title.toLocaleLowerCase('es')),
   ];
-  void held.keepIndex(pages);
+  await held.keepIndex(pages);
 
   /*
-   * Y se retiene vacía, para que abrirla no vuelva a viajar.
-   *
    * Una página que acaba de nacer aquí está vacía, y eso no es una suposición:
    * es lo que este aparato acaba de hacer. Retenerla es decir la verdad, y hace
    * que `openPage` la dibuje al instante en vez de ir a preguntar por una página
    * cuyo contenido conoce entero. rule ShowRetainedPageAtOnce.
    */
-  await held.keepPage(blankPage(created.subjectId, title));
-  await openPage(created.subjectId, null, { gesture });
+  await held.keepPage(blankPage(id, title));
+  await openPage(id, null, { gesture });
 }
 
 /** Una página recién nacida: su nombre, y nada más. */
