@@ -1251,7 +1251,10 @@ async function openPage(
       if (delivered.source === 'retained') {
         retained = delivered.page;
         fromKept = true;
-        validation = navigator.onLine ? delivered.validation : null;
+        const localBirth = pendingPageCreation(outbox?.pending() ?? [], delivered.page.title);
+        validation = navigator.onLine && localBirth?.id !== delivered.page.id
+          ? delivered.validation
+          : null;
       } else {
         needsEnrichment = true;
       }
