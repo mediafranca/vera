@@ -50,7 +50,8 @@ describe('retained page validation', () => {
     assert.match(main, /readablePage\(kept\.id, signal\)/);
     assert.match(main, /no such page/);
     assert.match(main, /readablePage\(kept\.title, signal\)/);
-    assert.match(main, /validation = navigator\.onLine \? delivered\.validation : null/);
+    assert.match(main, /localBirth = pendingPageCreation\(outbox\?\.pending\(\) \?\? \[\], delivered\.page\.title\)/);
+    assert.match(main, /validation = navigator\.onLine && localBirth\?\.id !== delivered\.page\.id/);
     assert.match(main, /workspace\.activePage !== page\.id/);
     assert.match(main, /forgetPage\(page\.id\)/);
   });
