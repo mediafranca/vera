@@ -46,4 +46,12 @@ describe('crear y abrir una página es un solo gesto', () => {
     assert.ok(open > pending, 'la copia local debe abrirse');
     assert.ok(create > open, 'sólo se crea cuando no hay una creación pendiente');
   });
+
+  it('una página recién nacida no se confunde con una página borrada', () => {
+    const start = main.indexOf("if (delivered.source === 'retained')");
+    const retained = main.slice(start, main.indexOf("} else {\n        needsEnrichment = true;", start));
+    assert.match(retained, /pendingPageCreation\(outbox\?\.pending\(\) \?\? \[\], delivered\.page\.title\)/);
+    assert.match(retained, /localBirth\?\.id !== delivered\.page\.id/);
+    assert.match(retained, /: null;/, 'la validación canónica debe esperar mientras la creación siga pendiente');
+  });
 });
