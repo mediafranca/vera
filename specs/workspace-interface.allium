@@ -2410,6 +2410,11 @@ surface VeraWorkspace {
         -- device's known pages and opens it ready to edit. The participant must
         -- not have to find the new page again, reload the corpus, or press its
         -- still-unresolved name a second time.
+        --
+        -- If the same name is pressed again while its local creation is still
+        -- travelling, both presses share that creation and its stable identity.
+        -- Pending local work is opened; it is never resubmitted as a second page
+        -- nor presented as a refusal by the corpus.
 
     @guarantee AStaleIndexNeverRecreatesAnExistingPage
         -- A retained index can briefly omit a page created here or on another

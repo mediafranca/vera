@@ -6,6 +6,7 @@
 // había que acordarse de hacerla tres veces —y la tercera se olvida—.
 
 import { api, type SubmitResult } from './api.ts';
+import type { Pending } from './outbox.ts';
 import { today } from './autocomplete.ts';
 import { isDateTitle } from '@vera/core';
 
@@ -21,6 +22,54 @@ import { isDateTitle } from '@vera/core';
  * propiedad se dibujan tal cual, y un `[[ ]]` se vería literal.
  */
 export const BORN_KEY = 'fecha de creación';
+
+/** La misma página escrita con mayúsculas o blancos distintos sigue siendo una. */
+const titleKey = (title: string): string => title.trim().toLocaleLowerCase('es');
+
+/**
+ * Una página que ya nació aquí aunque todavía no figure en el índice canónico.
+ *
+ * Entre aplicar `create_page` en casa y recibir su secuencia del servidor hay un
+ * intervalo real. Pulsar otra vez el mismo enlace durante ese intervalo no debe
+ * intentar crear una segunda página ni convertir el trabajo pendiente en un
+ * rechazo visible.
+ */
+export function pendingPageCreation(
+  pending: readonly Pending[],
+  title: string,
+): { id: string; title: string } | null {
+  const key = titleKey(title);
+  for (const one of pending) {
+    if (one.status === 'rejected' || one.change.kind !== 'create_page') continue;
+    if (titleKey(one.change.title) !== key || one.change.stableId === undefined) continue;
+    return { id: one.change.stableId, title: one.change.title.trim() };
+  }
+  return null;
+}
+
+/**
+ * Una sola apertura por título mientras el gesto anterior sigue resolviéndose.
+ *
+ * Un toque puede producir más de una entrada —por doble toque, dos superficies
+ * superpuestas o una segunda pulsación impaciente—. Todas observan la misma
+ * promesa; sólo la primera crea o busca la página.
+ */
+export class PageOpeningGate {
+  readonly #running = new Map<string, Promise<void>>();
+
+  run(title: string, open: () => Promise<void>): Promise<void> {
+    const key = titleKey(title);
+    const held = this.#running.get(key);
+    if (held !== undefined) return held;
+
+    const started = Promise.resolve().then(open);
+    const guarded = started.finally(() => {
+      if (this.#running.get(key) === guarded) this.#running.delete(key);
+    });
+    this.#running.set(key, guarded);
+    return guarded;
+  }
+}
 
 /** La misma fecha nombra el mismo día en todos los aparatos. */
 export function dailyPageId(date: string): string {
