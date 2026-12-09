@@ -95,6 +95,21 @@ describe('leer una página como ruta', () => {
     );
   });
 
+  it('un rótulo visible no pasa a formar parte del destino del recorrido', () => {
+    const trail = readTrail(
+      reading([block('Empieza en [[Uno|la primera parada]] y sigue en [[Dos|la segunda]]')], {
+        pages: PAGES,
+      }),
+    );
+    assert.deepEqual(
+      trail.route.map((one) => [one.title, one.page]),
+      [
+        ['Uno', 'page:1'],
+        ['Dos', 'page:2'],
+      ],
+    );
+  });
+
   it('una referencia de bloque conserva el bloque preciso y toca su página en el mapa', () => {
     const trail = readTrail({
       ...reading([block('Parte de ((block:source)) y llega a [[Dos]]')], { pages: PAGES }),
