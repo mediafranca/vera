@@ -37,6 +37,7 @@ import {
   federatedPageProperties,
   federatedPageSynchronization,
 } from './federated-page.ts';
+import { planFederatedPageFork } from './federated-fork.ts';
 import { createOutbox, durableOrNot, inOrder, type Outbox } from './outbox.ts';
 import { editBlockExternally, editPageExternally } from './external-editing-dialog.ts';
 import {
@@ -2414,7 +2415,9 @@ function showFederatedConflicts(
     localText.rows = Math.min(24, Math.max(4, conflict.proposedContent.split('\n').length + 1));
     const keepLocal = document.createElement('button'); keepLocal.type = 'button';
     keepLocal.textContent = 'Conservar y reenviar versión local';
-    local.append(localHeading, localText, keepLocal); comparison.append(source, local);
+    const forkLocal = document.createElement('button'); forkLocal.type = 'button';
+    forkLocal.textContent = 'Conservar como página independiente';
+    local.append(localHeading, localText, keepLocal, forkLocal); comparison.append(source, local);
     const decide = async (decision: 'source' | 'local'): Promise<void> => {
       adoptSource.disabled = true; keepLocal.disabled = true; localText.disabled = true;
       try {
@@ -2436,6 +2439,27 @@ function showFederatedConflicts(
     };
     adoptSource.onclick = () => void decide('source');
     keepLocal.onclick = () => void decide('local');
+    forkLocal.onclick = () => void (async () => {
+      adoptSource.disabled = true; keepLocal.disabled = true; forkLocal.disabled = true; localText.disabled = true;
+      try {
+        conflict.proposedContent = localText.value;
+        const known = await api.pages();
+        const plan = planFederatedPageFork(view, sourcePage, known.map((page) => page.title));
+        const made = await api.submitCanonicalBatch(plan.entries);
+        if (made.status === 'rejected') throw new Error(made.reason);
+        // El trabajo divergente ya vive bajo identidad y custodia nuevas. Esta
+        // salida puede adoptar la fuente sin borrar el fork recién inscrito.
+        await api.resolveFederatedConflict(view.subscription.id, conflict.id, { decision: 'source' });
+        pages = byWeight(await api.pages());
+        await refreshFederatedPageIndex();
+        window.history.pushState({}, '', `/p/${encodeURIComponent(plan.page)}`);
+        await openPage(plan.page, null, { replaceRoute: true });
+        notice(`«${plan.title}» continúa como página privada e independiente.`);
+      } catch (error) {
+        adoptSource.disabled = false; keepLocal.disabled = false; forkLocal.disabled = false; localText.disabled = false;
+        notice(error instanceof Error ? error.message : 'No se pudo crear la copia independiente.');
+      }
+    })();
     const base = document.createElement('details'); base.className = 'federated-conflict-base';
     const baseLabel = document.createElement('summary'); baseLabel.textContent = 'Ver base común';
     const baseText = document.createElement('pre'); baseText.textContent = conflict.baseContent;

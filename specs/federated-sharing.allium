@@ -420,6 +420,13 @@ contract ReplicaConvergence {
         -- toma la revisión y contenido actuales de la fuente como nueva base y
         -- recién entonces intenta entregarla. Si la fuente vuelve a cambiar, la
         -- operación permanece en conflicto en vez de declarar éxito.
+
+    @invariant AConsciousForkPreservesDivergentWorkUnderNewCustody
+        -- En vez de adoptar o reenviar, la persona puede convertir la página
+        -- divergente en una página privada e independiente. Página y bloques
+        -- reciben identidades nuevas, el contenido local visible se conserva y
+        -- cada operación nombra permanentemente instancia, superficie, página y
+        -- revisión de origen. Sólo después la salida divergente adopta la fuente.
 }
 
 contract FederationCapabilityOrder {

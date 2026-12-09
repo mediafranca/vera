@@ -205,6 +205,8 @@ describe('suscripción entre VERAs', () => {
     assert.match(main, /Adoptar versión de la fuente/);
     assert.match(main, /Conservar y reenviar versión local/);
     assert.match(main, /federated-conflict-editor/);
+    assert.match(main, /Conservar como página independiente/);
+    assert.match(main, /planFederatedPageFork/);
     assert.match(main, /api\.resolveFederatedConflict/);
     assert.match(styles, /\.federated-conflict-editor/);
   });

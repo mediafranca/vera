@@ -2296,7 +2296,7 @@ export const api = {
   async submitCanonicalBatch(
     entries: readonly {
       change: Change;
-      channel?: 'typed_text' | 'drawn' | 'walked';
+      channel?: 'typed_text' | 'drawn' | 'walked' | 'import';
       lineage?: SubmissionLineage;
     }[],
     expectedSequence?: number,
