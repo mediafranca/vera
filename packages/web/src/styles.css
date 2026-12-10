@@ -1805,15 +1805,37 @@ button { touch-action: manipulation; }
 .d4-relation-card.d4-drag-handle { cursor: grab; touch-action: none; }
 .d4-relation-card.d4-drag-handle:active { cursor: grabbing; }
 
+.d4-inspector-tether {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.d4-inspector-tether line {
+  stroke: color-mix(in srgb, var(--accent) 72%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+.d4-inspector-tether circle { fill: var(--accent); }
+
 .d4-relation-inspector {
   position: absolute;
   top: 3rem;
   right: 0.75rem;
-  bottom: 3rem;
   z-index: 5;
   box-sizing: border-box;
   width: min(26rem, calc(100% - 1.5rem));
+  height: min(24rem, calc(100% - 6rem));
+  min-width: min(18rem, calc(100% - 1.5rem));
+  min-height: 14rem;
+  max-width: calc(100% - 1.5rem);
+  max-height: calc(100% - 4rem);
   overflow: auto;
+  resize: both;
   padding: 0;
   color: var(--text);
   background: var(--bg-raised);
@@ -1834,6 +1856,30 @@ button { touch-action: manipulation; }
   background: var(--bg-raised);
   border-bottom: 1px solid var(--rule);
 }
+.d4-inspector-drag-handle {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.d4-inspector-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
+  font: 1rem/1 var(--font-ui);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.d4-inspector-resize:is(:hover, :focus-visible) { color: var(--accent); outline: 1px solid var(--accent); }
 .d4-relation-inspector h2 {
   margin: 0;
   font: 650 0.82rem/1.2 var(--font-ui);

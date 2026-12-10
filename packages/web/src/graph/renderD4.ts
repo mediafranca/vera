@@ -11,13 +11,18 @@ const openRelations = new Set<string>();
 let focusedRelation: string | null = null;
 let shownViewport: EmbeddedMapPlanarCamera | null = null;
 let activeCentreListener: EventListener | null = null;
+let activeInspectorObserver: ResizeObserver | null = null;
 const relationOffsets = new Map<string, { x: number; y: number }>();
+let inspectorFrame: { key: string; left: number; top: number; width: number; height: number } | null = null;
 
 /** Suelta el control global de cámara cuando otra proyección ocupa el mapa. */
 export function cleanupGraphD4(): void {
-  if (activeCentreListener === null) return;
-  document.removeEventListener('constel:center', activeCentreListener);
-  activeCentreListener = null;
+  activeInspectorObserver?.disconnect();
+  activeInspectorObserver = null;
+  if (activeCentreListener !== null) {
+    document.removeEventListener('constel:center', activeCentreListener);
+    activeCentreListener = null;
+  }
 }
 
 /** Texto legible para el SVG: conserva lo que Markdown dice, no su sintaxis. */
@@ -631,6 +636,7 @@ export function renderGraphD4(
   let viewport = embedded === null
     ? d3.zoomIdentity
     : d3.zoomIdentity.translate(embedded.x, embedded.y).scale(embedded.k);
+  let updateInspectorTether: (() => void) | null = null;
   // Páginas, títulos, líneas, rótulos y cables son geometría SVG de una sola
   // capa de mundo. Los formularios viven fuera de la cámara como interfaz
   // explícita: WebKit ya no puede promover partes de una página a otro plano.
@@ -638,6 +644,7 @@ export function renderGraphD4(
   // de coordenadas bajo los dedos y realimenta el pinch en iPad.
   const positionViewportGeometry = (): void => {
     world.attr('transform', viewport.toString());
+    updateInspectorTether?.();
   };
   const touchStarts = new Map<number, { x: number; y: number }>();
   const movedSince = (event: PointerEvent): boolean => {
@@ -806,24 +813,171 @@ export function renderGraphD4(
     source: GraphNode,
     target: GraphNode,
     title: string,
+    key: string,
+    anchor: { x: number; y: number },
     close: () => void,
   ): d3.Selection<HTMLElement, unknown, null, undefined> => {
     container.querySelector('.d4-relation-inspector')?.remove();
+    container.querySelector('.d4-inspector-tether')?.remove();
+    activeInspectorObserver?.disconnect();
+    const tether = d3.select(container).append<SVGSVGElement>('svg')
+      .attr('class', 'd4-inspector-tether')
+      .attr('aria-hidden', 'true');
+    const tetherLine = tether.append('line');
+    const tetherPoint = tether.append('circle').attr('r', 3);
     const inspector = d3.select(container).append<HTMLElement>('section')
       .attr('class', 'd4-relation-inspector')
       .attr('role', 'dialog')
       .attr('aria-label', title);
+    if (inspectorFrame?.key === key) {
+      inspector
+        .style('left', `${inspectorFrame.left}px`)
+        .style('top', `${inspectorFrame.top}px`)
+        .style('right', 'auto')
+        .style('width', `${inspectorFrame.width}px`)
+        .style('height', `${inspectorFrame.height}px`);
+    }
+    const node = inspector.node()!;
+    const rememberFrame = (): void => {
+      if (!node.isConnected) return;
+      const containerBox = container.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      inspectorFrame = {
+        key,
+        left: box.left - containerBox.left,
+        top: box.top - containerBox.top,
+        width: box.width,
+        height: box.height,
+      };
+    };
+    updateInspectorTether = (): void => {
+      if (!node.isConnected) return;
+      const matrix = world.node()?.getScreenCTM();
+      if (matrix === null || matrix === undefined) return;
+      const containerBox = container.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      const point = new DOMPoint(anchor.x, anchor.y).matrixTransform(matrix);
+      const anchorX = point.x - containerBox.left;
+      const anchorY = point.y - containerBox.top;
+      const left = box.left - containerBox.left;
+      const right = box.right - containerBox.left;
+      const top = box.top - containerBox.top;
+      const bottom = box.bottom - containerBox.top;
+      let edgeX = Math.max(left, Math.min(right, anchorX));
+      let edgeY = Math.max(top, Math.min(bottom, anchorY));
+      if (anchorX >= left && anchorX <= right && anchorY >= top && anchorY <= bottom) {
+        const distances = [
+          { distance: anchorX - left, x: left, y: anchorY },
+          { distance: right - anchorX, x: right, y: anchorY },
+          { distance: anchorY - top, x: anchorX, y: top },
+          { distance: bottom - anchorY, x: anchorX, y: bottom },
+        ].sort((a, b) => a.distance - b.distance);
+        edgeX = distances[0]!.x;
+        edgeY = distances[0]!.y;
+      }
+      tetherLine.attr('x1', anchorX).attr('y1', anchorY).attr('x2', edgeX).attr('y2', edgeY);
+      tetherPoint.attr('cx', anchorX).attr('cy', anchorY);
+    };
     const head = inspector.append('header');
+    let drag: { pointer: number; dx: number; dy: number } | null = null;
+    head.classed('d4-inspector-drag-handle', true)
+      .on('pointerdown.d4-inspector', (event: PointerEvent) => {
+        if (event.button !== 0 || (event.target as Element).closest('button') !== null) return;
+        event.preventDefault();
+        const containerBox = container.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        const left = box.left - containerBox.left;
+        const top = box.top - containerBox.top;
+        inspector.style('left', `${left}px`).style('top', `${top}px`).style('right', 'auto');
+        drag = { pointer: event.pointerId, dx: event.clientX - box.left, dy: event.clientY - box.top };
+        (event.currentTarget as Element).setPointerCapture(event.pointerId);
+      })
+      .on('pointermove.d4-inspector', (event: PointerEvent) => {
+        if (drag?.pointer !== event.pointerId) return;
+        const containerBox = container.getBoundingClientRect();
+        const maxLeft = Math.max(0, container.clientWidth - node.offsetWidth);
+        const maxTop = Math.max(0, container.clientHeight - 44);
+        const left = Math.max(0, Math.min(maxLeft, event.clientX - containerBox.left - drag.dx));
+        const top = Math.max(0, Math.min(maxTop, event.clientY - containerBox.top - drag.dy));
+        inspector.style('left', `${left}px`).style('top', `${top}px`);
+        rememberFrame();
+        updateInspectorTether?.();
+      })
+      .on('pointerup.d4-inspector pointercancel.d4-inspector', (event: PointerEvent) => {
+        if (drag?.pointer !== event.pointerId) return;
+        const handle = event.currentTarget as Element;
+        if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+        drag = null;
+        rememberFrame();
+        updateInspectorTether?.();
+      });
     head.append('h2').text(title);
     head.append('button')
       .attr('type', 'button')
       .attr('class', 'd4-relation-close')
       .attr('aria-label', 'Cerrar relación')
       .text('×')
-      .on('click', close);
+      .on('click', () => {
+        activeInspectorObserver?.disconnect();
+        activeInspectorObserver = null;
+        updateInspectorTether = null;
+        tether.remove();
+        inspector.remove();
+        close();
+      });
+    const resizeHandle = inspector.append('button')
+      .attr('type', 'button')
+      .attr('class', 'd4-inspector-resize')
+      .attr('aria-label', 'Redimensionar relación')
+      .text('↘');
+    let sizing: {
+      pointer: number;
+      startX: number;
+      startY: number;
+      width: number;
+      height: number;
+    } | null = null;
+    resizeHandle.on('pointerdown.d4-inspector-resize', (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const box = node.getBoundingClientRect();
+      sizing = {
+        pointer: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        width: box.width,
+        height: box.height,
+      };
+      (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    }).on('pointermove.d4-inspector-resize', (event: PointerEvent) => {
+      if (sizing?.pointer !== event.pointerId) return;
+      const box = node.getBoundingClientRect();
+      const containerBox = container.getBoundingClientRect();
+      const left = box.left - containerBox.left;
+      const top = box.top - containerBox.top;
+      const width = Math.max(288, Math.min(container.clientWidth - left, sizing.width + event.clientX - sizing.startX));
+      const height = Math.max(224, Math.min(container.clientHeight - top, sizing.height + event.clientY - sizing.startY));
+      inspector.style('width', `${width}px`).style('height', `${height}px`);
+      rememberFrame();
+      updateInspectorTether?.();
+    }).on('pointerup.d4-inspector-resize pointercancel.d4-inspector-resize', (event: PointerEvent) => {
+      if (sizing?.pointer !== event.pointerId) return;
+      const handle = event.currentTarget as Element;
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+      sizing = null;
+      rememberFrame();
+      updateInspectorTether?.();
+    });
     inspector.append('p')
       .attr('class', 'd4-relation-direction')
       .text(`${source.name} → ${target.name}`);
+    activeInspectorObserver = new ResizeObserver(() => {
+      rememberFrame();
+      updateInspectorTether?.();
+    });
+    activeInspectorObserver.observe(node);
+    window.requestAnimationFrame(() => updateInspectorTether?.());
     return inspector;
   };
 
@@ -844,8 +998,19 @@ export function renderGraphD4(
     return select;
   };
 
-  const openDraftRelationInspector = (source: GraphNode, target: GraphNode): void => {
-    const inspector = relationInspector(source, target, 'Nueva relación', () => inspector.remove());
+  const openDraftRelationInspector = (
+    source: GraphNode,
+    target: GraphNode,
+    anchor: { x: number; y: number },
+  ): void => {
+    const inspector = relationInspector(
+      source,
+      target,
+      'Nueva relación',
+      `draft:${source.id}:${target.id}`,
+      anchor,
+      () => undefined,
+    );
     const type = appendRelationType(inspector);
     const editor = inspector.append<HTMLTextAreaElement>('textarea')
       .attr('class', 'd4-relation-empty')
@@ -887,11 +1052,12 @@ export function renderGraphD4(
     link: GraphLink,
     source: GraphNode,
     target: GraphNode,
+    anchor: { x: number; y: number },
   ): void => {
     const crossing = link.crossing;
     if (crossing === undefined) return;
     const blocks = link.blocks ?? [];
-    const inspector = relationInspector(source, target, link.label?.trim() || 'Relación', () => {
+    const inspector = relationInspector(source, target, link.label?.trim() || 'Relación', crossing, anchor, () => {
       openRelations.delete(crossing);
       if (focusedRelation === crossing) focusedRelation = null;
       renderGraphD4(container, data, onClickPage, options);
@@ -1003,7 +1169,7 @@ export function renderGraphD4(
       // no intentar crear un duplicado que el dominio rechaza correctamente.
       let crossing = link.crossing ?? crossingBetween(visibleData, source.id, target.id)?.crossing;
       if (crossing === undefined && options.relations?.createRelation !== undefined) {
-        openDraftRelationInspector(source, target);
+        openDraftRelationInspector(source, target, routed.midpoint);
         return;
       }
       if (crossing === undefined) return;
@@ -1250,7 +1416,13 @@ export function renderGraphD4(
   if (focusedLink !== undefined) {
     const source = data.nodes.find((node) => node.id === endpoint(focusedLink.source));
     const target = data.nodes.find((node) => node.id === endpoint(focusedLink.target));
-    if (source !== undefined && target !== undefined) openExistingRelationInspector(focusedLink, source, target);
+    const relation = relationCards.find((candidate) => candidate.link.crossing === focusedLink.crossing);
+    if (source !== undefined && target !== undefined && relation !== undefined) {
+      openExistingRelationInspector(focusedLink, source, target, {
+        x: relation.anchorX,
+        y: relation.anchorY,
+      });
+    }
   }
 
   // Primer encuadre: incluye tarjetas completas y conserva el centro semántico
