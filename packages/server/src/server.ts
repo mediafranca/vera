@@ -128,6 +128,19 @@ import {
   type Scope,
 } from './credentials.ts';
 import {
+  OAUTH_SCOPES,
+  agentsGovernedBy,
+  approveOAuthAuthorization,
+  beginOAuthAuthorization,
+  denyOAuthAuthorization,
+  exchangeOAuthCode,
+  isOAuthScope,
+  pendingOAuthAuthorization,
+  refreshOAuthToken,
+  registerOAuthClient,
+  revokeOAuthToken,
+} from './oauth.ts';
+import {
   activateLibrarianConversation,
   addLibrarianProgress,
   activeLibrarianRequestsFor,
@@ -3245,6 +3258,127 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     const publicOrigin = forcedPublic || (canonicalHost !== '' && host === canonicalHost);
     const publicAccess = publicOrigin;
     const humanSession = participantForSession(store, cookie('vera_session'));
+
+    const oauthIssuer = (publicSite()?.canonicalDomain ?? options.publicSite?.canonicalDomain ??
+      `https://${request.headers.host ?? 'localhost'}`).replace(/\/$/, '');
+    const oauthMetadata = {
+      issuer: oauthIssuer,
+      authorization_endpoint: `${oauthIssuer}/oauth/authorize`,
+      token_endpoint: `${oauthIssuer}/oauth/token`,
+      registration_endpoint: `${oauthIssuer}/oauth/register`,
+      revocation_endpoint: `${oauthIssuer}/oauth/revoke`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_methods_supported: ['none'],
+      code_challenge_methods_supported: ['S256'],
+      scopes_supported: OAUTH_SCOPES,
+    };
+    if (request.method === 'GET' && (path === '/.well-known/oauth-authorization-server' ||
+      path === '/.well-known/oauth-authorization-server/mcp')) {
+      send(response, 200, oauthMetadata); return;
+    }
+    if (request.method === 'GET' && (path === '/.well-known/oauth-protected-resource' ||
+      path === '/.well-known/oauth-protected-resource/mcp')) {
+      send(response, 200, { resource: `${oauthIssuer}/mcp`, authorization_servers: [oauthIssuer],
+        scopes_supported: OAUTH_SCOPES, bearer_methods_supported: ['header'] }); return;
+    }
+    if (request.method === 'POST' && path === '/oauth/register') {
+      try {
+        const body = await readSmallJson();
+        if (body['token_endpoint_auth_method'] !== undefined && body['token_endpoint_auth_method'] !== 'none') {
+          send(response, 400, { error: 'invalid_client_metadata', error_description: 'sólo se admiten clientes públicos con PKCE' }); return;
+        }
+        const redirects = Array.isArray(body['redirect_uris'])
+          ? body['redirect_uris'].filter((one): one is string => typeof one === 'string') : [];
+        const client = registerOAuthClient(store, { clientName: typeof body['client_name'] === 'string'
+          ? body['client_name'] : 'Cliente MCP', redirectUris: redirects });
+        send(response, 201, { client_id: client.id, client_name: client.name, redirect_uris: client.redirectUris,
+          token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'] });
+      } catch (error) {
+        send(response, 400, { error: 'invalid_client_metadata',
+          error_description: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+    if (request.method === 'GET' && path === '/oauth/authorize') {
+      try {
+        const pending = beginOAuthAuthorization(store, {
+          clientId: url.searchParams.get('client_id') ?? '', redirectUri: url.searchParams.get('redirect_uri') ?? '',
+          state: url.searchParams.get('state') ?? '', scope: url.searchParams.get('scope') ?? 'read',
+          codeChallenge: url.searchParams.get('code_challenge') ?? '',
+          codeChallengeMethod: url.searchParams.get('code_challenge_method') ?? '',
+          responseType: url.searchParams.get('response_type') ?? '',
+        });
+        const consentOrigin = (options.reachableAt ?? `https://${request.headers.host ?? 'localhost'}`).replace(/\/$/, '');
+        response.writeHead(302, { location: `${consentOrigin}/oauth/consent?id=${encodeURIComponent(pending.id)}`,
+          'cache-control': 'no-store' }); response.end();
+      } catch (error) {
+        send(response, 400, { error: 'invalid_request', error_description: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+    const readForm = async (): Promise<URLSearchParams> => {
+      const chunks: Buffer[] = []; let size = 0;
+      for await (const chunk of request) { const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += bytes.length; if (size > 64 * 1024) throw new Error('formulario demasiado grande'); chunks.push(bytes); }
+      return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+    };
+    if (request.method === 'POST' && path === '/oauth/token') {
+      try {
+        const form = await readForm(); const grant = form.get('grant_type'); const clientId = form.get('client_id') ?? '';
+        const result = grant === 'authorization_code'
+          ? exchangeOAuthCode(store, { code: form.get('code') ?? '', clientId,
+            redirectUri: form.get('redirect_uri') ?? '', verifier: form.get('code_verifier') ?? '' })
+          : grant === 'refresh_token'
+            ? refreshOAuthToken(store, { refreshToken: form.get('refresh_token') ?? '', clientId })
+            : null;
+        if (result === null) { send(response, 400, { error: 'unsupported_grant_type' }); return; }
+        response.setHeader('cache-control', 'no-store');
+        response.setHeader('pragma', 'no-cache');
+        send(response, 200, result);
+      } catch (error) { send(response, 400, { error: 'invalid_grant',
+        error_description: error instanceof Error ? error.message : String(error) }); }
+      return;
+    }
+    if (request.method === 'POST' && path === '/oauth/revoke') {
+      try { const form = await readForm(); revokeOAuthToken(store, form.get('token') ?? '');
+        response.writeHead(200, { 'cache-control': 'no-store', 'content-length': '0' }); response.end();
+      } catch { response.writeHead(200, { 'cache-control': 'no-store', 'content-length': '0' }); response.end(); }
+      return;
+    }
+    if (path === '/oauth/consent' && (request.method === 'GET' || request.method === 'POST')) {
+      const id = request.method === 'GET' ? url.searchParams.get('id') ?? '' : '';
+      const loginPath = (requestId: string): string => `/login?returnTo=${encodeURIComponent(`/oauth/consent?id=${requestId}`)}`;
+      if (request.method === 'GET') {
+        if (humanSession === null) { response.writeHead(302, { location: loginPath(id), 'cache-control': 'no-store' }); response.end(); return; }
+        const pending = pendingOAuthAuthorization(store, id);
+        if (pending === null) { send(response, 410, { error: 'la autorización venció o ya fue decidida' }); return; }
+        const agents = agentsGovernedBy(store, humanSession);
+        const escape = (value: string): string => value.replace(/[&<>"']/g, (one) =>
+          ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[one] ?? one);
+        const optionsHtml = agents.map((agent) => `<option value="${escape(agent.id)}">${escape(agent.name)}</option>`).join('');
+        const scopeHtml = pending.scopes.map((scope) => `<label><input type="checkbox" name="scope" value="${scope}" checked> ${scope}</label>`).join('');
+        const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Autorizar ${escape(pending.client.name)}</title><style>body{font:16px system-ui;max-width:42rem;margin:8vh auto;padding:1.5rem;color:#25231f;background:#f4f0e8}main{border:1px solid #b7ad9e;padding:1.5rem;background:#fff}label{display:block;margin:.8rem 0}select,button{font:inherit;padding:.65rem}.actions{display:flex;gap:.7rem;margin-top:1.4rem}button[name=decision][value=approve]{background:#9d2f2f;color:white;border:1px solid #9d2f2f}</style>
+<main><h1>Autorizar una conexión con Vera</h1><p><strong>${escape(pending.client.name)}</strong> solicita entrar por MCP. Elige qué agente hablará y limita sus permisos.</p>
+<form method="post" action="/oauth/consent"><input type="hidden" name="id" value="${escape(id)}"><label>Agente<select name="agent" required>${optionsHtml}</select></label>
+<fieldset><legend>Alcances solicitados</legend>${scopeHtml}</fieldset><div class="actions"><button name="decision" value="deny">Cancelar</button><button name="decision" value="approve">Autorizar</button></div></form></main>`;
+        const bytes = Buffer.from(html); response.writeHead(200, { 'content-type': 'text/html; charset=utf-8',
+          'content-length': bytes.byteLength, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'" });
+        response.end(bytes); return;
+      }
+      if (humanSession === null) { send(response, 401, { error: 'hace falta una sesión humana activa' }); return; }
+      try {
+        const form = await readForm(); const requestId = form.get('id') ?? '';
+        const result = form.get('decision') === 'approve'
+          ? approveOAuthAuthorization(store, { request: requestId, human: humanSession, agent: form.get('agent') ?? '',
+            scopes: form.getAll('scope').filter(isOAuthScope) })
+          : denyOAuthAuthorization(store, requestId);
+        response.writeHead(302, { location: result.redirect, 'cache-control': 'no-store' }); response.end();
+      } catch (error) { send(response, 400, { error: error instanceof Error ? error.message : String(error) }); }
+      return;
+    }
 
     /*
      * Vera Desktop recibe sobres MCP por su WebSocket saliente y los deposita

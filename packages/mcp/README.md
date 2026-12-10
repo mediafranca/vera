@@ -170,6 +170,15 @@ recetas de siempre.
 
 Vera tiene que estar corriendo (`npm run serve`, por omisión en el 4173).
 
+**Gemini Apps** — usa OAuth 2.1; no recibe ni conserva una credencial estática
+de Vera. En Gemini web, abre Settings → Connected Apps → Custom apps, añade
+`https://vera.mediafranca.net/mcp` y elige Dynamic Client Registration. Vera
+pedirá una sesión humana, mostrará el cliente y sus alcances, y dejará elegir el
+agente participante que hablará por esa conexión. El flujo exige PKCE S256,
+emite access tokens breves, conserva un refresh token revocable y nunca amplía
+los alcances durante el consentimiento. La primera llamada debe ser
+`vera_quien_soy` y devolver el agente elegido, no la persona principal.
+
 No hay una forma «más nueva» que deba sustituir a todas las demás. En la máquina
 donde vive Vera, `stdio` evita una vuelta innecesaria por Internet. En otro
 equipo, Streamable HTTP elimina el repositorio, SSH y Tailscale. El contrato, la

@@ -1359,6 +1359,33 @@ CREATE TABLE IF NOT EXISTS access_tokens (
 CREATE INDEX IF NOT EXISTS access_tokens_by_participant
     ON access_tokens (graph_id, participant_id);
 
+-- Clientes OAuth públicos y concesiones revocables para conectores MCP.
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    id TEXT PRIMARY KEY, graph_id TEXT NOT NULL REFERENCES graphs(id), name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS oauth_authorization_requests (
+    id TEXT PRIMARY KEY, graph_id TEXT NOT NULL REFERENCES graphs(id),
+    client_id TEXT NOT NULL REFERENCES oauth_clients(id), redirect_uri TEXT NOT NULL,
+    state TEXT NOT NULL, scopes TEXT NOT NULL, code_challenge TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('pending','approved','denied')),
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, decided_at INTEGER
+) STRICT;
+CREATE TABLE IF NOT EXISTS oauth_authorization_codes (
+    code_digest TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE REFERENCES oauth_authorization_requests(id),
+    participant_id TEXT NOT NULL REFERENCES participants(id), approved_by TEXT NOT NULL REFERENCES participants(id),
+    scopes TEXT NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER
+) STRICT;
+CREATE TABLE IF NOT EXISTS oauth_grants (
+    id TEXT PRIMARY KEY, graph_id TEXT NOT NULL REFERENCES graphs(id), client_id TEXT NOT NULL REFERENCES oauth_clients(id),
+    participant_id TEXT NOT NULL REFERENCES participants(id), approved_by TEXT NOT NULL REFERENCES participants(id),
+    scopes TEXT NOT NULL, refresh_digest TEXT NOT NULL UNIQUE,
+    credential_id TEXT NOT NULL REFERENCES access_tokens(id), status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+    created_at INTEGER NOT NULL, last_used_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER
+) STRICT;
+CREATE INDEX IF NOT EXISTS oauth_grants_by_participant ON oauth_grants(graph_id,participant_id,status);
+
 -- El cerco de una credencial: qué clase puede plantar y con qué se marca.
 --
 -- Una credencial cercada escribe sin que nadie revise, a cambio de no poder
