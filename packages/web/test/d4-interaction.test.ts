@@ -7,6 +7,7 @@ import {
   orderD4Columns,
   rankD4IncomingSources,
   routeD4Edge,
+  wrapD4Text,
   type D4LayoutRect,
 } from '../src/graph/renderD4.ts';
 
@@ -15,12 +16,18 @@ const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 
 describe('interacción de D4', () => {
+  it('envuelve títulos y lecturas de forma finita sin perder palabras', () => {
+    assert.deepEqual(wrapD4Text('uno dos tres cuatro', 9), ['uno dos', 'tres', 'cuatro']);
+    assert.deepEqual(wrapD4Text('  uno   dos  ', 20), ['uno dos']);
+    assert.deepEqual(wrapD4Text('', 20), ['']);
+  });
+
   it('acusa el cambio de foco antes de esperar el nuevo vecindario', () => {
     assert.match(renderer, /const focusNow = \(\): void =>/);
     assert.match(renderer, /focusNow\(\);\s*onClickPage\(node\.id\)/);
   });
 
-  it('no transforma el SVG que contiene foreignObject', () => {
+  it('mantiene estable la única superficie SVG', () => {
     const rule = styles.match(/\.d4-map\s*\{[^}]*\}/s)?.[0] ?? '';
     assert.doesNotMatch(rule, /animation\s*:/);
     assert.doesNotMatch(styles, /@keyframes\s+d4-arrive/);
@@ -28,7 +35,7 @@ describe('interacción de D4', () => {
 
   it('conserva en D4 la señal tipográfica de los argumentos', () => {
     assert.match(renderer, /node\.trail === true \? ' trail-node' : ''/);
-    assert.match(styles, /\.d4-page\.trail-node h2\s*\{[^}]*font-style:\s*italic/s);
+    assert.match(styles, /\.d4-page\.trail-node \.d4-page-title\s*\{[^}]*font-style:\s*italic/s);
   });
 
   it('usa una sola capa de mundo estable también durante gestos táctiles', () => {
@@ -36,17 +43,13 @@ describe('interacción de D4', () => {
     assert.doesNotMatch(renderer, /const iosWebKit/);
     assert.doesNotMatch(renderer, /-viewport\.x \/ viewport\.k/);
     assert.doesNotMatch(renderer, /svg\.attr\([\s\S]*?'viewBox'[\s\S]*?viewport/);
-    assert.doesNotMatch(renderer, /entry\.foreign\.attr\('transform'/);
-    assert.doesNotMatch(renderer, /entry\.card\.style\('transform'/);
-    assert.match(renderer, /style\('height', `\$\{dim\.h\}px`\)/);
-    assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', 'd4-card'\)/);
-    assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', 'd4-relation-draft-card'\)/);
-    assert.match(renderer, /world\.append\('foreignObject'\)[\s\S]*?\.attr\('class', `d4-relation-card/);
-    assert.doesNotMatch(renderer, /selectAll<SVGForeignObjectElement, unknown>\('\.d4-relation-draft-card'\)/);
-    const pageTitleRule = styles.match(/\.d4-page h2\s*\{[^}]*\}/s)?.[0] ?? '';
+    assert.doesNotMatch(renderer, /append(?:<[^>]+>)?\('foreignObject'\)/);
+    assert.match(renderer, /world\.append\('g'\)[\s\S]*?\.attr\('class', 'd4-card'\)/);
+    assert.match(renderer, /world\.append\('g'\)[\s\S]*?\.attr\('class', `d4-relation-card/);
+    assert.match(renderer, /d3\.select\(container\)\.append<HTMLElement>\('section'\)/);
+    const pageTitleRule = styles.match(/\.d4-page-title\s*\{[^}]*\}/s)?.[0] ?? '';
     const mapRule = styles.match(/\.d4-map\s*\{[^}]*\}/s)?.[0] ?? '';
-    assert.match(pageTitleRule, /position:\s*static;/);
-    assert.doesNotMatch(pageTitleRule, /position:\s*sticky;/);
+    assert.match(pageTitleRule, /font:/);
     assert.match(mapRule, /touch-action:\s*none;/);
     assert.match(mapRule, /overscroll-behavior:\s*contain;/);
   });
@@ -57,25 +60,27 @@ describe('interacción de D4', () => {
     assert.match(main, /finally \{\s*container\.append\(controls, trail\)/);
   });
 
-  it('deja un solo scroll vertical en el editor de una relación', () => {
-    assert.match(renderer, /const maximum = height \* 0\.8/);
+  it('deja un solo scroll vertical en el inspector plano de una relación', () => {
     assert.match(renderer, /field\.style\.height = `\$\{field\.scrollHeight\}px`/);
     assert.match(styles, /\.d4-relation-block textarea\s*\{[\s\S]*?max-height:\s*none;[\s\S]*?overflow:\s*hidden;/);
-    assert.match(styles, /\.d4-relation\.expanded\s*\{[\s\S]*?overflow:\s*auto;/);
+    assert.match(styles, /\.d4-relation-inspector\s*\{[\s\S]*?overflow-y:\s*auto;/);
+    assert.match(styles, /\.d4-relation-inspector\s*\{[\s\S]*?border-radius:\s*4px;/);
+    assert.doesNotMatch(styles, /\.d4-relation-block\s*\{[^}]*border-radius:/s);
   });
 
-  it('elige el hover por la franja colapsada e ignora la proyección desplegada', () => {
-    assert.match(renderer, /foldedLines[\s\S]*?getBoundingClientRect\(\)/);
-    assert.match(renderer, /classList\.add\('hovered'\)/);
-    assert.doesNotMatch(styles, /\.d4-line:hover[\s,{]/);
-    assert.match(styles, /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*?\.d4-line-content \{ pointer-events: none; \}/);
+  it('abre la lectura dentro del mismo mundo SVG', () => {
+    assert.match(renderer, /const showReadingPreview =/);
+    assert.match(renderer, /world\.append\('g'\)[\s\S]*?\.attr\('class', `d4-line-preview/);
+    assert.match(renderer, /leaf\.on\('pointerenter', show\)[\s\S]*?\.on\('focus', show\)/);
+    assert.doesNotMatch(renderer, /getBoundingClientRect\(\)/);
   });
 
-  it('eleva la tarjeta completa al leer un bloque', () => {
-    assert.match(renderer, /const raiseReadingCards =/);
-    assert.match(renderer, /for \(const foreign of reading\) d3\.select\(foreign\)\.raise\(\)/);
-    assert.match(renderer, /raiseReadingCards\(foreign\.node\(\)\)/);
-    assert.match(renderer, /for \(const sibling of foldedLines\)/);
+  it('eleva la previsualización SVG completa al leer un bloque', () => {
+    assert.match(renderer, /readingPreview\?\.remove\(\)/);
+    assert.match(renderer, /const preview = world\.append\('g'\)/);
+    assert.match(renderer, /preview\.append\('rect'\)/);
+    assert.match(renderer, /preview\.append\('text'\)/);
+    assert.match(renderer, /readingPreview = preview/);
   });
 
   it('hace seleccionable una conectiva con un blanco táctil amplio', () => {
@@ -217,7 +222,8 @@ describe('interacción de D4', () => {
     assert.deepEqual([...denseD4RelationIds(relations)].sort(),
       ['dense-0', 'dense-1', 'dense-2', 'dense-3', 'dense-4', 'dense-5']);
     assert.equal(denseD4RelationIds(relations.slice(0, 5)).size, 0);
-    assert.match(styles, /\.d4-relation\.compact:hover,[\s\S]*?\.d4-relation\.compact:focus-within/);
+    assert.match(styles, /\.d4-relation-card circle/);
+    assert.match(renderer, /marker\.append\('circle'\)\.attr\('r', 6\)/);
     assert.match(renderer, /dense \? branchHitWidth : 190/);
   });
 
@@ -227,7 +233,7 @@ describe('interacción de D4', () => {
     assert.match(renderer, /let crossing = link\.crossing \?\? crossingBetween\(visibleData, source\.id, target\.id\)/);
   });
 
-  it('compone páginas, relaciones y editor con rectángulos reales y deterministas', () => {
+  it('compone páginas y relaciones con rectángulos reales y deterministas', () => {
     const make = (): D4LayoutRect[] => [
       { id: 'page:focus', x: 500, y: 300, anchorX: 500, anchorY: 300,
         width: 320, height: 180, fixed: true },
@@ -235,8 +241,6 @@ describe('interacción de D4', () => {
         width: 190, height: 36, fixed: false },
       { id: 'relation:a', x: 500, y: 300, anchorX: 500, anchorY: 300,
         width: 360, height: 160, fixed: false },
-      { id: 'editor:a:b', x: 500, y: 300, anchorX: 500, anchorY: 300,
-        width: 372, height: 144, fixed: false },
     ];
     const first = make();
     const second = make().reverse();
@@ -256,22 +260,21 @@ describe('interacción de D4', () => {
         assert.ok(overlapX <= 0 || overlapY <= 0, `${a.id} y ${b.id} se traslapan`);
       }
     }
-    assert.match(renderer, /placeRelationCards\(draftRectangle\)/);
-    assert.match(renderer, /article\.node\(\)\?\.scrollHeight/);
-    assert.match(renderer, /new ResizeObserver\([\s\S]*?placeDraft\(\)/);
-    assert.match(renderer, /relation\.height = nextHeight;[\s\S]*?placeRelationCards\(\)/);
+    assert.match(renderer, /layoutD4Rectangles\(\[\.\.\.pageRectangles, \.\.\.relationCards\]/);
+    assert.match(renderer, /La edición es interfaz, no geometría del diagrama/);
+    assert.doesNotMatch(renderer, /ResizeObserver/);
   });
 
-  it('permite apartar relaciones y editores por su cabecera sin soltar la cámara', () => {
+  it('permite apartar los rótulos relacionales sin soltar la cámara', () => {
     assert.match(renderer, /const worldPoint = \(event: PointerEvent\)/);
     assert.match(renderer, /return viewport\.invert\(point\)/);
     assert.match(renderer, /const makeCardDraggable =/);
     assert.match(renderer, /setPointerCapture\(event\.pointerId\)/);
     assert.match(renderer, /rectangle\.homeX = rectangle\.x/);
-    assert.match(renderer, /makeCardDraggable\(draftHeader, draftRectangle, placeDraft\)/);
-    assert.match(renderer, /makeCardDraggable\(head, relation/);
+    assert.match(renderer, /makeCardDraggable\(marker, relation/);
     assert.match(renderer, /relationOffsets\.set\(crossing/);
-    assert.match(styles, /\.d4-relation header\.d4-drag-handle\s*\{[^}]*cursor:\s*grab/);
+    assert.match(styles, /\.d4-relation-card\.d4-drag-handle\s*\{[^}]*cursor:\s*grab/s);
+    assert.doesNotMatch(renderer, /makeCardDraggable\([^,]*inspector/);
   });
 
   it('declara la dirección y permite abrir incluso una relación vacía desde el cable', () => {
@@ -279,7 +282,7 @@ describe('interacción de D4', () => {
     assert.match(renderer, /path\.attr\('marker-end', 'url\(#d4-relation-arrow\)'\)/);
     assert.match(renderer, /if \(link\.kind === 'crossing' && link\.crossing !== undefined &&/);
     assert.match(renderer, /attr\('class', 'd4-branch-hit'\)/);
-    assert.match(renderer, /options\.relations!\.createRelation!\(source\.id, target\.id, content, term\)/);
+    assert.match(renderer, /options\.relations\.createRelation\(source\.id, target\.id, content, term\)/);
     assert.match(renderer, /attr\('aria-label', 'Tipo de relación'\)/);
     assert.match(renderer, /attr\('aria-label', link\.crossing === undefined/);
   });
@@ -309,9 +312,10 @@ describe('interacción de D4', () => {
   });
 
   it('no intenta crear una conectiva hasta que su primer bloque tiene contenido', () => {
-    assert.match(renderer, /attr\('class', 'd4-relation-draft-card'\)/);
-    assert.match(renderer, /createRelation!\(source\.id, target\.id, content, term\)/);
+    assert.match(renderer, /openDraftRelationInspector\(source, target\)/);
+    assert.match(renderer, /createRelation\(source\.id, target\.id, content, term\)/);
     assert.match(renderer, /if \(saving \|\| content === ''\) return/);
+    assert.match(renderer, /saveButton\.on\('click'/);
     assert.doesNotMatch(renderer, /createRelation\(source\.id, target\.id\) \?\?/);
   });
 

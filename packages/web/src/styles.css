@@ -1666,171 +1666,83 @@ button { touch-action: manipulation; }
   text-align: center;
 }
 
-/* D4: texto primero, geometría después. Las cajas nunca compiten por ancho con
-   la columna de lectura: viven únicamente dentro del lienzo del mapa. */
+/* D4 es un solo sistema gráfico. El panorama completo vive en SVG; los únicos
+   controles HTML son inspectores explícitos fuera de la cámara. */
 .d4-map {
   width: 100%;
   height: 100%;
   display: block;
-  overflow: visible;
-  /* El gesto pertenece a la cámara D4. Si Safari amplía además el viewport de
-     la página, el mismo pinch se aplica dos veces y parece escapar de la mano. */
+  overflow: hidden;
   touch-action: none;
   overscroll-behavior: contain;
 }
 
-.d4-page {
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  color: var(--text);
-  background: color-mix(in srgb, var(--bg-raised) 94%, transparent);
-  border: 1px solid var(--rule);
-  border-radius: 7px;
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 13%, transparent);
+.d4-card { cursor: pointer; }
+.d4-page { color: var(--text); }
+.d4-page-box {
+  fill: color-mix(in srgb, var(--bg-raised) 94%, transparent);
+  stroke: var(--rule);
+  stroke-width: 1;
+  rx: 4px;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 6px 12px color-mix(in srgb, var(--text) 13%, transparent));
+}
+.d4-page.focus .d4-page-box {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.d4-page-title {
+  fill: var(--text);
+  font: 620 13px/1.25 var(--font-ui);
   cursor: pointer;
 }
-
-.d4-page.focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
-    0 10px 30px color-mix(in srgb, var(--text) 17%, transparent);
-}
-
-.d4-page h2 {
-  position: static;
-  z-index: 1;
-  margin: 0;
-  padding: 0.62rem 0.75rem 0.48rem;
-  color: var(--text);
-  background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
-  border-bottom: 1px solid var(--rule);
-  font-family: var(--font-ui);
-  font-size: 0.82rem;
-  font-weight: 620;
-  line-height: 1.25;
-  cursor: pointer;
-}
-
-/* D4 dibuja títulos HTML dentro de `foreignObject`, no elementos SVG `text`.
-   Conserva aquí la misma señal argumental que 2D y 3D. */
-.d4-page.trail-node h2 {
+.d4-page-title:focus { outline: none; fill: var(--accent); }
+.d4-page.trail-node .d4-page-title {
   font-style: italic;
   text-decoration-line: underline;
   text-decoration-style: dotted;
   text-decoration-color: var(--accent);
-  text-underline-offset: 0.28em;
 }
+.d4-page-divider {
+  stroke: var(--rule);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.d4-page.relation-context { opacity: 0.16; }
 
-.d4-lines { padding: 0.18rem 0 0.5rem; }
-.d4-line {
-  position: relative;
-  z-index: 0;
-  height: 11px;
-  min-height: 11px;
-  max-height: 11px;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0 0.75rem;
-  overflow: visible;
-  color: transparent;
-  border-bottom: 1px solid color-mix(in srgb, var(--rule) 56%, transparent);
-  font-family: var(--font-body);
-  font-size: 0.71rem;
-  line-height: 1.42;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  cursor: grab;
+.d4-line { cursor: pointer; }
+.d4-line-hit { fill: transparent; pointer-events: all; }
+.d4-line-rule {
+  stroke: color-mix(in srgb, var(--text-dim) 44%, transparent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
-.d4-line::before {
-  content: '';
-  position: absolute;
-  inset: 4px 0.75rem auto;
-  height: 2px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--text-dim) 44%, transparent);
-  transition: opacity var(--duration-fast) var(--easing);
+.d4-line.gloss .d4-line-rule { stroke: var(--accent); stroke-dasharray: 3 3; }
+.d4-line:is(:hover, :focus) { outline: none; }
+.d4-line:is(:hover, :focus) .d4-line-rule { stroke: var(--accent); stroke-width: 3; }
+.d4-line-preview rect {
+  fill: color-mix(in srgb, var(--bg-raised) 97%, var(--accent));
+  stroke: color-mix(in srgb, var(--accent) 48%, var(--rule));
+  stroke-width: 1;
+  rx: 4px;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--text) 24%, transparent));
 }
-.d4-line-content {
-  position: absolute;
-  inset: 0 auto auto 0;
-  display: none;
-  box-sizing: border-box;
-  width: 100%;
-  max-height: min(32rem, 70vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding: 0.72rem 0.85rem 0.82rem;
-  color: var(--text);
-  background: color-mix(in srgb, var(--bg-raised) 97%, var(--accent));
-  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--rule));
-  border-radius: 0.48rem;
-  box-shadow: 0 0.8rem 2rem color-mix(in srgb, var(--text) 24%, transparent);
-  font-family: var(--font-body);
-  font-size: 1rem;
-  line-height: 1.55;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  cursor: text;
+.d4-line-preview text {
+  fill: var(--text);
+  font: 16px/1.45 var(--font-body);
 }
-.d4-line-content > * { margin-block: 0.2rem; }
-.d4-line-content img,
-.d4-line-content video,
-.d4-line-content svg { max-width: 100%; height: auto; }
-.d4-line.hovered,
-.d4-line:focus,
-.d4-line:focus-within,
-.d4-line.expanded {
-  z-index: var(--z-dropdown);
-  height: 11px;
-  min-height: 11px;
-  max-height: 11px;
-  padding: 0 0.75rem;
-  border-bottom-color: transparent;
-  cursor: grab;
+.d4-line-preview.gloss text { fill: var(--text-dim); font-style: italic; }
+
+.d4-hidden-count { cursor: pointer; }
+.d4-hidden-count rect { fill: transparent; }
+.d4-hidden-count text {
+  fill: var(--text-dim);
+  font: 500 10px/1 var(--font-ui);
 }
-.d4-line.hovered .d4-line-content,
-.d4-line:focus .d4-line-content,
-.d4-line:focus-within .d4-line-content,
-.d4-line.expanded .d4-line-content {
-  display: block;
-  animation: d4-genie-open 180ms cubic-bezier(.2,.8,.2,1) both;
-}
-.d4-line.hovered::before,
-.d4-line:focus::before,
-.d4-line:focus-within::before,
-.d4-line.expanded::before {
-  opacity: 0;
-}
-.d4-line.gloss {
-  font-style: italic;
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-}
-.d4-line.gloss .d4-line-content { color: var(--text-dim); }
-/* En escritorio la proyección no participa del hit-testing: el puntero lee las
-   franjas colapsadas que siguen debajo. En touch conserva eventos para poder
-   desplazar internamente textos largos. */
-@media (hover: hover) and (pointer: fine) {
-  .d4-line-content { pointer-events: none; }
-}
-.d4-hidden-count {
-  display: block;
-  width: 100%;
-  height: 18px;
-  padding: 0 0.75rem;
-  overflow: hidden;
-  border: 0;
-  color: var(--text-dim);
-  background: transparent;
-  font: 500 0.61rem/18px var(--font-ui);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.d4-hidden-count:hover,
-.d4-hidden-count:focus-visible { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.d4-hidden-count:is(:hover, :focus) { outline: none; }
+.d4-hidden-count:is(:hover, :focus) text { fill: var(--accent); }
 
 .d4-branch {
   fill: none;
@@ -1840,18 +1752,10 @@ button { touch-action: manipulation; }
 }
 .d4-branch.gloss { stroke: var(--accent); stroke-dasharray: 3 3; }
 .d4-branch.crossing { stroke: var(--accent); stroke-width: 3; opacity: 0.62; }
-.d4-branch.editable-hover {
-  stroke: var(--accent);
-  stroke-width: 3;
-  opacity: 0.9;
-}
+.d4-branch.editable-hover { stroke: var(--accent); stroke-width: 3; opacity: 0.9; }
 .d4-map #d4-relation-arrow path { fill: var(--accent); }
 .d4-map.relation-focused .d4-branch.context { opacity: 0.1; }
-.d4-map.relation-focused .d4-branch.focused {
-  stroke-width: 4;
-  opacity: 1;
-}
-.d4-page.relation-context { opacity: 0.16; }
+.d4-map.relation-focused .d4-branch.focused { stroke-width: 4; opacity: 1; }
 .d4-thread {
   fill: none;
   stroke: var(--accent);
@@ -1865,7 +1769,7 @@ button { touch-action: manipulation; }
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 4px;
-  font: 700 0.72rem/1 var(--font-ui);
+  font: 700 12px/1 var(--font-ui);
   pointer-events: none;
 }
 .d4-branch-hit {
@@ -1880,138 +1784,118 @@ button { touch-action: manipulation; }
   stroke: color-mix(in srgb, var(--accent) 18%, transparent);
   outline: none;
 }
-.d4-relation-card { overflow: visible; }
-.d4-relation {
+
+.d4-relation-card { cursor: pointer; }
+.d4-relation-card rect {
+  fill: color-mix(in srgb, var(--bg-raised) 96%, var(--accent));
+  stroke: color-mix(in srgb, var(--accent) 58%, var(--rule));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 4px 8px color-mix(in srgb, var(--text) 14%, transparent));
+}
+.d4-relation-card text {
+  fill: var(--accent);
+  font: 650 12px/1.2 var(--font-ui);
+  pointer-events: none;
+}
+.d4-relation-card circle { fill: var(--accent); pointer-events: none; }
+.d4-relation-card.focused rect { stroke: var(--accent); stroke-width: 2; }
+.d4-relation-card:focus { outline: none; }
+.d4-relation-card:focus rect { stroke: var(--accent); stroke-width: 2; }
+.d4-relation-card.d4-drag-handle { cursor: grab; touch-action: none; }
+.d4-relation-card.d4-drag-handle:active { cursor: grabbing; }
+
+.d4-relation-inspector {
+  position: absolute;
+  top: 3rem;
+  right: 0.75rem;
+  bottom: 3rem;
+  z-index: 5;
   box-sizing: border-box;
-  overflow: hidden;
-  color: var(--text);
-  background: color-mix(in srgb, var(--bg-raised) 95%, var(--accent));
-  border: 1px solid color-mix(in srgb, var(--accent) 58%, var(--rule));
-  border-radius: var(--radius-full);
-  box-shadow: 0 5px 18px color-mix(in srgb, var(--text) 14%, transparent);
-}
-.d4-relation.expanded {
+  width: min(26rem, calc(100% - 1.5rem));
   overflow: auto;
-  border-radius: 0.72rem;
-  box-shadow: 0 18px 48px color-mix(in srgb, var(--text) 28%, transparent);
-}
-.d4-relation.compact {
-  width: 44px !important;
-  height: 44px !important;
-  overflow: visible;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.d4-relation.compact header {
-  width: 44px;
-  min-height: 44px;
   padding: 0;
-  align-items: center;
-  justify-content: center;
-}
-.d4-relation.compact .d4-relation-title {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  overflow: visible;
-  color: transparent;
-  border-radius: var(--radius-full);
-}
-.d4-relation.compact .d4-relation-title::after {
-  display: block;
-  width: 12px;
-  height: 12px;
-  margin: auto;
-  background: var(--accent);
-  border-radius: 50%;
-  content: '';
-}
-.d4-relation.compact:hover,
-.d4-relation.compact:focus-within {
-  width: 190px !important;
-  height: 36px !important;
-  transform: translate(-73px, 4px);
   color: var(--text);
-  background: color-mix(in srgb, var(--bg-raised) 95%, var(--accent));
-  border-color: color-mix(in srgb, var(--accent) 58%, var(--rule));
-  box-shadow: 0 5px 18px color-mix(in srgb, var(--text) 14%, transparent);
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--text) 28%, transparent);
+  font-family: var(--font-ui);
 }
-.d4-relation.compact:hover header,
-.d4-relation.compact:focus-within header {
-  width: 190px;
-  min-height: 34px;
-  justify-content: flex-start;
-}
-.d4-relation.compact:hover .d4-relation-title,
-.d4-relation.compact:focus-within .d4-relation-title {
-  width: 190px;
-  height: 36px;
-  padding: 0.42rem 0.55rem;
-  overflow: hidden;
-  color: var(--accent);
-}
-.d4-relation.compact:hover .d4-relation-title::after,
-.d4-relation.compact:focus-within .d4-relation-title::after { display: none; }
-.d4-map.relation-focused .d4-relation.expanded {
-  border-color: var(--accent);
-  box-shadow: 0 22px 58px color-mix(in srgb, var(--text) 34%, transparent);
-}
-.d4-relation header {
-  display: flex;
-  align-items: baseline;
-  gap: 0.55rem;
-  min-height: 34px;
-  padding: 0 0.35rem;
-  border-bottom: 1px solid transparent;
-}
-.d4-relation header.d4-drag-handle { cursor: grab; touch-action: none; }
-.d4-relation header.d4-drag-handle:active { cursor: grabbing; }
-.d4-relation.expanded header {
+.d4-relation-inspector > header {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 0.32rem 0.45rem;
-  background: color-mix(in srgb, var(--bg-raised) 97%, var(--accent));
-  border-bottom-color: var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--rule);
 }
-.d4-relation-title {
-  min-width: 0;
-  padding: 0.42rem 0.55rem;
-  overflow: hidden;
-  color: var(--accent);
+.d4-relation-inspector h2 {
+  margin: 0;
+  font: 650 0.82rem/1.2 var(--font-ui);
+}
+.d4-relation-close {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--text-dim);
   background: transparent;
   border: 0;
-  font: 650 0.72rem/1.2 var(--font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: 0;
+  font: 1.25rem/1 var(--font-ui);
   cursor: pointer;
 }
+.d4-relation-close:hover,
+.d4-relation-close:focus-visible { color: var(--accent); outline: 1px solid var(--accent); }
 .d4-relation-direction {
-  min-width: 0;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
   overflow: hidden;
   color: var(--text-dim);
-  font: 500 0.62rem/1.2 var(--font-ui);
+  border-bottom: 1px solid var(--rule);
+  font: 500 0.68rem/1.35 var(--font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.d4-relation-outline { padding: 0.55rem 0.55rem 0.25rem; }
+.d4-relation-type-field {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--rule);
+  color: var(--text-dim);
+  font: 600 0.65rem/1.2 var(--font-ui);
+}
+.d4-relation-inspector .d4-relation-type {
+  width: 100%;
+  padding: 0.35rem 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rule-strong);
+  border-radius: 0;
+  font: 0.82rem/1.2 var(--font-ui);
+}
+.d4-relation-inspector .d4-relation-type:focus { border-bottom-color: var(--accent); outline: 0; }
+.d4-relation-outline { padding: 0.35rem 0.75rem; }
 .d4-relation-empty {
   box-sizing: border-box;
-  width: 100%;
-  min-height: 5.5rem;
+  width: calc(100% - 1.5rem);
+  min-height: 7rem;
+  margin: 0.5rem 0.75rem;
   resize: vertical;
-  padding: 0.6rem 0.65rem;
+  padding: 0.55rem 0;
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--rule));
-  border-radius: 0.45rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rule-strong);
+  border-radius: 0;
   font: 0.92rem/1.45 var(--font-body);
 }
-.d4-relation-empty:focus {
-  border-color: var(--accent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
-}
+.d4-relation-empty:focus { border-bottom-color: var(--accent); outline: 0; }
 .d4-relation-block {
   display: grid;
   grid-template-columns: 0.75rem minmax(0, 1fr);
@@ -2019,11 +1903,7 @@ button { touch-action: manipulation; }
   margin-left: calc(var(--d4-relation-depth) * 1rem);
   border-left: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
 }
-.d4-relation-bullet {
-  padding-top: 0.28rem;
-  color: var(--accent);
-  text-align: center;
-}
+.d4-relation-bullet { padding-top: 0.28rem; color: var(--accent); text-align: center; }
 .d4-relation-block textarea {
   box-sizing: border-box;
   width: 100%;
@@ -2031,37 +1911,30 @@ button { touch-action: manipulation; }
   max-height: none;
   resize: none;
   overflow: hidden;
-  padding: 0.28rem 0.35rem 0.42rem;
+  padding: 0.28rem 0 0.42rem;
   color: var(--text);
   background: transparent;
   border: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
-  border-radius: 0.2rem;
+  border-radius: 0;
   font: 0.88rem/1.42 var(--font-body);
 }
-.d4-relation-block textarea:focus {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
-}
-.d4-relation-add {
-  margin: 0.15rem 0.75rem 0.7rem 1.3rem;
-  padding: 0.3rem 0.5rem;
-  color: var(--text-dim);
+.d4-relation-block textarea:focus { border-bottom-color: var(--accent); outline: 0; }
+.d4-relation-add,
+.d4-relation-save {
+  margin: 0.5rem 0.75rem 0.75rem;
+  padding: 0.4rem 0.65rem;
+  color: var(--accent);
   background: transparent;
-  border: 1px dashed color-mix(in srgb, var(--accent) 38%, var(--rule));
-  border-radius: var(--radius-md);
-  font: 600 0.68rem/1.2 var(--font-ui);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  font: 600 0.7rem/1.2 var(--font-ui);
   cursor: pointer;
 }
+.d4-relation-save { float: right; }
+.d4-relation-add:hover,
+.d4-relation-save:hover { color: var(--bg); background: var(--accent); }
 
-@keyframes d4-genie-open {
-  from { opacity: 0; transform: translateY(-0.25rem) scaleY(0.82); }
-  to { opacity: 1; transform: translateY(0) scaleY(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .d4-line { transition: none; }
-}
 
 /*
  * El rastro: por dónde se ha pasado, acumulándose.
@@ -10040,15 +9913,6 @@ html[data-working-slow='true']::after {
 }
 .relation-undeclared { color: var(--text-dim); font-style: italic; }
 
-.d4-relation-type {
-  min-width: 10rem;
-  max-width: 100%;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  border-radius: .45rem;
-  background: var(--bg-raised, Canvas);
-  color: inherit;
-  padding: .25rem .45rem;
-}
 .relation-outline-add {
   appearance: none;
   margin: 0.35rem 0 0 1rem;

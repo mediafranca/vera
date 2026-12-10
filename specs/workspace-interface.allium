@@ -2123,7 +2123,9 @@ surface VeraWorkspace {
         -- Pages in D4 are wide readable text boxes. Each sentence occupies a
         -- line and every reference leaves from the baseline of the sentence or
         -- gloss that wrote it, with predominantly horizontal Bézier tangents.
-        -- Markdown remains rendered rather than becoming source notation.
+        -- Page boxes, titles, sentence leaves and branches belong to one SVG
+        -- world and therefore receive exactly the same camera transform.
+        -- Markdown semantics remain legible text rather than source notation.
 
     @guarantee SpatialMapsDoNotCarryHiddenProse
         -- 2D and 3D receive node geometry and relationships without the page
@@ -2137,10 +2139,10 @@ surface VeraWorkspace {
         -- or explained relation visible at the current degree. Unrelated prose
         -- is neither miniaturised nor accumulated: a count acknowledges it and
         -- opens the page. Projected sentences rest as shallow horizontal leaves;
-        -- pointer, keyboard focus or finger unfolds one complete formatted
-        -- sentence with a continuous genie-like transition. The expansion does
-        -- not move siblings or its relationship anchor, never exceeds seventy
-        -- percent of the viewport height, and scrolls internally when needed.
+        -- pointer, keyboard focus or finger reveals the complete sentence in a
+        -- reading layer inside the same SVG world. The preview does not move
+        -- siblings or its relationship anchor; opening the page remains the way
+        -- to read and edit the full Markdown source.
 
     @guarantee D4DistinguishesWaysOfRelating
         -- References, block glosses and explained page relations remain visibly
@@ -2157,12 +2159,14 @@ surface VeraWorkspace {
         -- a label or copies it into either endpoint page. The compact invitation
         -- may look as small as a text box, but writing there begins the ordinary
         -- outline and further blocks may grow into a complex relational cluster.
+        -- The canonical outline is edited in one explicit flat inspector beside
+        -- the map: it is interface rather than a second graphical world.
 
     @guarantee D4FocusesARelationBeforeItAsksForWriting
         -- Selecting an explained relation temporarily makes that relation the
         -- centre of D4: its endpoint pages face each other, the segment between
-        -- them becomes straight, and the canonical outline opens in the space
-        -- between them. Other pages and segments remain as subdued context
+        -- them becomes straight, and the canonical outline opens in the adjacent
+        -- inspector. Other pages and segments remain as subdued context
         -- instead of competing with the writing surface.
         --
         -- Closing the relation restores the dendritic drawing. Focusing is a
@@ -2189,7 +2193,7 @@ surface VeraWorkspace {
         --
         -- The focus remains fixed, every page returns to the x coordinate of
         -- its signed degree and the existing rectangle layout moves only
-        -- relation cards and editors. Every directed relation retains its own
+        -- relation markers. Every directed relation retains its own
         -- arrow, so ordering never erases its sense.
 
     @guarantee D4NeverRemovesItsWayOut
@@ -2200,10 +2204,12 @@ surface VeraWorkspace {
 
     @guarantee D4HasOneCamera
         -- Every object that belongs to the drawing -- page cards, relation
-        -- cards, draft editors, branches, hit areas and trail threads -- obeys
-        -- the same pan and zoom camera. Interface controls remain outside that
-        -- camera. No diagram object stays fixed over a moving map, and no
-        -- object receives the camera twice. The SVG coordinate system stays
+        -- markers, titles, sentence leaves, branches, hit areas and trail
+        -- threads -- is SVG geometry under the same pan and zoom camera.
+        -- Interface controls and the relation inspector remain outside that
+        -- camera and never pretend to be diagram objects. No diagram object
+        -- stays fixed over a moving map, and no object receives the camera
+        -- twice. The SVG coordinate system stays
         -- fixed throughout a touch gesture: D4, rather than the browser page,
         -- owns the pinch, so iPad cannot feed a changed viewBox back into the
         -- distance between the same two fingers.
@@ -2212,10 +2218,11 @@ surface VeraWorkspace {
         -- Relation labels are layout objects alongside page cards, not floating
         -- decoration. Their deterministic separation avoids both other relation
         -- labels and the readable rectangles of pages before the first frame is
-        -- computed. A relation card or its active editor can be dragged by its
-        -- header in world coordinates; that deliberate offset stays attached to
-        -- the cable across internal redraws and still participates in collision
-        -- separation. Page cards and the central focus remain fixed by layout.
+        -- computed. A relation marker can be dragged in world coordinates; that
+        -- deliberate offset stays attached to the cable across internal redraws
+        -- and still participates in collision separation. The editor lives in
+        -- the flat interface inspector rather than in the collision solver.
+        -- Page cards and the central focus remain fixed by layout.
         --
         -- The soft anchor of a relation card is the evaluated midpoint of the
         -- route actually drawn after layer ordering, not a second approximation

@@ -11,16 +11,39 @@ const openRelations = new Set<string>();
 let focusedRelation: string | null = null;
 let shownViewport: EmbeddedMapPlanarCamera | null = null;
 let activeCentreListener: EventListener | null = null;
-let activeDraftObserver: ResizeObserver | null = null;
 const relationOffsets = new Map<string, { x: number; y: number }>();
 
 /** Suelta el control global de cámara cuando otra proyección ocupa el mapa. */
 export function cleanupGraphD4(): void {
-  activeDraftObserver?.disconnect();
-  activeDraftObserver = null;
   if (activeCentreListener === null) return;
   document.removeEventListener('constel:center', activeCentreListener);
   activeCentreListener = null;
+}
+
+/** Texto legible para el SVG: conserva lo que Markdown dice, no su sintaxis. */
+function d4PlainText(markdown: string): string {
+  const template = document.createElement('template');
+  template.innerHTML = renderMarkdown(markdown);
+  return (template.content.textContent ?? markdown).replace(/\s+/gu, ' ').trim();
+}
+
+/** Envuelve sin medir una segunda caja HTML que WebKit pueda componer aparte. */
+export function wrapD4Text(text: string, columns = 52): string[] {
+  const words = text.trim().split(/\s+/u).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const candidate = line === '' ? word : `${line} ${word}`;
+    if (line !== '' && candidate.length > columns) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+  }
+  lines.push(line);
+  return lines;
 }
 
 /** La cámara D4 que «Copiar incrustación» puede preservar. */
@@ -74,7 +97,7 @@ export interface D4LayoutRect {
 }
 
 /**
- * Separa en coordenadas de mundo páginas, conectivas y editores.
+ * Separa en coordenadas de mundo páginas y conectivas.
  *
  * Las páginas llegan fijas después del empaquetado exacto por grado. Las
  * tarjetas ceden por la traslación mínima, vuelven suavemente al punto medio de
@@ -608,12 +631,11 @@ export function renderGraphD4(
   let viewport = embedded === null
     ? d3.zoomIdentity
     : d3.zoomIdentity.translate(embedded.x, embedded.y).scale(embedded.k);
-  // Páginas, sus títulos, sus líneas, relaciones, editores y cables comparten
-  // una sola capa de mundo. Transformar cada foreignObject por separado dejaba
-  // a WebKit/Chromium libertad para componer el HTML interno en otra capa: el
-  // recinto se desplazaba, pero títulos sticky y franjas podían quedar pegados
-  // al viewport. Cambiar el viewBox durante un gesto táctil tampoco sirve: mueve
-  // el sistema de coordenadas bajo los dedos y realimenta el pinch en iPad.
+  // Páginas, títulos, líneas, rótulos y cables son geometría SVG de una sola
+  // capa de mundo. Los formularios viven fuera de la cámara como interfaz
+  // explícita: WebKit ya no puede promover partes de una página a otro plano.
+  // Cambiar el viewBox durante un gesto táctil tampoco sirve: mueve el sistema
+  // de coordenadas bajo los dedos y realimenta el pinch en iPad.
   const positionViewportGeometry = (): void => {
     world.attr('transform', viewport.toString());
   };
@@ -644,8 +666,8 @@ export function renderGraphD4(
     const point = d3.pointer(event, svg.node());
     return viewport.invert(point);
   };
-  const makeCardDraggable = (
-    handle: d3.Selection<HTMLElement, unknown, null, undefined>,
+  const makeCardDraggable = <E extends Element>(
+    handle: d3.Selection<E, unknown, null, undefined>,
     rectangle: D4LayoutRect,
     redraw: () => void,
     remember?: () => void,
@@ -658,7 +680,7 @@ export function renderGraphD4(
         const [x, y] = worldPoint(event);
         gesture = { pointer: event.pointerId, dx: rectangle.x - x, dy: rectangle.y - y,
           startX: event.clientX, startY: event.clientY, moved: false };
-        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        (event.currentTarget as Element).setPointerCapture(event.pointerId);
       })
       .on('pointermove.d4-drag', (event: PointerEvent) => {
         if (gesture?.pointer !== event.pointerId) return;
@@ -673,51 +695,50 @@ export function renderGraphD4(
       .on('pointerup.d4-drag pointercancel.d4-drag', (event: PointerEvent) => {
         if (gesture?.pointer !== event.pointerId) return;
         event.stopPropagation();
-        const element = event.currentTarget as HTMLElement;
+        const element = event.currentTarget as Element;
         if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
         if (gesture.moved) {
-          element.dataset['d4Dragged'] = 'true';
-          window.setTimeout(() => { delete element.dataset['d4Dragged']; }, 0);
+          (element as HTMLElement | SVGElement).dataset['d4Dragged'] = 'true';
+          window.setTimeout(() => { delete (element as HTMLElement | SVGElement).dataset['d4Dragged']; }, 0);
         }
         gesture = null;
       });
   };
 
-  const foldedLines: HTMLElement[] = [];
-  const raiseReadingCards = (last?: SVGForeignObjectElement | null): void => {
-    const reading = new Set<SVGForeignObjectElement>();
-    for (const line of foldedLines) {
-      if (!line.classList.contains('hovered') && !line.classList.contains('expanded') &&
-          !line.matches(':focus-within')) continue;
-      const foreign = line.closest('.d4-card') as SVGForeignObjectElement | null;
-      if (foreign !== null && foreign !== last) reading.add(foreign);
-    }
-    // Primero toda página que esté proyectando texto; al final, la activa. Así
-    // ninguna página corriente puede pintar encima de un bloque desplegado.
-    for (const foreign of reading) d3.select(foreign).raise();
-    if (last !== undefined && last !== null) d3.select(last).raise();
+  let readingPreview: d3.Selection<SVGGElement, unknown, null, undefined> | null = null;
+  const closeReadingPreview = (): void => {
+    readingPreview?.remove();
+    readingPreview = null;
   };
-  const clearHoveredLine = (): void => {
-    for (const line of foldedLines) line.classList.remove('hovered');
-    raiseReadingCards();
+  const showReadingPreview = (
+    node: GraphNode,
+    sentence: { text: string; gloss: boolean },
+    lineIndex: number,
+  ): void => {
+    closeReadingPreview();
+    const at = held.get(node.id)!;
+    const dim = dims.get(node.id)!;
+    const lines = wrapD4Text(d4PlainText(sentence.text));
+    const previewWidth = Math.min(420, Math.max(280, dim.w));
+    const previewHeight = 30 + lines.length * 20;
+    const x = at.x - dim.w / 2;
+    const y = at.y - dim.h / 2 + 48 + lineIndex * foldedLineHeight;
+    const preview = world.append('g')
+      .attr('class', `d4-line-preview${sentence.gloss ? ' gloss' : ''}`)
+      .attr('transform', `translate(${x},${y})`)
+      .attr('pointer-events', 'none');
+    preview.append('rect')
+      .attr('width', previewWidth)
+      .attr('height', previewHeight);
+    const text = preview.append('text').attr('x', 14).attr('y', 22);
+    lines.forEach((line, index) => text.append('tspan')
+      .attr('x', 14)
+      .attr('dy', index === 0 ? 0 : 20)
+      .text(line));
+    preview.raise();
+    readingPreview = preview;
   };
-  // La caja desplegada es sólo una proyección para leer. El bloque señalado se
-  // decide siempre contra las franjas de 11 px que constituyen el mapa, de modo
-  // que leer de arriba abajo no queda detenido por la proyección anterior.
-  svg.on('pointermove.d4-reading', (event: PointerEvent) => {
-    if (event.pointerType !== 'mouse') return;
-    let pointed: HTMLElement | undefined;
-    for (const line of foldedLines) {
-      const box = line.getBoundingClientRect();
-      if (event.clientX >= box.left && event.clientX <= box.right &&
-          event.clientY >= box.top && event.clientY <= box.bottom) pointed = line;
-    }
-    clearHoveredLine();
-    if (pointed === undefined) return;
-    pointed.classList.add('hovered');
-    const foreign = pointed.closest('.d4-card') as SVGForeignObjectElement | null;
-    raiseReadingCards(foreign);
-  }).on('pointerleave.d4-reading', clearHoveredLine);
+  svg.on('pointerleave.d4-reading', closeReadingPreview);
 
   const lineY = (node: GraphNode, link: GraphLink): number => {
     const pos = held.get(node.id)!;
@@ -746,24 +767,18 @@ export function renderGraphD4(
     };
   });
   const relationCardViews = new Map<string, {
-    foreign: d3.Selection<SVGForeignObjectElement, unknown, null, undefined>;
+    group: d3.Selection<SVGGElement, unknown, null, undefined>;
   }>();
-  const placeRelationCards = (editor?: D4LayoutRect): void => {
+  const placeRelationCards = (): void => {
     for (const relation of relationCards) {
       relation.x = relation.homeX ?? relation.anchorX;
       relation.y = relation.homeY ?? relation.anchorY;
     }
-    const rectangles: D4LayoutRect[] = [...pageRectangles, ...relationCards];
-    if (editor !== undefined) rectangles.push(editor);
-    layoutD4Rectangles(rectangles, Math.max(nodeGap, branchHitWidth));
+    layoutD4Rectangles([...pageRectangles, ...relationCards], Math.max(nodeGap, branchHitWidth));
     for (const relation of relationCards) {
       const view = relationCardViews.get(relation.id);
       if (view === undefined) continue;
-      view.foreign
-        .attr('x', relation.x - relation.width / 2)
-        .attr('y', relation.y - relation.height / 2)
-        .attr('width', relation.width)
-        .attr('height', relation.height);
+      view.group.attr('transform', `translate(${relation.x},${relation.y})`);
     }
   };
   const columnOf = new Map<string, number>();
@@ -778,6 +793,185 @@ export function renderGraphD4(
       label: link.label,
     }];
   }));
+
+  /**
+   * La edición es interfaz, no geometría del diagrama.
+   *
+   * Mantener formularios HTML dentro de `foreignObject` hacía que WebKit
+   * promoviera cajas, textos y controles a una segunda composición. El
+   * inspector es deliberadamente exterior a la cámara; el mundo conserva una
+   * sola matriz SVG y el formulario queda estable y completamente editable.
+   */
+  const relationInspector = (
+    source: GraphNode,
+    target: GraphNode,
+    title: string,
+    close: () => void,
+  ): d3.Selection<HTMLElement, unknown, null, undefined> => {
+    container.querySelector('.d4-relation-inspector')?.remove();
+    const inspector = d3.select(container).append<HTMLElement>('section')
+      .attr('class', 'd4-relation-inspector')
+      .attr('role', 'dialog')
+      .attr('aria-label', title);
+    const head = inspector.append('header');
+    head.append('h2').text(title);
+    head.append('button')
+      .attr('type', 'button')
+      .attr('class', 'd4-relation-close')
+      .attr('aria-label', 'Cerrar relación')
+      .text('×')
+      .on('click', close);
+    inspector.append('p')
+      .attr('class', 'd4-relation-direction')
+      .text(`${source.name} → ${target.name}`);
+    return inspector;
+  };
+
+  const appendRelationType = (
+    inspector: d3.Selection<HTMLElement, unknown, null, undefined>,
+    current?: string | null,
+  ): d3.Selection<HTMLSelectElement, unknown, null, undefined> => {
+    const label = inspector.append('label').attr('class', 'd4-relation-type-field');
+    label.append('span').text('Tipo de relación');
+    const select = label.append<HTMLSelectElement>('select')
+      .attr('class', 'd4-relation-type')
+      .attr('aria-label', 'Tipo de relación');
+    select.append('option').attr('value', '').text('Sin tipificar');
+    const types = new Set(options.relations?.types ?? []);
+    if (current?.trim()) types.add(current.trim());
+    for (const name of types) select.append('option').attr('value', name).text(name);
+    select.property('value', current?.trim() ?? '');
+    return select;
+  };
+
+  const openDraftRelationInspector = (source: GraphNode, target: GraphNode): void => {
+    const inspector = relationInspector(source, target, 'Nueva relación', () => inspector.remove());
+    const type = appendRelationType(inspector);
+    const editor = inspector.append<HTMLTextAreaElement>('textarea')
+      .attr('class', 'd4-relation-empty')
+      .attr('aria-label', 'Escribir la relación')
+      .attr('placeholder', 'Escribe qué relación hay entre estas páginas…')
+      .attr('rows', 5);
+    const saveButton = inspector.append<HTMLButtonElement>('button')
+      .attr('type', 'button')
+      .attr('class', 'd4-relation-save')
+      .text('Crear relación');
+    let saving = false;
+    const save = async (): Promise<void> => {
+      const content = editor.property('value').trim();
+      if (saving || content === '' || options.relations?.createRelation === undefined) return;
+      saving = true;
+      editor.property('disabled', true);
+      saveButton.property('disabled', true);
+      const term = type.property('value').trim() || undefined;
+      const crossing = await options.relations.createRelation(source.id, target.id, content, term);
+      if (crossing === null) {
+        saving = false;
+        editor.property('disabled', false).node()?.focus();
+        saveButton.property('disabled', false);
+        return;
+      }
+      focusedRelation = crossing;
+      openRelations.clear();
+      openRelations.add(crossing);
+      await options.relations.refresh?.();
+    };
+    saveButton.on('click', () => void save());
+    editor.on('keydown', (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void save();
+    });
+    window.setTimeout(() => editor.node()?.focus(), 0);
+  };
+
+  const openExistingRelationInspector = (
+    link: GraphLink,
+    source: GraphNode,
+    target: GraphNode,
+  ): void => {
+    const crossing = link.crossing;
+    if (crossing === undefined) return;
+    const blocks = link.blocks ?? [];
+    const inspector = relationInspector(source, target, link.label?.trim() || 'Relación', () => {
+      openRelations.delete(crossing);
+      if (focusedRelation === crossing) focusedRelation = null;
+      renderGraphD4(container, data, onClickPage, options);
+    });
+    const type = appendRelationType(inspector, link.label);
+    if (options.relations?.setType === undefined) type.property('disabled', true);
+    else type.on('change', async () => {
+      const roots = blocks.filter((block) => block.parent === null).sort((a, b) => a.position - b.position);
+      const content = roots[0]?.content ?? link.explanation ?? '';
+      const term = type.property('value').trim() || undefined;
+      if (await options.relations!.setType!(crossing, content, term)) {
+        link.label = term ?? null;
+        await options.relations?.refresh?.();
+      }
+    });
+    const outline = inspector.append('div').attr('class', 'd4-relation-outline');
+    const byParent = new Map<string | null, typeof blocks>();
+    for (const block of blocks) {
+      const siblings = byParent.get(block.parent) ?? [];
+      siblings.push(block);
+      byParent.set(block.parent, siblings);
+    }
+    for (const siblings of byParent.values()) siblings.sort((a, b) => a.position - b.position);
+    const drawBlocks = (parent: string | null, depth: number): void => {
+      for (const block of byParent.get(parent) ?? []) {
+        const row = outline.append('div')
+          .attr('class', 'd4-relation-block')
+          .style('--d4-relation-depth', String(depth));
+        row.append('span').attr('class', 'd4-relation-bullet').text('•');
+        const editor = row.append<HTMLTextAreaElement>('textarea')
+          .attr('aria-label', 'Bloque de la relación')
+          .attr('rows', 1)
+          .property('value', block.content);
+        editor.on('input', (event: Event) => {
+          const field = event.currentTarget as HTMLTextAreaElement;
+          field.style.height = 'auto';
+          field.style.height = `${field.scrollHeight}px`;
+        });
+        editor.dispatch('input');
+        editor.on('blur', async (event: FocusEvent) => {
+          const content = (event.currentTarget as HTMLTextAreaElement).value;
+          if (content === block.content || options.relations?.editBlock === undefined) return;
+          if (await options.relations.editBlock(block.stableId, content)) block.content = content;
+        });
+        drawBlocks(block.stableId, depth + 1);
+      }
+    };
+    drawBlocks(null, 0);
+    if (blocks.length === 0 && options.relations?.createBlock !== undefined) {
+      const empty = outline.append<HTMLTextAreaElement>('textarea')
+        .attr('class', 'd4-relation-empty')
+        .attr('aria-label', 'Escribir la relación')
+        .attr('placeholder', 'Escribe qué relación hay entre estas páginas…')
+        .attr('rows', 5);
+      let saving = false;
+      const saveFirstBlock = async (): Promise<void> => {
+        const content = empty.property('value').trim();
+        if (saving || content === '') return;
+        saving = true;
+        empty.property('disabled', true);
+        const saved = await options.relations!.createBlock!(crossing, source.id, null, 0, content);
+        if (!saved) {
+          saving = false;
+          empty.property('disabled', false).node()?.focus();
+        }
+      };
+      empty.on('blur', () => void saveFirstBlock());
+      window.setTimeout(() => empty.node()?.focus(), 0);
+    }
+    if (options.relations?.createBlock !== undefined) {
+      inspector.append('button')
+        .attr('type', 'button')
+        .attr('class', 'd4-relation-add')
+        .on('click', async () => {
+          const roots = blocks.filter((block) => block.parent === null);
+          await options.relations!.createBlock!(crossing, source.id, null, roots.length);
+        })
+        .text('Añadir bloque');
+    }
+  };
   for (const link of visibleLinks) {
     const source = data.nodes.find((node) => node.id === endpoint(link.source));
     const target = data.nodes.find((node) => node.id === endpoint(link.target));
@@ -809,96 +1003,7 @@ export function renderGraphD4(
       // no intentar crear un duplicado que el dominio rechaza correctamente.
       let crossing = link.crossing ?? crossingBetween(visibleData, source.id, target.id)?.crossing;
       if (crossing === undefined && options.relations?.createRelation !== undefined) {
-        // Una conectiva no puede existir vacía. El toque sólo abre el lugar de
-        // escritura; el acto canónico nace al decir qué relación hay.
-        svg.selectAll('.d4-relation-draft-card').remove();
-        const draft = world.append('foreignObject')
-          .attr('class', 'd4-relation-draft-card')
-          .attr('x', routed.midpoint.x - 180)
-          .attr('y', routed.midpoint.y - 64)
-          .attr('width', 360)
-          .attr('height', 128)
-          .style('overflow', 'visible');
-        const article = draft.append<HTMLElement>('xhtml:article')
-          .attr('class', 'd4-relation expanded')
-          .style('width', '360px')
-          .style('height', '128px')
-          .style('font-family', options.fontFamily ?? 'system-ui, sans-serif');
-        article.on('pointerdown', (event: Event) => event.stopPropagation());
-        const draftHeader = article.append<HTMLElement>('header');
-        draftHeader.append('span')
-          .attr('class', 'd4-relation-direction')
-          .text(`${source.name} → ${target.name}`);
-        const type = article.append<HTMLSelectElement>('select')
-          .attr('class', 'd4-relation-type')
-          .attr('aria-label', 'Tipo de relación');
-        type.append('option').attr('value', '').text('Sin tipificar');
-        for (const name of options.relations.types ?? []) type.append('option').attr('value', name).text(name);
-        const editor = article.append<HTMLTextAreaElement>('textarea')
-          .attr('class', 'd4-relation-empty')
-          .attr('aria-label', 'Escribir la relación')
-          .attr('placeholder', 'Escribe qué relación hay entre estas páginas…')
-          .attr('rows', 3);
-        const draftWidth = Math.max(360, article.node()?.scrollWidth ?? 360);
-        const draftHeight = Math.max(128, article.node()?.scrollHeight ?? 128);
-        const draftRectangle: D4LayoutRect = {
-          id: `editor:${source.id}:${target.id}`,
-          x: routed.midpoint.x,
-          y: routed.midpoint.y,
-          anchorX: routed.midpoint.x,
-          anchorY: routed.midpoint.y,
-          homeX: routed.midpoint.x,
-          homeY: routed.midpoint.y,
-          width: draftWidth,
-          height: draftHeight,
-          fixed: false,
-        };
-        const placeDraft = (): void => {
-          placeRelationCards(draftRectangle);
-          draft
-            .attr('x', draftRectangle.x - draftRectangle.width / 2)
-            .attr('y', draftRectangle.y - draftRectangle.height / 2)
-            .attr('width', draftRectangle.width)
-            .attr('height', draftRectangle.height);
-        };
-        makeCardDraggable(draftHeader, draftRectangle, placeDraft);
-        placeDraft();
-        activeDraftObserver?.disconnect();
-        activeDraftObserver = new ResizeObserver(() => {
-          draftRectangle.width = Math.max(360, article.node()?.scrollWidth ?? 360);
-          draftRectangle.height = Math.max(128, article.node()?.scrollHeight ?? 128);
-          placeDraft();
-        });
-        activeDraftObserver.observe(article.node()!);
-        let saving = false;
-        const save = async (): Promise<void> => {
-          const content = editor.property('value').trim();
-          if (saving || content === '') return;
-          saving = true;
-          editor.property('disabled', true);
-          const term = type.property('value').trim() || undefined;
-          crossing = await options.relations!.createRelation!(source.id, target.id, content, term) ?? undefined;
-          if (crossing === undefined) {
-            saving = false;
-            editor.property('disabled', false).node()?.focus();
-            return;
-          }
-          activeDraftObserver?.disconnect();
-          activeDraftObserver = null;
-          relationOffsets.set(crossing, {
-            x: (draftRectangle.homeX ?? draftRectangle.anchorX) - routed.midpoint.x,
-            y: (draftRectangle.homeY ?? draftRectangle.anchorY) - routed.midpoint.y,
-          });
-          focusedRelation = crossing;
-          openRelations.clear();
-          openRelations.add(crossing);
-          await options.relations?.refresh?.();
-        };
-        editor.on('blur', () => void save());
-        editor.on('keydown', (event: KeyboardEvent) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void save();
-        });
-        window.setTimeout(() => editor.node()?.focus(), 0);
+        openDraftRelationInspector(source, target);
         return;
       }
       if (crossing === undefined) return;
@@ -931,15 +1036,9 @@ export function renderGraphD4(
       .on('pointerleave', () => path.classed('editable-hover', false));
     if (link.kind === 'crossing' && link.crossing !== undefined &&
         (focusedLink === undefined || link.crossing === focusedRelation)) {
-      const expanded = openRelations.has(link.crossing);
-      const blocks = link.blocks ?? [];
       const dense = denseRelations.has(link.crossing);
-      const relationWidth = expanded
-        ? (focusedLink === undefined ? 360 : Math.max(300, Math.min(420, width - boxWidth * 2 - 72)))
-        : dense ? branchHitWidth : 190;
-      const relationHeight = expanded
-        ? Math.min(height * 0.8, Math.max(118, 76 + blocks.length * 48))
-        : dense ? branchHitWidth : 36;
+      const relationWidth = dense ? branchHitWidth : 190;
+      const relationHeight = dense ? branchHitWidth : 36;
       const cableX = routed.midpoint.x;
       const cableY = routed.midpoint.y;
       const offset = relationOffsets.get(link.crossing) ?? { x: 0, y: 0 };
@@ -1005,286 +1104,155 @@ export function renderGraphD4(
   for (const node of nodesToDraw) {
     const pos = held.get(node.id)!;
     const dim = dims.get(node.id)!;
-    const foreign = world.append('foreignObject')
+    const contextual = focusedLink !== undefined &&
+      node.id !== endpoint(focusedLink.source) && node.id !== endpoint(focusedLink.target);
+    const card = world.append('g')
       .attr('class', 'd4-card')
-      .attr('x', pos.x - dim.w / 2).attr('y', pos.y - dim.h / 2)
-      .attr('width', dim.w).attr('height', dim.h);
-    foreign.style('overflow', 'visible');
-    const card = foreign.append<HTMLElement>('xhtml:article')
+      .attr('transform', `translate(${pos.x - dim.w / 2},${pos.y - dim.h / 2})`);
+    const page = card.append('g')
       .attr('class', `d4-page${node.trail === true ? ' trail-node' : ''}${node.central ? ' focus' : ''}${
-        focusedLink === undefined || node.id === endpoint(focusedLink.source) || node.id === endpoint(focusedLink.target)
-          ? ''
-          : ' relation-context'
+        contextual ? ' relation-context' : ''
       }`)
-      .style('width', `${dim.w}px`)
-      // El foreignObject crece para alojar la tarjeta escalada, pero el HTML
-      // debe conservar su caja de layout original. Con `height: 100%`, Safari
-      // resolvía primero la altura contra el viewport ya ampliado y luego
-      // volvía a aplicar `scale(k)`: la tarjeta crecía k² sólo en vertical.
-      .style('height', `${dim.h}px`)
-      .style('transform-origin', '0 0')
-      .style('font-family', options.fontFamily ?? 'system-ui, sans-serif');
+      .attr('role', 'group')
+      .attr('aria-label', node.name);
+    page.append('rect')
+      .attr('class', 'd4-page-box')
+      .attr('width', dim.w)
+      .attr('height', dim.h);
+    page.append('line')
+      .attr('class', 'd4-page-divider')
+      .attr('x1', 0).attr('x2', dim.w)
+      .attr('y1', 47.5).attr('y2', 47.5);
     const focusNow = (): void => {
-      // La navegación trae después el nuevo vecindario, pero el gesto no debe
-      // esperar dos lecturas de red para acusar recibo. Marcamos el nuevo foco
-      // sobre el mapa que ya está en la mano; drawGraph lo sustituirá por el
-      // vecindario canónico cuando llegue.
-      svg.selectAll<HTMLElement, unknown>('.d4-page').classed('focus', false);
-      card.classed('focus', true);
+      svg.selectAll<SVGGElement, unknown>('.d4-page').classed('focus', false);
+      page.classed('focus', true);
     };
-    card.append('h2')
+    const openPage = (event: Event): void => {
+      event.stopPropagation();
+      focusNow();
+      onClickPage(node.id);
+    };
+    const title = page.append('text')
+      .attr('class', 'd4-page-title')
+      .attr('x', 12)
+      .attr('y', 18)
       .attr('role', 'button')
       .attr('tabindex', 0)
-      .on('click', (event: MouseEvent) => {
-        if (!event.defaultPrevented) {
-          focusNow();
-          onClickPage(node.id);
-        }
-      })
+      .attr('aria-label', `Abrir ${node.name}`)
+      .on('click', openPage)
       .on('keydown', (event: KeyboardEvent) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          focusNow();
-          onClickPage(node.id);
-        }
-      })
-      .text(node.name);
-    const body = card.append('div').attr('class', 'd4-lines');
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openPage(event);
+      });
+    const titleLines = wrapD4Text(node.name, Math.max(24, Math.floor((dim.w - 24) / 7)));
+    const visibleTitleLines = titleLines.slice(0, 2);
+    if (titleLines.length > 2) visibleTitleLines[1] = `${visibleTitleLines[1]!.replace(/[.…]+$/u, '')}…`;
+    visibleTitleLines.forEach((line, index) => title.append('tspan')
+      .attr('x', 12)
+      .attr('dy', index === 0 ? 0 : 15)
+      .text(line));
+
     const projection = projections.get(node.id)!;
-    for (const line of projection.shown) {
-      const leaf = body.append('div')
-        .attr('class', line.gloss ? 'd4-line gloss' : 'd4-line')
-        .attr('data-block', line.block)
+    projection.shown.forEach((sentence, index) => {
+      const leaf = page.append('g')
+        .attr('class', `d4-line${sentence.gloss ? ' gloss' : ''}`)
+        .attr('transform', `translate(0,${48 + index * foldedLineHeight})`)
+        .attr('role', 'button')
         .attr('tabindex', 0)
-        .attr('aria-label', `Ampliar: ${line.text}`);
-      foldedLines.push(leaf.node()!);
-      leaf.on('focusin', () => raiseReadingCards(foreign.node()));
-      const content = leaf.append('div')
-        .attr('class', 'd4-line-content')
-        .html(renderMarkdown(line.text));
-      let readingGesture: { pointer: number; y: number; scrollTop: number } | undefined;
-      content.on('pointerdown', (event: PointerEvent) => {
-        if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
-        event.stopPropagation();
-        const element = event.currentTarget as HTMLElement;
-        readingGesture = { pointer: event.pointerId, y: event.clientY, scrollTop: element.scrollTop };
-        element.setPointerCapture(event.pointerId);
-      });
-      content.on('pointermove', (event: PointerEvent) => {
-        if (readingGesture?.pointer !== event.pointerId) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const element = event.currentTarget as HTMLElement;
-        // El SVG debe conservar `touch-action: none` para que D4 pueda
-        // desplazarse libremente. Dentro de una lectura abierta, por tanto,
-        // reproducimos el scroll de manera explícita: un píxel del dedo es un
-        // píxel de texto, en ambas direcciones, sin el salto del zoom al soltar.
-        element.scrollTop = readingGesture.scrollTop + readingGesture.y - event.clientY;
-      });
-      const finishReadingGesture = (event: PointerEvent): void => {
-        if (readingGesture?.pointer !== event.pointerId) return;
-        event.stopPropagation();
-        const element = event.currentTarget as HTMLElement;
-        if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
-        readingGesture = undefined;
-      };
-      content.on('pointerup', finishReadingGesture);
-      content.on('pointercancel', finishReadingGesture);
-      content.on('wheel', (event: WheelEvent) => event.stopPropagation());
-      leaf.on('pointerdown', (event: PointerEvent) => {
-        if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
-        touchStarts.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      });
-      leaf.on('pointerup', (event: PointerEvent) => {
-        if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
-        if (movedSince(event)) return;
-        event.preventDefault();
-        const element = event.currentTarget as HTMLElement;
-        const open = element.classList.toggle('expanded');
-        if (open) {
-          for (const sibling of foldedLines) {
-            if (sibling !== element) sibling.classList.remove('expanded');
-          }
-          raiseReadingCards(foreign.node());
-        } else {
-          element.blur();
-          raiseReadingCards();
-        }
-      });
-      leaf.on('pointercancel', (event: PointerEvent) => {
-        touchStarts.delete(event.pointerId);
-      });
-    }
-    if (projection.hidden > 0) {
-      body.append('button')
-        .attr('class', 'd4-hidden-count')
-        .attr('type', 'button')
-        .attr('aria-label', `Abrir ${node.name}; ${projection.hidden} frases no participan en este grado`)
+        .attr('aria-label', `Ampliar: ${d4PlainText(sentence.text)}`);
+      leaf.append('rect')
+        .attr('class', 'd4-line-hit')
+        .attr('width', dim.w)
+        .attr('height', foldedLineHeight);
+      leaf.append('line')
+        .attr('class', 'd4-line-rule')
+        .attr('x1', 12).attr('x2', dim.w - 12)
+        .attr('y1', foldedLineHeight / 2).attr('y2', foldedLineHeight / 2);
+      const show = (): void => showReadingPreview(node, sentence, index);
+      leaf.on('pointerenter', show)
+        .on('pointerleave', closeReadingPreview)
+        .on('focus', show)
+        .on('blur', closeReadingPreview)
         .on('click', (event: MouseEvent) => {
-          if (!event.defaultPrevented) {
-            focusNow();
-            onClickPage(node.id);
-          }
-        })
+          event.stopPropagation();
+          show();
+        });
+    });
+    if (projection.hidden > 0) {
+      const hidden = page.append('g')
+        .attr('class', 'd4-hidden-count')
+        .attr('transform', `translate(0,${48 + projection.shown.length * foldedLineHeight})`)
+        .attr('role', 'button')
+        .attr('tabindex', 0)
+        .attr('aria-label', `Abrir ${node.name}; ${projection.hidden} frases no participan en este grado`)
+        .on('click', openPage)
+        .on('keydown', (event: KeyboardEvent) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          openPage(event);
+        });
+      hidden.append('rect').attr('width', dim.w).attr('height', 18);
+      hidden.append('text')
+        .attr('x', 12).attr('y', 12)
         .text(`${projection.hidden} frase${projection.hidden === 1 ? '' : 's'} fuera de este grado`);
     }
   }
 
-  // Las conectivas se pintan al final: son contenido situado entre páginas y,
-  // cuando se abren, deben quedar delante de ambas sin cambiar su layout.
+  // Las conectivas pertenecen al mundo y por eso también son SVG. El formulario
+  // que las edita es un inspector de interfaz deliberadamente exterior a la
+  // cámara; ya no existe una segunda composición gráfica disfrazada de tarjeta.
   for (const relation of relationCards) {
-    const { link, source, x, y } = relation;
+    const { link, x, y } = relation;
     const crossing = link.crossing!;
     if (focusedLink !== undefined && crossing !== focusedRelation) continue;
-    const expanded = openRelations.has(crossing);
-    const compact = relation.dense && !expanded;
-    const blocks = link.blocks ?? [];
-    const relationWidth = relation.width;
-    const relationHeight = relation.height;
-    const foreign = world.append('foreignObject')
-      .attr('class', `d4-relation-card${expanded ? ' expanded' : ''}${compact ? ' compact' : ''}`)
-      .attr('x', x - relationWidth / 2)
-      .attr('y', y - relationHeight / 2)
-      .attr('width', relationWidth)
-      .attr('height', relationHeight)
-      .style('overflow', 'visible');
-    const card = foreign.append<HTMLElement>('xhtml:article')
-      .attr('class', `d4-relation${expanded ? ' expanded' : ''}${compact ? ' compact' : ''}`)
-      .style('width', `${relationWidth}px`)
-      .style('height', `${relationHeight}px`)
-      .style('transform-origin', '0 0')
-      .style('font-family', options.fontFamily ?? 'system-ui, sans-serif');
-    relationCardViews.set(relation.id, { foreign });
-    const resizeRelation = (): void => {
-      if (!expanded) return;
-      const maximum = height * 0.8;
-      const required = Math.max(118, card.node()?.scrollHeight ?? relationHeight);
-      const nextHeight = Math.min(maximum, required);
-      relation.height = nextHeight;
-      card.style('height', `${nextHeight}px`);
-      placeRelationCards();
-    };
-    const stopMapGesture = (event: Event): void => event.stopPropagation();
-    card.on('pointerdown', stopMapGesture).on('wheel', stopMapGesture);
-    const head = card.append('header');
+    const compact = relation.dense;
+    const label = link.label?.trim() || 'relación';
+    const marker = world.append('g')
+      .attr('class', `d4-relation-card${compact ? ' compact' : ''}${crossing === focusedRelation ? ' focused' : ''}`)
+      .attr('transform', `translate(${x},${y})`)
+      .attr('role', 'button')
+      .attr('tabindex', 0)
+      .attr('aria-label', `Abrir relación: ${label}`)
+      .attr('aria-expanded', String(crossing === focusedRelation));
+    marker.append('rect')
+      .attr('x', -relation.width / 2)
+      .attr('y', -relation.height / 2)
+      .attr('width', relation.width)
+      .attr('height', relation.height)
+      .attr('rx', compact ? branchHitWidth / 2 : 3);
+    if (compact) marker.append('circle').attr('r', 6);
+    else marker.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em').text(label);
+    relationCardViews.set(relation.id, { group: marker });
     const cableX = relation.anchorX;
     const cableY = relation.anchorY;
-    makeCardDraggable(head, relation, () => placeRelationCards(), () => {
+    makeCardDraggable(marker, relation, () => placeRelationCards(), () => {
       relationOffsets.set(crossing, {
         x: (relation.homeX ?? relation.x) - cableX,
         y: (relation.homeY ?? relation.y) - cableY,
       });
     });
-    const compactLabel = link.label?.trim() || 'relación';
-    head.append('button')
-      .attr('type', 'button')
-      .attr('class', 'd4-relation-title')
-      .attr('aria-label', compact ? `Abrir relación: ${compactLabel}` : null)
-      .attr('aria-expanded', String(expanded))
-      .on('click', (event: MouseEvent) => {
-        event.stopPropagation();
-        if ((event.currentTarget as HTMLElement).closest('header')?.dataset['d4Dragged'] === 'true') return;
-        if (expanded) {
-          openRelations.delete(crossing);
-          if (focusedRelation === crossing) focusedRelation = null;
-        } else {
-          openRelations.clear();
-          openRelations.add(crossing);
-          focusedRelation = crossing;
-        }
-        renderGraphD4(container, data, onClickPage, options);
-      })
-      .text(compactLabel);
-    if (!expanded) continue;
-    head.append('span').attr('class', 'd4-relation-direction').text(`${source.name} → ${link.targetTitle ?? ''}`);
-    const type = card.append<HTMLSelectElement>('select')
-      .attr('class', 'd4-relation-type')
-      .attr('aria-label', 'Tipo de relación');
-    type.append('option').attr('value', '').text('Sin tipificar');
-    const types = new Set(options.relations?.types ?? []);
-    if (link.label?.trim()) types.add(link.label.trim());
-    for (const name of types) type.append('option').attr('value', name).text(name);
-    type.property('value', link.label?.trim() ?? '');
-    if (options.relations?.setType === undefined) type.property('disabled', true);
-    else type.on('change', async () => {
-      const roots = blocks.filter((block) => block.parent === null).sort((a, b) => a.position - b.position);
-      const content = roots[0]?.content ?? link.explanation ?? '';
-      const term = type.property('value').trim() || undefined;
-      if (await options.relations!.setType!(crossing, content, term)) {
-        link.label = term ?? null;
-        await options.relations?.refresh?.();
-      }
-    });
-    const outline = card.append('div').attr('class', 'd4-relation-outline');
-    const byParent = new Map<string | null, typeof blocks>();
-    for (const block of blocks) {
-      const siblings = byParent.get(block.parent) ?? [];
-      siblings.push(block);
-      byParent.set(block.parent, siblings);
-    }
-    for (const siblings of byParent.values()) siblings.sort((a, b) => a.position - b.position);
-    const drawBlocks = (parent: string | null, depth: number): void => {
-      for (const block of byParent.get(parent) ?? []) {
-        const row = outline.append('div')
-          .attr('class', 'd4-relation-block')
-          .style('--d4-relation-depth', String(depth));
-        row.append('span').attr('class', 'd4-relation-bullet').text('•');
-        const editor = row.append<HTMLTextAreaElement>('textarea')
-          .attr('aria-label', 'Bloque de la relación')
-          .attr('rows', 1)
-          .property('value', block.content);
-        editor.on('input', (event: Event) => {
-          const field = event.currentTarget as HTMLTextAreaElement;
-          field.style.height = 'auto';
-          field.style.height = `${field.scrollHeight}px`;
-          resizeRelation();
-        });
-        editor.dispatch('input');
-        editor.on('blur', async (event: FocusEvent) => {
-          const content = (event.currentTarget as HTMLTextAreaElement).value;
-          if (content === block.content || options.relations?.editBlock === undefined) return;
-          if (await options.relations.editBlock(block.stableId, content)) block.content = content;
-        });
-        drawBlocks(block.stableId, depth + 1);
-      }
+    const open = (event: Event): void => {
+      event.stopPropagation();
+      if ((event.currentTarget as SVGElement).dataset['d4Dragged'] === 'true') return;
+      openRelations.clear();
+      openRelations.add(crossing);
+      focusedRelation = crossing;
+      renderGraphD4(container, data, onClickPage, options);
     };
-    drawBlocks(null, 0);
-    if (blocks.length === 0 && options.relations?.createBlock !== undefined) {
-      const empty = outline.append<HTMLTextAreaElement>('textarea')
-        .attr('class', 'd4-relation-empty')
-        .attr('aria-label', 'Escribir la relación')
-        .attr('placeholder', 'Escribe qué relación hay entre estas páginas…')
-        .attr('rows', 3);
-      let saving = false;
-      const saveFirstBlock = async (): Promise<void> => {
-        const content = empty.property('value').trim();
-        if (saving || content === '') return;
-        saving = true;
-        empty.property('disabled', true);
-        const saved = await options.relations!.createBlock!(crossing, source.id, null, 0, content);
-        if (!saved) {
-          saving = false;
-          empty.property('disabled', false).node()?.focus();
-        }
-      };
-      empty.on('blur', () => void saveFirstBlock());
-      // El editor aparece como consecuencia directa del toque en el cable. El
-      // foco diferido espera a que el foreignObject entre al árbol de WebKit.
-      window.setTimeout(() => empty.node()?.focus(), 0);
-      resizeRelation();
-    }
-    if (options.relations?.createBlock !== undefined) {
-      card.append('button')
-        .attr('type', 'button')
-        .attr('class', 'd4-relation-add')
-        .on('click', async (event: MouseEvent) => {
-          event.stopPropagation();
-          const roots = blocks.filter((block) => block.parent === null);
-          await options.relations!.createBlock!(crossing, source.id, null, roots.length);
-        })
-        .text('Añadir bloque');
-    }
-    resizeRelation();
+    marker.on('click', open).on('keydown', (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      open(event);
+    });
   }
+
+  if (focusedLink !== undefined) {
+    const source = data.nodes.find((node) => node.id === endpoint(focusedLink.source));
+    const target = data.nodes.find((node) => node.id === endpoint(focusedLink.target));
+    if (source !== undefined && target !== undefined) openExistingRelationInspector(focusedLink, source, target);
+  }
+
   // Primer encuadre: incluye tarjetas completas y conserva el centro semántico
   // del layout. El margen deja respiración para puertos, flechas y rótulos.
   // No se restringe a 0.25: el botón/rueda aún puede alejarse si el dibujo crece.
