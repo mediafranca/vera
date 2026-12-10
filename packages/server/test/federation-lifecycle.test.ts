@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { listen } from '../src/server.ts';
 import { verifySurfaceManifest, type SurfaceManifest } from '../src/federated-surface.ts';
-import { migrate } from '../../store/src/migrations.ts';
+import { migrate, SCHEMA_VERSION } from '../../store/src/migrations.ts';
 import { saveParticipant } from '../../store/src/store.ts';
 import { createPortableHumanRootPackage } from '../src/portable-human-identity.ts';
 import { createPairwiseHumanLinkPackage, importPairwiseHumanLink } from '../src/pairwise-human-identity.ts';
@@ -987,7 +987,7 @@ describe('S5: migración — transforma active, stale y stopped via migrate()', 
     assert.equal(tables.length, 1);
 
     const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    assert.equal(version, 56);
+    assert.equal(version, SCHEMA_VERSION);
     db.close();
   });
 

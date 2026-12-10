@@ -176,7 +176,7 @@ export function rotateCredential(
   const current = credentialById(store, id);
   if (current === null) throw new Error(`no existe la credencial ${id}`);
   if (current.status !== 'active') throw new Error('una credencial revocada no se puede renovar');
-  store.db.exec('BEGIN');
+  store.db.exec('SAVEPOINT rotate_credential');
   try {
     const made = issueCredential(store, {
       participant: current.participant,
@@ -187,10 +187,11 @@ export function rotateCredential(
     });
     const revoked = revokeCredential(store, id);
     if (revoked === null) throw new Error(`la credencial ${id} desapareció durante la renovación`);
-    store.db.exec('COMMIT');
+    store.db.exec('RELEASE rotate_credential');
     return { ...made, revoked };
   } catch (error) {
-    store.db.exec('ROLLBACK');
+    store.db.exec('ROLLBACK TO rotate_credential');
+    store.db.exec('RELEASE rotate_credential');
     throw error;
   }
 }

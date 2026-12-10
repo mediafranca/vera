@@ -66,7 +66,7 @@ async function handleMCP(
   const token = bearer(request);
   if (token === null) {
     answer(response, 401, { error: 'una credencial bearer válida es obligatoria' }, {
-      'www-authenticate': 'Bearer realm="vera-mcp"',
+      'www-authenticate': 'Bearer realm="vera-mcp", resource_metadata="https://vera.mediafranca.net/.well-known/oauth-protected-resource/mcp"',
     });
     return;
   }

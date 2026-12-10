@@ -194,7 +194,9 @@ async function login(): Promise<void> {
       const response = await startAuthentication({ optionsJSON: options });
       await json('/human-auth/authentication/verify', 'POST', { participant, response });
       localStorage.setItem('vera-human:instance', participant);
-      location.assign('/');
+      const requested = new URL(location.href).searchParams.get('returnTo') ?? '/';
+      const returnTo = /^\/oauth\/consent\?id=oauth-request:[A-Za-z0-9_-]+$/.test(requested) ? requested : '/';
+      location.assign(returnTo);
     } catch (error) {
       notice(main, error instanceof Error ? error.message : 'No se pudo iniciar la sesión.', true);
       enter.disabled = false;

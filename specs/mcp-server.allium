@@ -189,6 +189,20 @@ contract PublicMCPFailsClosed {
         -- La misma credencial obtiene la misma identidad y alcances por stdio o
         -- HTTPS. Que una ruta sea alcanzable desde Internet no concede ninguna
         -- herramienta, página ni operación adicional.
+
+    @invariant OAuthNamesAnExistingAgent
+        -- OAuth no convierte al proveedor ni a la persona en autor del corpus.
+        -- El consentimiento humano elige un agente ya gobernado por esa persona
+        -- y los tokens hablan exclusivamente como ese participante.
+
+    @invariant OAuthUsesPKCEAndRevocableGrants
+        -- Todo cliente público usa authorization code con PKCE S256. El access
+        -- token vence, el refresh token conserva una concesión explícita y
+        -- revocarla vuelve inerte la credencial que la puerta MCP valida.
+
+    @invariant OAuthConsentCannotWidenScopes
+        -- La persona puede reducir los alcances solicitados, nunca ampliarlos.
+        -- `discard` exige `write`, igual que una credencial emitida a mano.
 }
 
 -- Un alcance no es una concesión.
