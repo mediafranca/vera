@@ -197,6 +197,18 @@ describe('arquitectura de configuración', () => {
     assert.doesNotMatch(connections, /'Canales'/);
   });
 
+  it('agrupa los agentes entrantes por su principal humano y abre su perfil', () => {
+    const connections = settings.match(/async function drawConnections[\s\S]*?async function drawVoiceConfiguration/)?.[0] ?? '';
+    assert.match(connections, /api\.participants\(\)/);
+    assert.match(connections, /participant\.kind === 'agent'/);
+    assert.match(connections, /agent\.principal\?\.id/);
+    assert.match(connections, /Sin persona responsable/);
+    assert.match(connections, /settings-agent-owner/);
+    assert.match(connections, /handlers\.onOpenParticipant\(agent\.id\)/);
+    assert.match(main, /onOpenParticipant: \(participant\)[\s\S]*participantProfilePath\(participant\)[\s\S]*openParticipantProfile\(participant\)/);
+    assert.match(styles, /\.settings-agent-owner\s*\{[\s\S]*?border: 1px solid var\(--rule\)/);
+  });
+
   it('hace operativa la página rectora de incrustaciones', () => {
     assert.match(outliner, /function renderEmbeddingsGovernance/);
     assert.match(outliner, /propertyKey: 'servidor'/);

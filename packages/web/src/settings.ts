@@ -14,6 +14,7 @@ import {
   type CatalogAsset,
   type ObservedServiceStatus,
   type PageSummary,
+  type ParticipantIdentityView,
   type PublicationSiteView,
   type VoiceRuntimePaths,
 } from './api.ts';
@@ -79,6 +80,7 @@ export interface SettingsHandlers {
   onOpenIdentity(): void;
   onOpenPeople(): void;
   onOpenAgents(): void;
+  onOpenParticipant(participant: string): void;
   onOpenSharing(): void;
   onOpenActivity(): void;
   onOpenDiagnostics(): void;
@@ -2376,6 +2378,55 @@ async function drawConnections(host: HTMLElement, handlers: SettingsHandlers): P
     destination('Captura web', 'Autorizar Vera Clip y capturar contenido desde el navegador', () => handlers.onOpenPage('VERA: Conexiones')),
   );
   incoming.body.append(incomingActions);
+
+  const directory = await api.participants().catch(() => null);
+  const scopeLabel: Record<string, string> = {
+    read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
+  };
+  const agents = (directory?.participants ?? [])
+    .filter((participant): participant is ParticipantIdentityView => participant.kind === 'agent');
+  const owners = new Map<string, { name: string; agents: ParticipantIdentityView[] }>();
+  for (const agent of agents) {
+    const key = agent.principal?.id ?? 'unowned';
+    const owner = owners.get(key) ?? {
+      name: agent.principal?.name ?? 'Sin persona responsable',
+      agents: [],
+    };
+    owner.agents.push(agent);
+    owners.set(key, owner);
+  }
+  if (owners.size > 0) {
+    const agentHeading = document.createElement('h4');
+    agentHeading.className = 'settings-connection-subheading';
+    agentHeading.textContent = 'Agentes autorizados';
+    const ownerList = document.createElement('div');
+    ownerList.className = 'settings-agent-owners';
+    const collator = new Intl.Collator('es', { sensitivity: 'base' });
+    for (const owner of [...owners.values()].sort((a, b) => collator.compare(a.name, b.name))) {
+      owner.agents.sort((a, b) => collator.compare(a.name, b.name));
+      const details = document.createElement('details');
+      details.className = 'settings-agent-owner';
+      const summary = document.createElement('summary');
+      const ownerName = document.createElement('strong'); ownerName.textContent = owner.name;
+      const count = document.createElement('span');
+      count.textContent = `${owner.agents.length} ${owner.agents.length === 1 ? 'agente' : 'agentes'}`;
+      summary.append(ownerName, count);
+      const destinations = document.createElement('div');
+      destinations.className = 'settings-destinations settings-agent-destinations';
+      for (const agent of owner.agents) {
+        const scopes = agent.scopes.map((scope) => scopeLabel[scope] ?? scope).join(', ') || 'sin permisos activos';
+        const credentials = `${agent.credentials.active} ${agent.credentials.active === 1 ? 'credencial activa' : 'credenciales activas'}`;
+        destinations.append(destination(
+          agent.name,
+          `${agent.status === 'active' ? 'activo' : 'suspendido'} · ${credentials} · ${scopes}`,
+          () => handlers.onOpenParticipant(agent.id),
+        ));
+      }
+      details.append(summary, destinations);
+      ownerList.append(details);
+    }
+    incoming.body.append(agentHeading, ownerList);
+  }
 
   const outgoing = group('Hacia afuera', 'Bibliotecas y servidores externos que Vera consulta o presenta.');
   const outgoingActions = document.createElement('div');

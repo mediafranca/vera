@@ -177,6 +177,12 @@ surface ParticipantIdentityProfile {
         -- its identity, states and links remain legible under the active Vera
         -- appearance and through keyboard navigation.
 
+    @guarantee CredentialActionsLookAndActLikeActions
+        -- A newly issued secret uses the active design tokens instead of a
+        -- browser-default field, and every credential operation has a visible
+        -- button boundary, focus state and textual label. Destructive actions
+        -- remain distinguishable without relying on colour alone.
+
     @guarantee FamiliarNameReachesTheIdentity
         -- When Vera greets the authenticated person by familiar name in the
         -- administration header, that name is an underlined direct link to the

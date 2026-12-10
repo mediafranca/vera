@@ -1909,6 +1909,12 @@ surface VeraWorkspace {
         -- los canales de conversación. Cada botón nombra la dirección, el
         -- alcance y el estado de la conexión que gobierna.
 
+    @guarantee IncomingAgentsRevealHumanAuthority
+        -- Conexiones entrantes agrupa los agentes por su principal humano y
+        -- permite desplegar cada grupo antes de abrir el perfil operativo del
+        -- agente. Una credencial nunca sustituye ni oculta a la persona que
+        -- delegó la autoridad.
+
     @guarantee ParticipantsGovernTheirOwnPresence
         -- Una persona invitada gobierna su presencia, sesiones, passkeys,
         -- preferencias y agentes desde Personas. El gobierno colectivo conserva
