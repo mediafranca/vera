@@ -141,7 +141,7 @@ import {
 import { renderMarkdown } from '@vera/core';
 import { handlesSharedAccess, offerPasskeyEnrollment } from './shared-access.ts';
 import { wirePullToRefresh } from './pull-to-refresh.ts';
-import { participantProfileTitle, renderParticipantProfile } from './participant-profile.ts';
+import { participantProfilePath, participantProfileTitle, renderParticipantProfile } from './participant-profile.ts';
 import { renderHumanIdentityProfile } from './human-identity-profile.ts';
 import { renderParticipantAdministration } from './participant-administration.ts';
 import { renderAgentAdministration } from './agent-administration.ts';
@@ -5185,6 +5185,10 @@ function wireTheme(): void {
       onOpenIdentity: () => void openHumanIdentityProfile(true),
       onOpenPeople: () => void openParticipantsAdministration(true),
       onOpenAgents: () => void openAgentAdministration(true),
+      onOpenParticipant: (participant) => {
+        window.history.pushState({}, '', participantProfilePath(participant));
+        void openParticipantProfile(participant);
+      },
       onOpenSharing: () => void openSharingAdministration(true),
       onOpenActivity: () => void openActivityAdministration(true),
       onOpenDiagnostics: () => void openDiagnosticsAdministration(true),

@@ -30,13 +30,24 @@ const scopeNames: Record<string, string> = {
   read: 'leer', write: 'escribir', discard: 'descartar', capture: 'capturar',
 };
 
+function actionButton(label: string, danger = false): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `participant-action${danger ? ' danger' : ''}`;
+  button.textContent = label;
+  return button;
+}
+
 function revealSecret(host: HTMLElement, secret: string): void {
   const notice = document.createElement('aside'); notice.className = 'participant-credential-secret';
   const heading = document.createElement('strong'); heading.textContent = 'Copia la clave ahora';
   const explanation = document.createElement('p');
   explanation.textContent = 'Vera no puede volver a mostrarla. Guárdala en el cliente que actuará como este agente.';
-  const value = document.createElement('textarea'); value.readOnly = true; value.value = secret; value.rows = 3;
-  const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copiar clave';
+  const value = document.createElement('textarea');
+  value.className = 'participant-credential-secret-value';
+  value.readOnly = true; value.value = secret; value.rows = 2;
+  value.spellcheck = false; value.autocomplete = 'off';
+  const copy = actionButton('Copiar clave');
   copy.onclick = () => void navigator.clipboard.writeText(secret).then(() => { copy.textContent = 'Clave copiada'; });
   notice.append(heading, explanation, value, copy); host.prepend(notice); value.select();
 }
@@ -54,7 +65,7 @@ function credentialEditor(
   if (credential.status !== 'active') return item;
 
   const actions = document.createElement('div'); actions.className = 'participant-credential-actions';
-  const permissions = document.createElement('button'); permissions.type = 'button'; permissions.textContent = 'Actualizar permisos';
+  const permissions = actionButton('Actualizar permisos');
   permissions.disabled = credential.scopes.includes('capture');
   permissions.title = permissions.disabled ? 'Las credenciales de captura usan una puerta especializada' : 'Cambiar alcances de esta misma clave';
   permissions.onclick = () => {
@@ -64,8 +75,8 @@ function credentialEditor(
       const label = document.createElement('label'); const box = document.createElement('input'); box.type = 'checkbox';
       box.checked = credential.scopes.includes(scope); checks.set(scope, box); label.append(box, scopeNames[scope] ?? scope); form.append(label);
     }
-    const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Guardar permisos';
-    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar'; cancel.onclick = () => form.remove();
+    const save = actionButton('Guardar permisos'); save.type = 'submit';
+    const cancel = actionButton('Cancelar'); cancel.onclick = () => form.remove();
     form.append(save, cancel);
     form.onsubmit = (event) => void (async () => {
       event.preventDefault();
@@ -77,7 +88,7 @@ function credentialEditor(
     })();
     item.append(form); save.focus();
   };
-  const rotate = document.createElement('button'); rotate.type = 'button'; rotate.textContent = 'Renovar clave';
+  const rotate = actionButton('Renovar clave');
   rotate.onclick = () => void (async () => {
     if (!await veraConfirm('Se emitirá una clave nueva con los mismos permisos y la anterior quedará revocada inmediatamente.')) return;
     rotate.disabled = true;
@@ -89,7 +100,7 @@ function credentialEditor(
     }
     catch (error) { rotate.disabled = false; await veraAlert(error instanceof Error ? error.message : 'No se pudo renovar la clave.'); }
   })();
-  const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revocar';
+  const revoke = actionButton('Revocar', true);
   revoke.onclick = () => void (async () => {
     if (!await veraConfirm(`La clave «${credential.label}» dejará de funcionar inmediatamente.`)) return;
     revoke.disabled = true;
@@ -136,7 +147,7 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
     const heading = document.createElement('h2'); heading.textContent = 'Nombre operativo';
     const form = document.createElement('form');
     const name = document.createElement('input'); name.value = view.participant.name; name.required = true; name.minLength = 2;
-    const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Renombrar agente';
+    const save = actionButton('Renombrar agente'); save.type = 'submit';
     form.append(name, save);
     form.onsubmit = (event) => void (async () => {
       event.preventDefault(); const next = name.value.trim(); if (next === view.participant.name) return;
@@ -205,7 +216,7 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
         const option = document.createElement('option'); option.value = page.id; option.textContent = page.title;
         option.selected = view.semanticPages.some((linked) => linked.id === page.id); candidate.append(option);
       }
-      const save = document.createElement('button'); save.type = 'submit';
+      const save = actionButton('Vincular página'); save.type = 'submit';
       save.textContent = view.semanticPages.length === 0 ? 'Vincular página' : 'Guardar vínculo';
       form.append(candidate, save);
       form.onsubmit = (event) => void (async () => {
@@ -278,7 +289,7 @@ export function renderParticipantProfile(view: ParticipantProfileView, refresh: 
         const held = document.createElement('label'); const box = document.createElement('input'); box.type = 'checkbox';
         box.checked = scope !== 'discard'; choices.set(scope, box); held.append(box, scopeNames[scope] ?? scope); issue.append(held);
       }
-      const create = document.createElement('button'); create.type = 'submit'; create.textContent = 'Emitir credencial'; issue.append(label, create);
+      const create = actionButton('Emitir credencial'); create.type = 'submit'; issue.append(label, create);
       issue.onsubmit = (event) => void (async () => {
         event.preventDefault(); const scopes = [...choices].filter(([, box]) => box.checked).map(([scope]) => scope);
         if (scopes.length === 0) { await veraAlert('Elige al menos un permiso.'); return; }

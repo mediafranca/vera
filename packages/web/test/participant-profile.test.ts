@@ -60,4 +60,14 @@ describe('perfil de participante', () => {
     assert.match(source, /api\.rotateCredential/);
     assert.match(source, /api\.rescopeCredential/);
   });
+
+  it('presenta secretos y acciones con los tokens activos de Vera', () => {
+    assert.match(source, /participant-credential-secret-value/);
+    assert.match(source, /value\.spellcheck = false/);
+    assert.match(source, /function actionButton/);
+    assert.match(source, /participant-action/);
+    assert.match(styles, /\.participant-credential-secret-value\s*\{[\s\S]*?color: var\(--text\)[\s\S]*?background: var\(--bg\)[\s\S]*?border: 1px solid var\(--rule\)/);
+    assert.match(styles, /\.participant-action\s*\{[\s\S]*?border: 1px solid var\(--accent\)[\s\S]*?cursor: pointer/);
+    assert.match(styles, /\.participant-action\.danger\s*\{[\s\S]*?border-color: var\(--warm\)/);
+  });
 });
