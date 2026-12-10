@@ -2161,6 +2161,10 @@ surface VeraWorkspace {
         -- outline and further blocks may grow into a complex relational cluster.
         -- The canonical outline is edited in one explicit flat inspector beside
         -- the map: it is interface rather than a second graphical world.
+        -- The inspector begins as a compact working sheet rather than consuming
+        -- the available height. Its header can move it, its lower corner can
+        -- resize it, and a visible tether keeps pointing to the actual midpoint
+        -- of the relation cable as either the sheet or the camera moves.
 
     @guarantee D4FocusesARelationBeforeItAsksForWriting
         -- Selecting an explained relation temporarily makes that relation the

@@ -69,10 +69,11 @@ describe('interacción de D4', () => {
   });
 
   it('abre la lectura dentro del mismo mundo SVG', () => {
+    const reading = renderer.slice(renderer.indexOf('const showReadingPreview'), renderer.indexOf('const lineY'));
     assert.match(renderer, /const showReadingPreview =/);
     assert.match(renderer, /world\.append\('g'\)[\s\S]*?\.attr\('class', `d4-line-preview/);
     assert.match(renderer, /leaf\.on\('pointerenter', show\)[\s\S]*?\.on\('focus', show\)/);
-    assert.doesNotMatch(renderer, /getBoundingClientRect\(\)/);
+    assert.doesNotMatch(reading, /getBoundingClientRect\(\)/);
   });
 
   it('eleva la previsualización SVG completa al leer un bloque', () => {
@@ -262,7 +263,18 @@ describe('interacción de D4', () => {
     }
     assert.match(renderer, /layoutD4Rectangles\(\[\.\.\.pageRectangles, \.\.\.relationCards\]/);
     assert.match(renderer, /La edición es interfaz, no geometría del diagrama/);
-    assert.doesNotMatch(renderer, /ResizeObserver/);
+  });
+
+  it('convierte el inspector en una ficha móvil, redimensionable y unida al cable', () => {
+    assert.match(renderer, /append<SVGSVGElement>\('svg'\)[\s\S]*?\.attr\('class', 'd4-inspector-tether'\)/);
+    assert.match(renderer, /new DOMPoint\(anchor\.x, anchor\.y\)\.matrixTransform\(matrix\)/);
+    assert.match(renderer, /head\.classed\('d4-inspector-drag-handle', true\)/);
+    assert.match(renderer, /setPointerCapture\(event\.pointerId\)/);
+    assert.match(renderer, /activeInspectorObserver = new ResizeObserver/);
+    assert.match(renderer, /attr\('class', 'd4-inspector-resize'\)[\s\S]*?attr\('aria-label', 'Redimensionar relación'\)/);
+    assert.match(styles, /\.d4-relation-inspector\s*\{[^}]*height:\s*min\(24rem,[^}]*resize:\s*both;/s);
+    assert.match(styles, /\.d4-inspector-tether\s*\{[^}]*pointer-events:\s*none;/s);
+    assert.match(styles, /\.d4-inspector-resize\s*\{[^}]*width:\s*2\.75rem;[^}]*height:\s*2\.75rem;/s);
   });
 
   it('permite apartar los rótulos relacionales sin soltar la cámara', () => {
@@ -312,7 +324,7 @@ describe('interacción de D4', () => {
   });
 
   it('no intenta crear una conectiva hasta que su primer bloque tiene contenido', () => {
-    assert.match(renderer, /openDraftRelationInspector\(source, target\)/);
+    assert.match(renderer, /openDraftRelationInspector\(source, target, routed\.midpoint\)/);
     assert.match(renderer, /createRelation\(source\.id, target\.id, content, term\)/);
     assert.match(renderer, /if \(saving \|\| content === ''\) return/);
     assert.match(renderer, /saveButton\.on\('click'/);
