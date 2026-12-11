@@ -176,6 +176,8 @@ const publicOutput = setting('VERA_PUBLIC_OUTPUT');
 const publicPreviewPort = setting('VERA_PUBLIC_PREVIEW_PORT');
 const publicPreviewUrl = setting('VERA_PUBLIC_PREVIEW_URL');
 const publicMcpOrigin = setting('VERA_PUBLIC_MCP_ORIGIN');
+const googleConnectedAppsVerificationTokens = setting('VERA_GOOGLE_CONNECTED_APPS_VERIFICATION_TOKENS')
+  ?.split(',').map((token) => token.trim()).filter((token) => token !== '');
 const conectaHealthUrl = setting('VERA_CONECTA_HEALTH_URL') ?? 'https://conecta.mediafranca.net/health';
 const librarianHookUrl = setting('VERA_LIBRARIAN_HOOK_URL');
 const librarianCredentialDirectory = setting('CREDENTIALS_DIRECTORY');
@@ -242,6 +244,8 @@ const { vera } = listen({
   ...(publicPreviewPort === undefined ? {} : { publicPreviewPort: Number(publicPreviewPort) }),
   ...(publicPreviewUrl === undefined ? {} : { publicPreviewUrl }),
   ...(publicMcpOrigin === undefined ? {} : { publicMcpOrigin }),
+  ...(googleConnectedAppsVerificationTokens === undefined
+    ? {} : { googleConnectedAppsVerificationTokens }),
   conectaHealthUrl,
   ...(librarianHook === undefined ? {} : { librarianHook }),
   ...(contactVerification === undefined ? {} : { contactVerification }),
