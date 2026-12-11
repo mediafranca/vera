@@ -203,6 +203,11 @@ contract PublicMCPFailsClosed {
     @invariant OAuthConsentCannotWidenScopes
         -- La persona puede reducir los alcances solicitados, nunca ampliarlos.
         -- `discard` exige `write`, igual que una credencial emitida a mano.
+
+    @invariant DomainVerificationProvesOnlyThePublicOrigin
+        -- Un desafío de Google se publica sólo en el origen canónico y sólo
+        -- cuando la instancia lo declara. El desafío prueba control del dominio:
+        -- no es secreto, credencial, concesión OAuth ni permiso sobre el corpus.
 }
 
 -- Un alcance no es una concesión.

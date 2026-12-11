@@ -17,7 +17,8 @@ describe('descubrimiento OAuth público', () => {
   let server: Server; let port: number;
   before(async () => {
     const vera = createVeraServer({ databasePath: ':memory:', owner: { id: 'participant:herbert', name: 'Herbert' },
-      publicSite: { title: 'Vera', canonicalDomain: 'https://vera.example' }, reachableAt: 'https://privada.example' });
+      publicSite: { title: 'Vera', canonicalDomain: 'https://vera.example' }, reachableAt: 'https://privada.example',
+      googleConnectedAppsVerificationTokens: ['google-desafio-1', 'google-desafio-2'] });
     server = createServer((request, response) => vera.handlePublic(request, response));
     server.once('close', () => vera.close()); port = await listen(server);
   });
@@ -46,5 +47,30 @@ describe('descubrimiento OAuth público', () => {
     const resource = await fetch(`http://127.0.0.1:${port}/.well-known/oauth-protected-resource/mcp`).then((one) => one.json());
     assert.equal(resource.resource, 'https://vera.example/mcp');
     assert.deepEqual(resource.authorization_servers, ['https://vera.example']);
+  });
+
+  it('publica sin redirección los desafíos de dominio para Google Connected Apps', async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/.well-known/google-connected-apps`);
+    assert.equal(response.status, 200);
+    assert.equal(response.redirected, false);
+    assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+    assert.deepEqual(await response.json(), {
+      verification_tokens: ['google-desafio-1', 'google-desafio-2'],
+    });
+  });
+});
+
+describe('verificación de Google no configurada', () => {
+  it('no inventa una prueba de autoridad sobre el dominio', async () => {
+    const vera = createVeraServer({ databasePath: ':memory:', owner: { id: 'participant:herbert', name: 'Herbert' },
+      publicSite: { title: 'Vera', canonicalDomain: 'https://vera.example' } });
+    const server = createServer((request, response) => vera.handlePublic(request, response));
+    const port = await listen(server);
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/.well-known/google-connected-apps`);
+      assert.equal(response.status, 404);
+    } finally {
+      await close(server); vera.close();
+    }
   });
 });

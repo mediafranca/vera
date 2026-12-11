@@ -533,6 +533,12 @@ export interface ServerOptions {
   remoteMcpCredential?: { client: string; file: string; name: string };
   /** Sitio estático que esta instancia publica, si su dueño lo configuró. */
   publicSite?: { title: string; canonicalDomain: string };
+  /**
+   * Desafíos públicos que prueban a Google que esta instancia gobierna el
+   * dominio de su Connected App. No son credenciales y pueden rotarse sin
+   * cambiar la identidad OAuth ni el corpus.
+   */
+  googleConnectedAppsVerificationTokens?: readonly string[];
   /** Origen loopback de la única ruta MCP expuesta por el dominio público. */
   publicMcpOrigin?: string;
   /** Origen que la instancia debe sondear para comprobar su propia puerta MCP. */
@@ -3258,6 +3264,19 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     const publicOrigin = forcedPublic || (canonicalHost !== '' && host === canonicalHost);
     const publicAccess = publicOrigin;
     const humanSession = participantForSession(store, cookie('vera_session'));
+
+    /*
+     * Google exige que este archivo viva exactamente en el dominio del MCP,
+     * responda 200 sin redirecciones y contenga el desafío emitido por
+     * Connected Console. Sólo existe en la superficie pública: que alguien
+     * alcance la Vera privada no demuestra autoridad sobre su dominio.
+     */
+    if (request.method === 'GET' && path === '/.well-known/google-connected-apps' && publicOrigin) {
+      const tokens = options.googleConnectedAppsVerificationTokens ?? [];
+      if (tokens.length === 0) { send(response, 404, { error: 'verificación de Google no configurada' }); return; }
+      response.setHeader('cache-control', 'public, max-age=300');
+      send(response, 200, { verification_tokens: tokens }); return;
+    }
 
     const oauthIssuer = (publicSite()?.canonicalDomain ?? options.publicSite?.canonicalDomain ??
       `https://${request.headers.host ?? 'localhost'}`).replace(/\/$/, '');
