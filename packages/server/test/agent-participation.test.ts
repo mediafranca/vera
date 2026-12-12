@@ -236,6 +236,12 @@ describe('credenciales', () => {
       },
     });
     assert.equal(captured.status, 202, JSON.stringify(captured.json));
+    const referencePage = await call(`/pages/${encodeURIComponent(String(captured.json['page']))}`);
+    const properties = referencePage.json['properties'] as Array<{ key: string; value: string }>;
+    assert.equal(properties.find((one) => one.key === 'tipo')?.value, 'Referencia');
+    assert.equal(properties.find((one) => one.key === 'clase')?.value, 'página web');
+    assert.equal(properties.find((one) => one.key === 'fuente')?.value, 'vera-clip');
+    assert.equal(properties.find((one) => one.key === 'url')?.value, 'https://example.com/capture');
     const appearance = await call('/public-designs', { secret });
     assert.equal(appearance.status, 200, JSON.stringify(appearance.json));
     assert.deepEqual(JSON.parse(String(appearance.json['designTokens'])), JSON.parse(designs));
@@ -244,6 +250,53 @@ describe('credenciales', () => {
       { kind: 'create_page', title: 'No autorizada por capture', visibility: 'private' },
       { secret, participant: COTITO },
     )).status, 403);
+  });
+
+  it('reúne por DOI el artículo y sus fragmentos en una referencia bibliográfica', async () => {
+    const issued = await call('/agents/credentials', {
+      method: 'POST', body: { participant: COTITO, scopes: ['capture'], label: 'clip bibliográfico' },
+    });
+    const secret = String(issued.json['secret']);
+    const article = await call('/captures', {
+      method: 'POST', secret,
+      body: {
+        kind: 'article', title: 'Título del navegador', url: 'https://publisher.example/paper?utm_source=mail',
+        content: 'Cuerpo completo del artículo', capturedAt: '2026-12-12T12:00:00Z', idempotencyKey: 'academic-page',
+        reference: {
+          kind: 'academic-article', title: 'A citable paper', url: 'https://publisher.example/paper',
+          canonicalUrl: 'https://publisher.example/paper', authors: ['Ada Lovelace', 'Alan Kay'],
+          publication: 'Journal of Humane Computing', publisher: 'Example Press', publishedAt: '2026-11-01',
+          doi: '10.1234/vera.1', abstract: 'A concise abstract.', keywords: ['HCI', 'sovereignty'],
+          language: 'en', accessedAt: '2026-12-12T12:00:00Z',
+        },
+      },
+    });
+    assert.equal(article.status, 202, JSON.stringify(article.json));
+    const fragment = await call('/captures', {
+      method: 'POST', secret,
+      body: {
+        kind: 'selection', title: 'Otra representación', url: 'https://doi.org/10.1234/vera.1',
+        content: 'Una afirmación citable', capturedAt: '2026-12-12T12:05:00Z', idempotencyKey: 'academic-fragment',
+        reference: {
+          kind: 'academic-article', title: 'A citable paper', url: 'https://doi.org/10.1234/vera.1',
+          authors: ['Ada Lovelace', 'Alan Kay'], doi: '10.1234/vera.1', keywords: [],
+          accessedAt: '2026-12-12T12:05:00Z',
+        },
+      },
+    });
+    assert.equal(fragment.status, 202, JSON.stringify(fragment.json));
+    assert.equal(fragment.json['page'], article.json['page']);
+
+    const page = await call(`/pages/${encodeURIComponent(String(article.json['page']))}`);
+    const properties = page.json['properties'] as Array<{ key: string; value: string }>;
+    const blocks = page.json['blocks'] as Array<{ content: string }>;
+    assert.equal(properties.find((one) => one.key === 'clase')?.value, 'artículo académico');
+    assert.equal(properties.find((one) => one.key === 'doi')?.value, '10.1234/vera.1');
+    assert.equal(properties.find((one) => one.key === 'autor')?.value, 'Ada Lovelace, Alan Kay');
+    assert.equal(properties.find((one) => one.key === 'consultado')?.value, '2026-12-12T12:05:00.000Z');
+    assert.ok(blocks.some((one) => one.content === 'A concise abstract.'));
+    assert.ok(blocks.some((one) => one.content === 'Cuerpo completo del artículo'));
+    assert.ok(blocks.some((one) => one.content === 'Una afirmación citable'));
   });
 
   it('una persona no recibe credencial: no se autentica con un token', async () => {

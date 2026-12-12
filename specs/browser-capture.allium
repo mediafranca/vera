@@ -1,14 +1,14 @@
 -- allium: 3
 -- browser-capture.allium
 
--- Scope: autorizar a una instalación de Vera Clip para depositar material en
---   la Vera local de su persona propietaria.
+-- Scope: autorizar a Vera Clip para crear referencias web formales en la Vera
+--   local de su persona propietaria.
 -- Includes: capacidad capture, identidad humana conservada, canal import,
 --   revocación y prioridad del transporte local.
 -- Excludes:
 --   - extracción y previsualización dentro del navegador;
 --   - transporte remoto mediante Vera Conecta;
---   - clasificación posterior del material capturado;
+--   - clasificación posterior ajena a los metadatos declarados por la fuente;
 --   - credenciales de agentes y generación mediante IA.
 -- Dependencies: Participant, Graph y ContributionChannel los gobierna
 --   core.allium.
@@ -24,7 +24,19 @@ external entity CapturaWeb {
     contenido: String
     identificador_de_idempotencia: String
     capturada_en: Timestamp
+    referencia: ReferenciaWeb
 }
+
+external entity ReferenciaWeb {
+    identidad: String
+    clase: ClaseDeReferenciaWeb
+    url_canonica: String
+    autores: List<String>
+    doi: String?
+    consultada_en: Timestamp
+}
+
+enum ClaseDeReferenciaWeb { pagina_web | articulo_academico }
 
 ------------------------------------------------------------
 -- Contracts
@@ -57,6 +69,11 @@ contract DepositoDelegadoDeCapturas {
     @invariant RevocarNoReescribeLaHistoria
         -- Retirar una instalación impide su próxima captura y conserva lo que
         -- la persona ya incorporó, con su fuente e idempotencia originales.
+
+    @invariant LaCapturaNoEsUnaEntradaDeBitacora
+        -- DOI o URL canónica identifican una Referencia del corpus. La página
+        -- completa mantiene su cuerpo allí y una selección añade un fragmento
+        -- citable a la misma Referencia.
 }
 
 ------------------------------------------------------------
@@ -176,5 +193,5 @@ surface EntradaDeCapturas {
 
     @guarantee IdempotenciaDeExtremoAExtremo
         -- Repetir la misma captura con el mismo identificador devuelve el
-        -- depósito existente y nunca crea otro subárbol.
+        -- depósito existente y nunca crea otra referencia ni otro fragmento.
 }

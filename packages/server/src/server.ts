@@ -326,6 +326,7 @@ import {
   titleFor,
 } from './services.ts';
 import { children, item, search, whoami, type ZoteroItem } from './zotero.ts';
+import { propertiesForClip, readClipReference } from './clip-reference.ts';
 import { youtubeTranscript, youtubeTranscriptChoices } from './youtube-transcript.ts';
 import { readLinks, urlsIn } from './process.ts';
 import { describeStructure, readingPasses, readStructure } from './structure.ts';
@@ -2112,6 +2113,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     sourceKind: 'selection' | 'article';
     capturedAt: string;
   } | null => {
+    if (/^block:(?:reference:[^:]+:body|capture:[^:]+:fragment)$/.test(blockId)) {
+      const block = graph.block(blockId);
+      if (block === undefined) return null;
+      const properties = graph.propertiesOf(block.page);
+      const value = (key: string): string | null =>
+        properties.find((one) => titleKey(one.key) === titleKey(key))?.value ?? null;
+      const source = value('url');
+      const capturedAt = value('consultado');
+      if (source === null || capturedAt === null) return null;
+      return {
+        kind: 'capture', route: 'Vera Clip', source,
+        sourceKind: blockId.endsWith(':fragment') ? 'selection' : 'article',
+        capturedAt,
+      };
+    }
     const captureRoot = /^block:capture:[^:]+/.exec(blockId)?.[0];
     if (captureRoot === undefined) return null;
     const sourceId = `${captureRoot}:source`;
@@ -4186,9 +4202,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     /*
      * Puerta estrecha de Vera Clip.
      *
-     * La captura nace en la bitácora del día como un subárbol importado. El
-     * identificador del navegador gobierna tanto las operaciones como los ids
-     * estables: perder la respuesta y reenviar nunca duplica el depósito.
+     * La web entra como una Referencia unitaria, no como ruido cronológico en
+     * la bitácora. Una página completa mantiene un cuerpo vivo en esa referencia;
+     * una selección añade un fragmento citable. DOI o URL canónica reúnen nuevas
+     * capturas de la misma fuente, mientras la clave del gesto hace idempotente
+     * cada entrega concreta.
      */
     if (request.method === 'POST' && path === '/captures') {
       if (presentedCredential === null) {
@@ -4225,35 +4243,98 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         return;
       }
 
-      const fingerprint = hashBytes(Buffer.from(idempotencyKey, 'utf8'));
-      const origin = `capture:${fingerprint}`;
-      const prior = graph.operations().find((operation) => operation.originId === `${origin}:root`);
-      if (prior !== undefined) {
-        send(response, 200, { status: 'duplicate', page: pageTouchedBy(prior.submission.change, prior.subjectId, (block) => graph.block(block)?.page), block: prior.subjectId });
+      let reference;
+      try {
+        reference = readClipReference(body, {
+          title,
+          url: parsedUrl.toString(),
+          capturedAt: new Date(capturedAt).toISOString(),
+        });
+      } catch (error) {
+        send(response, 422, { error: 'los metadatos de la referencia no son válidos', detail: error instanceof Error ? error.message : String(error) });
         return;
       }
 
-      const day = calendarDay(capturedAt);
-      const existingDay = graph.pageTitled(day);
-      const pageId = existingDay?.id ?? `page:day:${day}`;
-      const rootId = `block:capture:${fingerprint.slice(0, 32)}`;
-      const sourceId = `${rootId}:source`;
-      const contentId = `${rootId}:content`;
+      const fingerprint = hashBytes(Buffer.from(idempotencyKey, 'utf8'));
+      const referenceFingerprint = hashBytes(Buffer.from(reference.identity, 'utf8')).slice(0, 32);
+      const origin = `capture:${fingerprint}`;
+      const prior = graph.operations().find((operation) => operation.originId === `${origin}:receipt`);
+      if (prior !== undefined) {
+        const page = pageTouchedBy(prior.submission.change, prior.subjectId, (block) => graph.block(block)?.page);
+        const block = kind === 'selection'
+          ? `block:capture:${fingerprint.slice(0, 32)}:fragment`
+          : `block:reference:${referenceFingerprint}:body`;
+        send(response, 200, { status: 'duplicate', page, block, reference: { kind: reference.kind, identity: reference.identity } });
+        return;
+      }
+
+      const sameReference = graph.pages().find((page) => {
+        const properties = graph.propertiesOf(page.id);
+        if (properties.some((one) => titleKey(one.key) === titleKey('clip') && one.value === reference.identity)) return true;
+        const isReference = properties.some((one) =>
+          titleKey(one.key) === titleKey(propertyNames().kind) && titleKey(one.value) === titleKey('Referencia'));
+        if (!isReference) return false;
+        if (reference.doi !== null && properties.some((one) =>
+          titleKey(one.key) === titleKey('doi') && one.value.trim().toLocaleLowerCase() === reference.doi!.toLocaleLowerCase())) return true;
+        return properties.some((one) => {
+          if (titleKey(one.key) !== titleKey('url')) return false;
+          try { return readClipReference({}, { title, url: one.value, capturedAt: reference.accessedAt }).identity === reference.identity; }
+          catch { return false; }
+        });
+      });
+      const pageId = sameReference?.id ?? `page:reference:${referenceFingerprint}`;
       const changes: Array<{ originId: string; change: Change }> = [];
-      if (existingDay === undefined) {
-        changes.push({ originId: `${origin}:page`, change: { kind: 'create_page', stableId: pageId, title: day, visibility: 'private' } });
+      if (sameReference === undefined) {
+        const domain = new URL(reference.canonicalUrl).hostname.replace(/^www\./, '');
+        const year = reference.publishedAt?.match(/\d{4}/)?.[0] ?? '';
+        const suffix = [domain, year].filter(Boolean).join(', ');
+        const firstAlternative = suffix === '' ? `${reference.title} (web)` : `${reference.title} (${suffix})`;
+        const pageTitle = graph.pageTitled(reference.title) === undefined
+          ? reference.title
+          : graph.pageTitled(firstAlternative) === undefined
+            ? firstAlternative
+            : `${firstAlternative} · ${referenceFingerprint.slice(0, 8)}`;
+        changes.push({ originId: `${origin}:page`, change: { kind: 'create_page', stableId: pageId, title: pageTitle, visibility: 'private' } });
       }
-      if (existingDay === undefined || !graph.propertiesOf(existingDay.id).some((property) =>
-        titleKey(property.key) === titleKey('fecha') && property.value === day)) {
-        changes.push({ originId: `${origin}:date`, change: { kind: 'set_property', page: pageId, propertyKey: 'fecha', propertyValue: day } });
+
+      const currentProperties = sameReference === undefined ? [] : graph.propertiesOf(pageId);
+      const fromClip = currentProperties.some((one) =>
+        titleKey(one.key) === titleKey('fuente') && one.value.trim().toLocaleLowerCase() === 'vera-clip');
+      const properties = propertiesForClip(reference, propertyNames().kind);
+      for (const [index, property] of properties.entries()) {
+        const existing = currentProperties.find((one) => titleKey(one.key) === titleKey(property.key));
+        const always = titleKey(property.key) === titleKey('consultado');
+        if (existing !== undefined && !always && !fromClip) continue;
+        if (existing?.value === property.value && !always) continue;
+        changes.push({
+          originId: always ? `${origin}:receipt` : `${origin}:property:${index}`,
+          change: { kind: 'set_property', page: pageId, propertyKey: property.key, propertyValue: property.value },
+        });
       }
-      const position = existingDay === undefined ? 0 : graph.blocksOf(pageId).filter((block) => block.parent === null).length;
-      const safeTitle = title.replace(/\]/g, '\\]');
-      changes.push(
-        { originId: `${origin}:root`, change: { kind: 'create_block', stableId: rootId, page: pageId, parent: null, position, content: `[${safeTitle}](${parsedUrl.toString()})` } },
-        { originId: `${origin}:source`, change: { kind: 'create_block', stableId: sourceId, page: pageId, parent: rootId, position: 0, content: `Fuente: ${parsedUrl.toString()} · captura ${kind === 'selection' ? 'de selección' : 'de artículo'} · ${new Date(capturedAt).toISOString()}` } },
-        { originId: `${origin}:content`, change: { kind: 'create_block', stableId: contentId, page: pageId, parent: rootId, position: 1, content } },
-      );
+
+      const roots = sameReference === undefined ? [] : graph.blocksOf(pageId).filter((block) => block.parent === null);
+      let position = roots.length;
+      if (reference.abstract !== null && !graph.blocksOf(pageId).some((block) => block.content.trim() === reference.abstract)) {
+        changes.push({
+          originId: `${origin}:abstract`,
+          change: { kind: 'create_block', stableId: `block:reference:${referenceFingerprint}:abstract`, page: pageId, parent: null, position: position++, content: reference.abstract },
+        });
+      }
+      const blockId = kind === 'selection'
+        ? `block:capture:${fingerprint.slice(0, 32)}:fragment`
+        : `block:reference:${referenceFingerprint}:body`;
+      const existingBody = graph.block(blockId);
+      if (existingBody === undefined) {
+        changes.push({
+          originId: `${origin}:${kind === 'selection' ? 'fragment' : 'body'}`,
+          change: { kind: 'create_block', stableId: blockId, page: pageId, parent: null, position: position++, content },
+        });
+      } else if (kind === 'article' && existingBody.content !== content) {
+        changes.push({
+          originId: `${origin}:body`,
+          change: { kind: 'edit_block', block: blockId, content },
+        });
+      }
 
       const trial = graph.replayFromLog();
       const applied: Operation[] = [];
@@ -4287,7 +4368,10 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         send(response, 500, { error: 'no se pudo depositar la captura', detail: error instanceof Error ? error.message : String(error) });
         return;
       }
-      send(response, 202, { status: 'accepted', page: pageId, block: rootId });
+      send(response, 202, {
+        status: 'accepted', page: pageId, block: blockId,
+        reference: { kind: reference.kind, identity: reference.identity },
+      });
       return;
     }
 

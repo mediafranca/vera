@@ -1248,7 +1248,7 @@ describe('POST /captures', () => {
     assert.equal(response.status, 401);
   });
 
-  it('deposita en la bitácora y un reintento no duplica el subárbol', async () => {
+  it('deposita una referencia citable y un reintento no duplica el fragmento', async () => {
     const capture = {
       kind: 'selection',
       title: 'Una fuente',
@@ -1280,10 +1280,12 @@ describe('POST /captures', () => {
       blocks: { content: string }[];
     };
     assert.equal(page.blocks.filter((block) => block.content === 'Fragmento capturado').length, 1);
-    assert.ok(page.blocks.some((block) => block.content.includes('https://example.com/articulo')));
     assert.ok(page.properties.some((property) =>
-      property.key === 'fecha' && property.value === page.title),
-    'la captura creó una bitácora sin la fecha del día documentado');
+      property.key === 'tipo' && property.value === 'Referencia'));
+    assert.ok(page.properties.some((property) =>
+      property.key === 'url' && property.value === 'https://example.com/articulo'));
+    assert.ok(page.properties.some((property) =>
+      property.key === 'consultado' && property.value === '2026-09-16T12:00:00.000Z'));
 
     const history = await get(`/blocks/${encodeURIComponent(String(first.json['block']))}/history`) as {
       origin: { kind: string; route: string; source: string; sourceKind: string; capturedAt: string } | null;
