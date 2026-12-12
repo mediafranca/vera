@@ -474,6 +474,14 @@ function normaliseTokens(value: unknown): DesignToken[] {
             light: mine.light === '#c5c8c1' ? token.light : mine.light,
             dark: mine.dark === '#54273c' ? token.dark : mine.dark,
           }
+        : token.name === '--text-dim' && mine !== undefined
+          ? {
+              ...mine,
+              // El gris oscuro original quedaba bajo 4.5:1 sobre superficies
+              // elevadas. Sólo migra el valor exacto distribuido por Vera;
+              // una elección personal sigue siendo de la persona.
+              dark: mine.dark === '#a4a6969c' ? token.dark : mine.dark,
+            }
         : mine;
       return migrated === undefined
         ? { ...token }
