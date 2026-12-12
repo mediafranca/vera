@@ -294,7 +294,7 @@ describe('credenciales', () => {
     assert.equal(properties.find((one) => one.key === 'doi')?.value, '10.1234/vera.1');
     assert.equal(properties.find((one) => one.key === 'autor')?.value, 'Ada Lovelace, Alan Kay');
     assert.equal(properties.find((one) => one.key === 'consultado')?.value, '2026-12-12T12:05:00.000Z');
-    assert.ok(blocks.some((one) => one.content === 'A concise abstract.'));
+    assert.ok(properties.some((one) => one.key === 'resumen' && one.value === 'A concise abstract.'));
     assert.ok(blocks.some((one) => one.content === 'Cuerpo completo del artículo'));
     assert.ok(blocks.some((one) => one.content === 'Una afirmación citable'));
   });
