@@ -7,6 +7,7 @@ const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const d4 = readFileSync(new URL('../src/graph/renderD4.ts', import.meta.url), 'utf8');
 const service = readFileSync(new URL('../src/service-page.ts', import.meta.url), 'utf8');
+const tokens = readFileSync(new URL('../src/tokens.ts', import.meta.url), 'utf8');
 
 describe('contrato transversal de accesibilidad', () => {
   it('da nombre y estado numérico al buscador y al divisor', () => {
@@ -28,6 +29,11 @@ describe('contrato transversal de accesibilidad', () => {
     assert.match(styles, /:focus-visible \{[\s\S]*outline: 2px solid/);
     assert.match(styles, /input:is\(\[type='checkbox'\], \[type='radio'\]\)[\s\S]*1\.5rem/);
     assert.match(styles, /#vera-root\[data-layout='split'\][\s\S]*24px/);
+  });
+
+  it('migra el contraste insuficiente sin pisar temas personalizados', () => {
+    assert.match(tokens, /mine\.dark === '#a4a6969c' \? token\.dark : mine\.dark/);
+    assert.match(tokens, /dark: '#a4a696c8'/);
   });
 
   it('permite pegar y usar gestores de claves', () => {
