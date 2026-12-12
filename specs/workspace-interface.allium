@@ -2186,9 +2186,13 @@ surface VeraWorkspace {
         -- Creating a new relation closes its draft inspector in the same gesture
         -- that starts the canonical submission. Its cable then pulses and rejects
         -- another activation until the operation settles. Success replaces that
-        -- pending state with the canonical crossing; rejection restores the same
-        -- text and selected term in the draft. Closing the inspector can therefore
-        -- neither cancel an in-flight write nor invite a duplicate submission.
+        -- pending state with the canonical crossing without reopening the inspector
+        -- or recentering a map navigated during the wait; rejection restores the
+        -- same text and selected term in the draft. Closing the inspector can
+        -- therefore neither cancel an in-flight write nor invite a duplicate
+        -- submission. Arrowheads belong to the zoomed world even though cable
+        -- strokes retain a legible screen width, so described relations never keep
+        -- a fixed oversized head while the map changes scale.
 
     @guarantee D4AutolayoutUsesTopologyNotColumns
         -- D4 is an ego-centred view: it requests and exposes exactly the first

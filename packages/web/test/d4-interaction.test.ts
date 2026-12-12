@@ -429,6 +429,19 @@ describe('interacción de D4', () => {
     assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.d4-branch\.relation-pending/);
   });
 
+  it('confirma la relación sin reabrir el inspector ni recentrar el mapa', () => {
+    const success = renderer.match(/if \(crossing === null\) \{[\s\S]*?return;\s*\}([\s\S]*?)await options\.relations\.refresh\?\.\(\);/)?.[1] ?? '';
+    assert.doesNotMatch(success, /focusedRelation\s*=\s*crossing/);
+    assert.doesNotMatch(success, /openRelations\.add\(crossing\)/);
+    assert.match(renderer, /const keepViewport = container\.dataset\['d4Focus'\] === focus/);
+    assert.match(renderer, /keepViewport \? shownViewport : null/);
+  });
+
+  it('hace que las flechas pertenezcan al zoom del mundo y no al trazo de pantalla', () => {
+    assert.match(renderer, /\.attr\('markerUnits', 'userSpaceOnUse'\)/);
+    assert.match(styles, /\.d4-branch\s*\{[^}]*vector-effect:\s*non-scaling-stroke/s);
+  });
+
   it('restaura el borrador intacto si crear la relación falla', () => {
     assert.match(renderer, /finally \{\s*pendingRelations\.delete\(pair\)/);
     assert.match(renderer, /if \(crossing === null\) \{[\s\S]*?await options\.relations\.refresh\?\.\(\)/);

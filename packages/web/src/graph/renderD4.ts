@@ -609,6 +609,7 @@ export function renderGraphD4(
   }
   const focus = data.nodes.find((node) => node.central)?.id ?? data.nodes[0]?.id;
   if (focus === undefined) return;
+  const keepViewport = container.dataset['d4Focus'] === focus;
   container.dataset['d4Focus'] = focus;
 
   const width = Math.max(container.clientWidth, 960);
@@ -865,6 +866,11 @@ export function renderGraphD4(
   defs.append('marker')
     .attr('id', 'd4-relation-arrow')
     .attr('viewBox', '0 -5 10 10')
+    // El cable conserva un trazo legible en pantalla, pero su flecha pertenece
+    // a la geometría del mapa: debe crecer y encogerse con el zoom. El valor
+    // por defecto (`strokeWidth`) la dejaba atada al trazo no escalable y las
+    // conectivas gruesas terminaban con cabezas enormes y fijas.
+    .attr('markerUnits', 'userSpaceOnUse')
     .attr('refX', 9)
     .attr('refY', 0)
     .attr('markerWidth', 7)
@@ -872,7 +878,12 @@ export function renderGraphD4(
     .attr('orient', 'auto')
     .append('path')
     .attr('d', 'M0,-5L10,0L0,5Z');
-  const embedded = options.camera?.kind === 'd4' ? options.camera : null;
+  // Un refresco del mismo ego —por ejemplo, la confirmación de una relación—
+  // conserva la cámara que la persona movió mientras esperaba. Otro foco sí
+  // comienza con su propio encuadre.
+  const embedded = options.camera?.kind === 'd4'
+    ? options.camera
+    : keepViewport ? shownViewport : null;
   let viewport = embedded === null
     ? d3.zoomIdentity
     : d3.zoomIdentity.translate(embedded.x, embedded.y).scale(embedded.k);
@@ -1331,9 +1342,10 @@ export function renderGraphD4(
         }
         return;
       }
-      focusedRelation = crossing;
-      openRelations.clear();
-      openRelations.add(crossing);
+      // Enviar ya cerró explícitamente el borrador. La confirmación sólo
+      // reemplaza el cable pendiente por el canónico: no debe reabrir un
+      // inspector ni recentrar el mapa después de que la persona navegó
+      // mientras esperaba la red.
       await options.relations.refresh?.();
     };
     saveButton.on('click', () => void save());
