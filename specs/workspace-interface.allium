@@ -2182,6 +2182,13 @@ surface VeraWorkspace {
         -- Closing the relation restores the dendritic drawing. Focusing is a
         -- reversible arrangement of the view, not a move of either page and not
         -- a change to the graph.
+        --
+        -- Creating a new relation closes its draft inspector in the same gesture
+        -- that starts the canonical submission. Its cable then pulses and rejects
+        -- another activation until the operation settles. Success replaces that
+        -- pending state with the canonical crossing; rejection restores the same
+        -- text and selected term in the draft. Closing the inspector can therefore
+        -- neither cancel an in-flight write nor invite a duplicate submission.
 
     @guarantee D4AutolayoutUsesTopologyNotColumns
         -- D4 is an ego-centred view: it requests and exposes exactly the first
