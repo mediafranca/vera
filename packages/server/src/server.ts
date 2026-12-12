@@ -3449,6 +3449,20 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * Ninguna otra ruta, incluida /operations, comparte este reenvío.
      */
     if (publicOrigin && path === '/mcp' && options.publicMcpOrigin !== undefined) {
+      const requestOrigin = request.headers.origin;
+      if (requestOrigin !== undefined) {
+        let allowed = false;
+        try {
+          const origin = new URL(requestOrigin);
+          allowed = origin.protocol === 'https:' && origin.host === request.headers.host;
+        } catch {
+          allowed = false;
+        }
+        if (!allowed) {
+          send(response, 403, { error: 'origin no permitido' });
+          return;
+        }
+      }
       const target = new URL('/mcp', options.publicMcpOrigin);
       const headers: Record<string, string> = {};
       for (const name of [
@@ -3467,6 +3481,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         response.writeHead(fromMcp.statusCode ?? 502, {
           ...fromMcp.headers,
           'cache-control': 'no-store',
+          'strict-transport-security': 'max-age=63072000; includeSubDomains',
+          'x-content-type-options': 'nosniff',
         });
         fromMcp.pipe(response);
       });

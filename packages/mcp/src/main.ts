@@ -134,6 +134,7 @@ export function mcpServer(connection: Connection): Server {
       annotations: {
         readOnlyHint: tool.readOnly !== false,
         destructiveHint: tool.destructive === true,
+        idempotentHint: tool.idempotent === true,
         openWorldHint: false,
       },
     })),

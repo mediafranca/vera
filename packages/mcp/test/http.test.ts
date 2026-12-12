@@ -151,4 +151,30 @@ describe('la puerta MCP pública', () => {
     });
     assert.equal(response.status, 401);
   });
+
+  it('rechaza un Origin ajeno o nulo antes de procesar MCP', async () => {
+    for (const origin of ['https://evil.example', 'null']) {
+      const response = await fetch(door, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json', authorization: 'Bearer bueno',
+          'content-type': 'application/json', origin,
+        },
+        body: JSON.stringify(initialize),
+      });
+      assert.equal(response.status, 403);
+    }
+  });
+
+  it('rechaza una versión MCP que el SDK no soporta', async () => {
+    const response = await fetch(door, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json', authorization: 'Bearer bueno',
+        'content-type': 'application/json', 'mcp-protocol-version': '1999-01-01',
+      },
+      body: JSON.stringify(initialize),
+    });
+    assert.equal(response.status, 400);
+  });
 });

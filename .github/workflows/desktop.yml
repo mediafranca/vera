@@ -20,6 +20,15 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - name: Instalar mcpprobe auditado
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/mcpprobe"
+          python -m pip download --disable-pip-version-check --no-deps --only-binary=:all: \
+            --dest "$RUNNER_TEMP/mcpprobe" mcpprobe-scanner==0.3.8
+          wheel="$RUNNER_TEMP/mcpprobe/mcpprobe_scanner-0.3.8-py3-none-any.whl"
+          echo "e8ec03270559d5782403c07bf746551ca28c8afc7e47e5efe1ba777278d98158  $wheel" | sha256sum -c -
+          python -m pip install --disable-pip-version-check "$wheel"
       - name: Verify repository documentation i18n
         run: npm run docs:i18n
       - name: Instalar el verificador Allium
@@ -44,6 +53,8 @@ jobs:
       # Algunas suites levantan servidores y sesiones con identidades fijas;
       # en CI deben ejecutarse por archivo para no compartir estado efímero.
       - run: npm test -- --test-concurrency=1
+      - name: Auditar la puerta MCP desde fuera
+        run: npm run security:mcp
       - run: npm run typecheck
 
       - name: Verificar que el tag coincide con la versión

@@ -62,7 +62,23 @@ describe('el proxy MCP del origen público', () => {
     });
 
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get('strict-transport-security'), 'max-age=63072000; includeSubDomains');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(seen['x-auth-token'], 'secreto-claude');
     assert.equal(seen.authorization, undefined);
+  });
+
+  it('rechaza un Origin ajeno antes de reenviar la petición', async () => {
+    seen = {};
+    const response = await fetch(`http://127.0.0.1:${proxyPort}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer secreto', 'content-type': 'application/json',
+        origin: 'https://evil.example',
+      },
+      body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(seen, {});
   });
 });
