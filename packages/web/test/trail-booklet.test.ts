@@ -32,20 +32,21 @@ describe('el rastro hecho librillo', () => {
     assert.match(main, /item\.append\(grip, pill, remove\)/);
   });
 
-  it('marca el intersticio de inserción y eleva ópticamente el rótulo', () => {
+  it('marca el intersticio y centra el rótulo sin depender de la interlínea editorial', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(main, /classList\.add\(side === 'before' \? 'drop-before' : 'drop-after'\)/);
     assert.match(main, /movedBeside\(workspace\.trace, from, target, side\)/);
     assert.match(styles, /\.trail-step\.drop-before::before,[\s\S]*?\.trail-step\.drop-after::after[\s\S]*?background: var\(--accent\)/);
     assert.match(main, /label\.className = 'trail-label'[\s\S]*?pill\.append\(label\)/);
-    assert.match(styles, /\.trail-step \.trail-label \{[\s\S]*?transform: translateY\(-0\.12rem\)/);
+    assert.match(styles, /\.trail-step \.trail-pill \{[\s\S]*?display: inline-flex;[\s\S]*?align-items: center;[\s\S]*?line-height: 1;/);
+    assert.match(styles, /\.trail-step \.trail-label \{[\s\S]*?line-height: 1;/);
+    assert.doesNotMatch(styles, /\.trail-step \.trail-label \{[^}]*transform:/);
     assert.doesNotMatch(styles, /\.trail-step \.trail-pill \{[^}]*transform:/);
   });
 
   it('acerca el asa al título y hace visible todo truncamiento como elipsis', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(styles, /\.trail-step \.trail-pill \{[\s\S]*?padding-left: max\(0px, calc\(0\.25rem - 0\.7ex\)\)/);
-    assert.match(styles, /\.trail-step \.trail-label \{[\s\S]*?display: inline-block;[\s\S]*?max-width: 100%;[\s\S]*?overflow: hidden;[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;/);
-    assert.doesNotMatch(styles, /\.trail-step \.trail-pill \{[^}]*align-items:/);
+    assert.match(styles, /\.trail-step \.trail-label \{[\s\S]*?display: block;[\s\S]*?max-width: 100%;[\s\S]*?overflow: hidden;[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;/);
   });
 });
