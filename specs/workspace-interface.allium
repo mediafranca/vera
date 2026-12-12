@@ -2193,6 +2193,10 @@ surface VeraWorkspace {
         -- submission. Arrowheads belong to the zoomed world even though cable
         -- strokes retain a legible screen width, so described relations never keep
         -- a fixed oversized head while the map changes scale.
+        -- A described relation always exposes its description as editable text.
+        -- When its canonical first block retains a parent from the source page
+        -- outside the delivered relation outline, D4 treats that block as the
+        -- outline root instead of hiding it and leaving only the type selector.
 
     @guarantee D4AutolayoutUsesTopologyNotColumns
         -- D4 is an ego-centred view: it requests and exposes exactly the first

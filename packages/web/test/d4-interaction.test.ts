@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   denseD4RelationIds,
   d4RelationPairKey,
+  d4RelationRootBlocks,
   layoutD4Autograph,
   layoutD4Rectangles,
   orderD4Columns,
@@ -313,6 +314,14 @@ describe('interacción de D4', () => {
     assert.match(styles, /\.d4-relation-card circle/);
     assert.match(renderer, /marker\.append\('circle'\)\.attr\('r', 6\)/);
     assert.match(renderer, /dense \? branchHitWidth : 190/);
+  });
+
+  it('muestra como raíz editable una descripción cuyo padre vive fuera de la relación', () => {
+    const external = { stableId: 'block:relation', parent: 'block:page-outline', content: 'describe', position: 0 };
+    const child = { stableId: 'block:child', parent: external.stableId, content: 'amplía', position: 0 };
+    assert.deepEqual(d4RelationRootBlocks([external, child]), [external]);
+    assert.match(renderer, /const roots = d4RelationRootBlocks\(blocks\)/);
+    assert.match(renderer, /const parent = rootIds\.has\(block\.stableId\) \? null : block\.parent/);
   });
 
   it('reutiliza la conectiva de una pareja al pulsar su enlace gris', () => {
