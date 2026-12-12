@@ -2183,34 +2183,31 @@ surface VeraWorkspace {
         -- reversible arrangement of the view, not a move of either page and not
         -- a change to the graph.
 
-    @guarantee D4RelaxesColumnsWithoutErasingDirection
+    @guarantee D4AutolayoutUsesTopologyNotColumns
         -- D4 is an ego-centred view: it requests and exposes exactly the first
         -- neighbourhood ring. Selecting a neighbouring page recentres that
         -- same one-ring view instead of accumulating a deeper graph.
         --
-        -- Degree columns are semantic rails. Before exact packing, the two
-        -- lateral columns are ordered by the attachment height of each branch
-        -- on the focus, so the visible fan is monotone rather than a broom of
+        -- Degree and direction seed radial fans rather than permanent columns.
+        -- The two sides are ordered by the attachment height of each branch on
+        -- the focus, so the initial fan is monotone rather than a broom of
         -- crossings. If a deeper graph is supplied by an older or embedded
         -- caller, a finite sequence of alternating median/barycentre sweeps
-        -- orders every layer with identity as the stable tie-breaker.
+        -- orders its radial seed with identity as the stable tie-breaker.
         --
         -- Proveniences do not derive their order from a provisional page y.
         -- Their declared connection identity seeds one stable ranking; exact
-        -- packing fixes the final page y and the arrival ports on the focus are
-        -- then assigned by that same final ranking. Incoming column and ports
+        -- relaxation fixes the final page position and the arrival ports on the
+        -- focus are then assigned by that same final ranking. Incoming fan and ports
         -- therefore agree after one finite pass instead of chasing each other.
         --
-        -- The focus remains fixed and a degree column that fits returns to its
-        -- semantic x rail. When exact packing would make that stack taller than
-        -- the legible frame, the rail opens into contiguous lateral bands away
-        -- from the focus: page order is preserved, cables accept the extra
-        -- length as elastic tension and deeper degrees begin beyond the whole
-        -- opened band. The bands reserve enough horizontal and vertical space
-        -- that page rectangles never overlap. The existing rectangle layout
-        -- then moves relation markers away from both pages and other labels,
-        -- and the first frame includes those final markers. Every directed
-        -- relation retains its own arrow, so relaxation never erases its sense.
+        -- The focus is the only fixed page. Every other page and every relation
+        -- marker is a body in one deterministic spring layout. Edges express
+        -- preferred distance while exact rectangle separation has final say:
+        -- after relaxation, a separation-only pass continues until no page or
+        -- label overlaps another. Relation cables pass through their marker,
+        -- and the first frame includes all final bodies. Every directed relation
+        -- retains its own arrow, so relaxation never erases its sense.
 
     @guarantee D4NeverRemovesItsWayOut
         -- D4 may redraw itself while a relation opens, closes or changes, but
@@ -2231,20 +2228,20 @@ surface VeraWorkspace {
         -- distance between the same two fingers.
 
     @guarantee D4LabelsDoNotCoverPages
-        -- Relation labels are layout objects alongside page cards, not floating
-        -- decoration. Their deterministic separation avoids both other relation
+        -- Relation labels are bodies in the same autolayout as page cards, not
+        -- floating decoration placed after pages have already occupied the
+        -- world. Their deterministic separation avoids both other relation
         -- labels and the readable rectangles of pages before the first frame is
         -- computed. A relation marker can be dragged in world coordinates; that
         -- deliberate offset stays attached to the cable across internal redraws
         -- and still participates in collision separation. The editor lives in
         -- the flat interface inspector rather than in the collision solver.
-        -- Page cards and the central focus remain fixed by layout.
+        -- Only the central focus remains fixed by layout.
         --
-        -- The soft anchor of a relation card is the evaluated midpoint of the
-        -- route actually drawn after layer ordering, not a second approximation
-        -- made before routing. A route change therefore moves its label's home
-        -- with the cable while a deliberate dragged offset remains relative to
-        -- that home.
+        -- The relation card is a waypoint of the route actually drawn, not an
+        -- annotation later pushed away from its cable. A route change therefore
+        -- still passes through the label while a deliberate dragged offset
+        -- remains relative to its autolayout home.
         --
         -- In a channel with at most five named relations, their compact labels
         -- remain inline. Beyond that density, resting labels disclose only a
