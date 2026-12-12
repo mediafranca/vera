@@ -4314,12 +4314,6 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
       const roots = sameReference === undefined ? [] : graph.blocksOf(pageId).filter((block) => block.parent === null);
       let position = roots.length;
-      if (reference.abstract !== null && !graph.blocksOf(pageId).some((block) => block.content.trim() === reference.abstract)) {
-        changes.push({
-          originId: `${origin}:abstract`,
-          change: { kind: 'create_block', stableId: `block:reference:${referenceFingerprint}:abstract`, page: pageId, parent: null, position: position++, content: reference.abstract },
-        });
-      }
       const blockId = kind === 'selection'
         ? `block:capture:${fingerprint.slice(0, 32)}:fragment`
         : `block:reference:${referenceFingerprint}:body`;

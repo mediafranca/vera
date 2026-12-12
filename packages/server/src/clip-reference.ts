@@ -103,6 +103,7 @@ export function propertiesForClip(reference: ClipReference, kindKey: string): Ar
     ['consultado', reference.accessedAt],
     ['palabra clave', reference.keywords.length === 0 ? null : reference.keywords.join(', ')],
     ['idioma', reference.language],
+    ['resumen', reference.abstract],
   ];
   return pairs
     .filter((pair): pair is [string, string] => pair[1] !== null && pair[1] !== '')

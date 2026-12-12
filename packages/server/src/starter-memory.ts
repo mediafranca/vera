@@ -14,7 +14,7 @@ import {
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
 
-export const STARTER_MEMORY_VERSION = 8;
+export const STARTER_MEMORY_VERSION = 9;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -35,7 +35,7 @@ interface StarterChange {
 }
 
 const LATE_GOVERNANCE_PROPERTY_IDS = [
-  'discard-request', 'same-as-page', 'clip', 'accessed', 'keyword',
+  'discard-request', 'same-as-page', 'clip', 'accessed', 'keyword', 'summary',
 ] as const;
 
 /**
@@ -60,7 +60,7 @@ function migrateLateGovernanceProperties(
     if (definition === undefined || present.has(titleKey(definition.name))) {
       continue;
     }
-    const block = `block:starter-property-${definition.id}-v8`;
+    const block = `block:starter-property-${definition.id}-v9`;
     const changes: readonly Change[] = [
       { kind: 'create_block', stableId: block, page: page.id, parent: null, position, content: definition.name },
       ...(definition.subject === undefined ? [] : [{ kind: 'set_property' as const, block, propertyKey: 'sujeto', propertyValue: definition.subject }]),
@@ -73,7 +73,7 @@ function migrateLateGovernanceProperties(
     ];
     for (const [index, change] of changes.entries()) {
       const outcome = graph.submitOperation({
-        originId: `starter-memory:v8:property-${definition.id}:${index}`,
+        originId: `starter-memory:v9:property-${definition.id}:${index}`,
         participant: DISTRIBUTION_PARTICIPANT,
         channel: 'agent_generation',
         change,
