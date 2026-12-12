@@ -13,7 +13,13 @@ let shownViewport: EmbeddedMapPlanarCamera | null = null;
 let activeCentreListener: EventListener | null = null;
 let activeInspectorObserver: ResizeObserver | null = null;
 const relationOffsets = new Map<string, { x: number; y: number }>();
+const pendingRelations = new Set<string>();
 let inspectorFrame: { key: string; left: number; top: number; width: number; height: number } | null = null;
+
+/** Una conectiva pendiente bloquea la pareja entera, cualquiera sea su sentido. */
+export function d4RelationPairKey(source: string, target: string): string {
+  return [source, target].sort((a, b) => a.localeCompare(b)).join('\u0000');
+}
 
 /** Suelta el control global de cámara cuando otra proyección ocupa el mapa. */
 export function cleanupGraphD4(): void {
@@ -603,6 +609,7 @@ export function renderGraphD4(
   }
   const focus = data.nodes.find((node) => node.central)?.id ?? data.nodes[0]?.id;
   if (focus === undefined) return;
+  container.dataset['d4Focus'] = focus;
 
   const width = Math.max(container.clientWidth, 960);
   const height = Math.max(container.clientHeight, 640);
@@ -1270,6 +1277,8 @@ export function renderGraphD4(
     source: GraphNode,
     target: GraphNode,
     anchor: { x: number; y: number },
+    initial: { content: string; term?: string } = { content: '' },
+    showPending?: () => void,
   ): void => {
     const inspector = relationInspector(
       source,
@@ -1280,11 +1289,13 @@ export function renderGraphD4(
       () => undefined,
     );
     const type = appendRelationType(inspector);
+    type.property('value', initial.term ?? '');
     const editor = inspector.append<HTMLTextAreaElement>('textarea')
       .attr('class', 'd4-relation-empty')
       .attr('aria-label', 'Escribir la relación')
       .attr('placeholder', 'Escribe qué relación hay entre estas páginas…')
-      .attr('rows', 5);
+      .attr('rows', 5)
+      .property('value', initial.content);
     const saveButton = inspector.append<HTMLButtonElement>('button')
       .attr('type', 'button')
       .attr('class', 'd4-relation-save')
@@ -1297,11 +1308,27 @@ export function renderGraphD4(
       editor.property('disabled', true);
       saveButton.property('disabled', true);
       const term = type.property('value').trim() || undefined;
-      const crossing = await options.relations.createRelation(source.id, target.id, content, term);
+      const pair = d4RelationPairKey(source.id, target.id);
+      pendingRelations.add(pair);
+      activeInspectorObserver?.disconnect();
+      activeInspectorObserver = null;
+      updateInspectorTether = null;
+      container.querySelector('.d4-inspector-tether')?.remove();
+      inspector.remove();
+      showPending?.();
+      let crossing: string | null = null;
+      try {
+        crossing = await options.relations.createRelation(source.id, target.id, content, term);
+      } catch {
+        crossing = null;
+      } finally {
+        pendingRelations.delete(pair);
+      }
       if (crossing === null) {
-        saving = false;
-        editor.property('disabled', false).node()?.focus();
-        saveButton.property('disabled', false);
+        await options.relations.refresh?.();
+        if (container.dataset['d4Focus'] === focus) {
+          openDraftRelationInspector(source, target, anchor, { content, term });
+        }
         return;
       }
       focusedRelation = crossing;
@@ -1416,6 +1443,7 @@ export function renderGraphD4(
     const ad = dims.get(source.id)!;
     const bd = dims.get(target.id)!;
     const isFocused = link.crossing !== undefined && link.crossing === focusedRelation;
+    const pending = pendingRelations.has(d4RelationPairKey(source.id, target.id));
     const forward = a.x <= b.x;
     const x1 = a.x + (forward ? ad.w / 2 : -ad.w / 2);
     const x2 = b.x + (forward ? -bd.w / 2 : bd.w / 2);
@@ -1432,17 +1460,23 @@ export function renderGraphD4(
         : routeD4EdgeVia(x1, y1, relationLayout.x, relationLayout.y, x2, y2);
     const route = routed.path;
     const path = world.append('path')
-      .attr('class', `d4-branch ${link.kind ?? 'reference'}${isFocused ? ' focused' : focusedLink === undefined ? '' : ' context'}`)
+      .attr('class', `d4-branch ${link.kind ?? 'reference'}${isFocused ? ' focused' : focusedLink === undefined ? '' : ' context'}${pending ? ' relation-pending' : ''}`)
       .attr('d', route);
     path.attr('marker-end', 'url(#d4-relation-arrow)');
     if (link.explanation !== undefined) path.append('title').text(link.explanation);
     const openRelation = async (): Promise<void> => {
+      if (pendingRelations.has(d4RelationPairKey(source.id, target.id))) return;
       // Una referencia y su conectiva pueden llegar como dos aristas derivadas
       // de la misma pareja. Pulsar la gris debe abrir la conectiva existente,
       // no intentar crear un duplicado que el dominio rechaza correctamente.
       let crossing = link.crossing ?? crossingBetween(visibleData, source.id, target.id)?.crossing;
       if (crossing === undefined && options.relations?.createRelation !== undefined) {
-        openDraftRelationInspector(source, target, routed.midpoint);
+        openDraftRelationInspector(source, target, routed.midpoint, { content: '' }, () => {
+          path.classed('relation-pending', true);
+          hit.attr('aria-disabled', 'true')
+            .attr('aria-label', `Creando relación hacia ${target.name}`)
+            .attr('tabindex', -1);
+        });
         return;
       }
       if (crossing === undefined) return;
@@ -1457,8 +1491,10 @@ export function renderGraphD4(
       .attr('role', 'button')
       .attr('tabindex', 0)
       .attr('aria-label', link.crossing === undefined
-        ? `Crear relación hacia ${target.name}`
+        ? pending ? `Creando relación hacia ${target.name}` : `Crear relación hacia ${target.name}`
         : `Abrir relación${link.label?.trim() ? `: ${link.label}` : ''}`)
+      .attr('aria-disabled', pending ? 'true' : null)
+      .attr('tabindex', pending ? -1 : 0)
       .on('click', (event: MouseEvent) => {
         event.stopPropagation();
         void openRelation();

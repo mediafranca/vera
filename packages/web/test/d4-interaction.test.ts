@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   denseD4RelationIds,
+  d4RelationPairKey,
   layoutD4Autograph,
   layoutD4Rectangles,
   orderD4Columns,
@@ -410,11 +411,30 @@ describe('interacción de D4', () => {
   });
 
   it('no intenta crear una conectiva hasta que su primer bloque tiene contenido', () => {
-    assert.match(renderer, /openDraftRelationInspector\(source, target, routed\.midpoint\)/);
+    assert.match(renderer, /openDraftRelationInspector\(source, target, routed\.midpoint, \{ content: '' \}/);
     assert.match(renderer, /createRelation\(source\.id, target\.id, content, term\)/);
     assert.match(renderer, /if \(saving \|\| content === ''\) return/);
     assert.match(renderer, /saveButton\.on\('click'/);
     assert.doesNotMatch(renderer, /createRelation\(source\.id, target\.id\) \?\?/);
+  });
+
+  it('cierra el borrador al enviar y hace inequívoco el cable pendiente', () => {
+    assert.equal(d4RelationPairKey('page:b', 'page:a'), d4RelationPairKey('page:a', 'page:b'));
+    assert.match(renderer, /pendingRelations\.add\(pair\)/);
+    assert.match(renderer, /inspector\.remove\(\);\s*showPending\?\.\(\)/);
+    assert.match(renderer, /path\.classed\('relation-pending', true\)/);
+    assert.match(renderer, /attr\('aria-disabled', 'true'\)/);
+    assert.match(renderer, /if \(pendingRelations\.has\(d4RelationPairKey\(source\.id, target\.id\)\)\) return/);
+    assert.match(styles, /\.d4-branch\.relation-pending\s*\{[^}]*animation:\s*d4-relation-pending-pulse/s);
+    assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.d4-branch\.relation-pending/);
+  });
+
+  it('restaura el borrador intacto si crear la relación falla', () => {
+    assert.match(renderer, /finally \{\s*pendingRelations\.delete\(pair\)/);
+    assert.match(renderer, /if \(crossing === null\) \{[\s\S]*?await options\.relations\.refresh\?\.\(\)/);
+    assert.match(renderer, /openDraftRelationInspector\(source, target, anchor, \{ content, term \}\)/);
+    assert.match(renderer, /\.property\('value', initial\.content\)/);
+    assert.match(renderer, /type\.property\('value', initial\.term \?\? ''\)/);
   });
 
   it('participa en la entrega progresiva común sin esperar el alcance completo', () => {

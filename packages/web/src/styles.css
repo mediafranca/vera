@@ -1798,6 +1798,18 @@ button { touch-action: manipulation; }
 .d4-branch.gloss { stroke: var(--accent); stroke-dasharray: 3 3; }
 .d4-branch.crossing { stroke: var(--accent); stroke-width: 3; opacity: 0.62; }
 .d4-branch.editable-hover { stroke: var(--accent); stroke-width: 3; opacity: 0.9; }
+.d4-branch.relation-pending {
+  stroke: var(--accent);
+  stroke-width: 4;
+  animation: d4-relation-pending-pulse 1.15s ease-in-out infinite;
+}
+@keyframes d4-relation-pending-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d4-branch.relation-pending { animation: none; opacity: 1; stroke-dasharray: 7 5; }
+}
 .d4-map #d4-relation-arrow path { fill: var(--accent); }
 .d4-map.relation-focused .d4-branch.context { opacity: 0.1; }
 .d4-map.relation-focused .d4-branch.focused { stroke-width: 4; opacity: 1; }
