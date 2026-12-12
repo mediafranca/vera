@@ -41,6 +41,7 @@ export const messages = {
   'shell.search': { 'es-CL': 'Buscar', en: 'Search' },
   'shell.searchGraph': { 'es-CL': 'Buscar en el grafo', en: 'Search the graph' },
   'shell.searchGraphLower': { 'es-CL': 'buscar en el grafo', en: 'search the graph' },
+  'shell.searchLabel': { 'es-CL': 'Buscar', en: 'Search' },
   'shell.closeSearch': { 'es-CL': 'Cerrar búsqueda', en: 'Close search' },
   'shell.insertVoice': { 'es-CL': 'Insertar voz', en: 'Insert voice' },
   'shell.voiceTitle': { 'es-CL': 'Hablar: lo grabado queda en el día de hoy', en: 'Speak: the recording stays in today' },

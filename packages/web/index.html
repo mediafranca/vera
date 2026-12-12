@@ -97,6 +97,7 @@
           recorta con puntos suspensivos en vez de ensanchar la lista.
         -->
         <div id="search-wrap">
+          <label id="search-label" for="search" data-i18n="shell.searchLabel">Buscar</label>
           <input id="search" type="search" placeholder="buscar en el grafo" autocomplete="off" data-i18n-placeholder="shell.searchGraphLower" />
           <button id="search-close" type="button" aria-label="Cerrar búsqueda" title="Cerrar búsqueda" data-i18n-aria="shell.closeSearch" data-i18n-title="shell.closeSearch"></button>
           <div id="results" hidden></div>
@@ -237,13 +238,13 @@
              abra para consultarlo. -->
         <nav id="map-trail" aria-label="Por dónde se ha pasado" data-i18n-aria="shell.trail"></nav>
       </section>
-      <div id="divider" role="separator" aria-orientation="vertical" tabindex="0"></div>
+      <div id="divider" role="separator" aria-orientation="vertical" aria-label="Cambiar el ancho del mapa y del texto" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50" tabindex="0"></div>
       <div id="pull-refresh" role="status" hidden>
         <span class="pull-refresh-icon" aria-hidden="true"></span>
         <span class="pull-refresh-label" data-i18n="shell.pullRefresh">Arrastra hacia abajo para actualizar</span>
       </div>
       <main id="text"></main>
-      <div id="tokens" hidden></div>
+      <div id="tokens" role="dialog" aria-modal="true" aria-label="Centro de Vera" hidden></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

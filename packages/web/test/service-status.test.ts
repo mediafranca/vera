@@ -57,7 +57,7 @@ describe('visor de estado de un servicio', () => {
     assert.match(settings, /slot\.indicator\.hidden = false/);
     assert.doesNotMatch(settings, /slot\.indicator\.replaceChildren\(createServiceStatusIndicator\(waitingService\(id\)\)\)/);
     assert.match(settings, /refresh\(id\)/);
-    assert.match(styles, /\.settings-service > \.service-status-viewer/);
+    assert.match(styles, /\.settings-service-details > \.service-status-viewer/);
     assert.match(styles, /\.settings-service-recheck \{[\s\S]*?border-radius: var\(--radius-full\);/);
     assert.match(styles, /\.settings-service-recheck\[data-checking='true'\] \.icon \{[\s\S]*?service-status-turn/);
   });

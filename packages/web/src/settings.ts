@@ -159,8 +159,10 @@ function serviceStatusBar(): HTMLElement {
 
   for (const id of ['mcp', 'conecta'] as const) {
     const waiting = waitingService(id);
+    const slot = document.createElement('div');
+    slot.className = 'settings-service';
     const service = document.createElement('details');
-    service.className = 'settings-service';
+    service.className = 'settings-service-details';
     const summary = document.createElement('summary');
     summary.className = 'settings-service-summary';
     const name = document.createElement('span');
@@ -186,16 +188,17 @@ function serviceStatusBar(): HTMLElement {
       event.preventDefault(); event.stopPropagation();
       void refresh(id);
     });
-    summary.append(name, indicator, checked, recheck);
+    summary.append(name, indicator, checked);
     const viewer = createServiceStatusViewer(waiting, { onCheck: () => refresh(id) });
     service.append(summary, viewer.element);
     service.addEventListener('toggle', () => {
       if (!service.open) return;
-      for (const other of bar.querySelectorAll<HTMLDetailsElement>('.settings-service[open]')) {
+      for (const other of bar.querySelectorAll<HTMLDetailsElement>('.settings-service-details[open]')) {
         if (other !== service) other.open = false;
       }
     });
-    bar.append(service);
+    slot.append(service, recheck);
+    bar.append(slot);
     slots.set(id, { indicator, checked, recheck, viewer });
   }
 
@@ -260,7 +263,7 @@ export function renderSettings(
   host.innerHTML = '';
   host.hidden = false;
 
-  const head = document.createElement('header');
+  const head = document.createElement('div');
   head.className = 'settings-head';
 
   const title = document.createElement('h2');
@@ -673,6 +676,14 @@ const field = (label: string, value: string, placeholder = ''): { label: HTMLLab
   return { label: held, input };
 };
 
+const plainControlField = <T extends HTMLInputElement | HTMLSelectElement>(
+  label: string, control: T,
+): HTMLLabelElement => {
+  const held = document.createElement('label'); held.className = 'sharing-field';
+  const named = document.createElement('span'); named.textContent = label;
+  held.append(named, control); return held;
+};
+
 /**
  * Dibuja la administración canónica de todas las formas de compartir.
  *
@@ -844,7 +855,8 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
   const declarationForm = document.createElement('form'); declarationForm.className = 'sharing-publish';
   const personName = document.createElement('input'); personName.placeholder = 'Nombre de la persona'; personName.autocomplete = 'name';
   const declare = document.createElement('button'); declare.type = 'submit'; declare.textContent = 'Declarar';
-  declarationForm.append(personName, declare); declaration.append(declarationTitle, declarationNote, declarationForm);
+  declarationForm.append(plainControlField('Nombre de la persona', personName), declare);
+  declaration.append(declarationTitle, declarationNote, declarationForm);
   host.append(declaration);
   declarationForm.onsubmit = (event) => void (async () => {
     event.preventDefault(); if (personName.value.trim() === '') { personName.focus(); return; }
@@ -876,7 +888,13 @@ async function drawCollectiveAdministration(host: HTMLElement): Promise<void> {
   }
   const create = document.createElement('button'); create.type = 'submit'; create.textContent = 'Crear invitación';
   const result = document.createElement('div'); result.className = 'sharing-invitation-result';
-  form.append(participant, contact, role, create); invite.append(inviteTitle, explanation, form, result); host.append(invite);
+  form.append(
+    plainControlField('Persona', participant),
+    plainControlField('Contacto de entrega (opcional)', contact),
+    plainControlField('Rol', role),
+    create,
+  );
+  invite.append(inviteTitle, explanation, form, result); host.append(invite);
   form.onsubmit = (event) => void (async () => {
     event.preventDefault(); create.disabled = true;
     try {
@@ -1075,7 +1093,7 @@ export async function drawPageSharing(host: HTMLElement, page: string, title: st
       publish.disabled = !site.publicReady;
       const reason = document.createElement('small'); reason.className = 'settings-note';
       reason.textContent = site.publicReady ? site.canonicalDomain : 'Configura primero una salida pública HTTPS.';
-      form.append(path, publish, reason);
+      form.append(plainControlField('Ruta pública', path), publish, reason);
       form.onsubmit = (event) => { event.preventDefault(); publish.disabled = true;
         void api.publish(page, path.value.trim()).then(() => {
           onChange?.(); return drawPageSharing(host, page, title, onChange);
@@ -1276,7 +1294,7 @@ function publicSiteAdministration(host: HTMLElement, site: PublicationSiteView, 
   });
   const publish = document.createElement('button'); publish.type = 'submit'; publish.textContent = 'Publicar página';
   const result = document.createElement('span'); result.className = 'settings-note';
-  add.append(page, path, publish, result);
+  add.append(plainControlField('Página pública', page), plainControlField('Ruta pública', path), publish, result);
   add.addEventListener('submit', (event) => void (async () => {
     event.preventDefault(); if (page.value === '' || path.value.trim() === '') return;
     publish.disabled = true; const made = await api.publish(page.value, path.value.trim());
@@ -1706,7 +1724,7 @@ function effectivePages(space: SharedAdministration, pages: PageSummary[]): HTML
   };
   search.addEventListener('input', draw);
   draw();
-  box.append(note, search, list); return box;
+  box.append(note, plainControlField('Buscar páginas pertenecientes', search), list); return box;
 }
 
 function participantDirectory(host: HTMLElement, participants: ParticipantIdentity[]): HTMLElement {
@@ -1727,7 +1745,7 @@ function participantDirectory(host: HTMLElement, participants: ParticipantIdenti
   const declaration = document.createElement('form'); declaration.className = 'sharing-publish';
   const name = document.createElement('input'); name.placeholder = 'Nombre de la persona'; name.autocomplete = 'name';
   const create = document.createElement('button'); create.type = 'submit'; create.textContent = 'Declarar persona';
-  declaration.append(name, create);
+  declaration.append(plainControlField('Nombre de la persona', name), create);
   declaration.onsubmit = (event) => void (async () => {
     event.preventDefault(); if (name.value.trim() === '') { name.focus(); return; }
     create.disabled = true;
@@ -1760,7 +1778,7 @@ function criteriaAdministration(host: HTMLElement, space: SharedAdministration):
   const key = document.createElement('input'); key.placeholder = 'propiedad';
   const value = document.createElement('input'); value.placeholder = 'valor exacto';
   const button = document.createElement('button'); button.type = 'submit'; button.textContent = 'Agregar criterio';
-  add.append(key, value, button);
+  add.append(plainControlField('Propiedad', key), plainControlField('Valor exacto', value), button);
   add.addEventListener('submit', (event) => void (async () => {
     event.preventDefault(); if (key.value.trim() === '' || value.value.trim() === '') return;
     button.disabled = true;
@@ -1790,7 +1808,8 @@ function manualPagesAdministration(host: HTMLElement, space: SharedAdministratio
   for (const page of pages.filter((one) => !space.manualPages.includes(one.id))) {
     const option = document.createElement('option'); option.value = page.id; option.textContent = page.title; select.append(option);
   }
-  const button = document.createElement('button'); button.type = 'submit'; button.textContent = 'Incluir página'; add.append(select, button);
+  const button = document.createElement('button'); button.type = 'submit'; button.textContent = 'Incluir página';
+  add.append(plainControlField('Página', select), button);
   add.addEventListener('submit', (event) => void (async () => {
     event.preventDefault(); if (select.value === '') return; button.disabled = true;
     await sharingRequest(`/shared-spaces/${encodeURIComponent(space.slug)}/pages`, 'POST', { page: select.value });
@@ -2001,13 +2020,17 @@ export async function renderFilesAdministration(host: HTMLElement): Promise<void
   search.type = 'search';
   search.className = 'media-search';
   search.placeholder = 'Buscar por archivo, descripción o página enlazada…';
+  search.id = 'media-search';
   const filter = document.createElement('select');
   filter.className = 'media-filter';
   filter.setAttribute('aria-label', 'Filtrar archivos por uso');
   filter.innerHTML = '<option value="all">Todos los archivos</option><option value="orphans-first">Huérfanos primero</option><option value="orphans">Sólo huérfanos</option><option value="used">Sólo enlazados</option>';
   const tools = document.createElement('div');
   tools.className = 'media-table-tools';
-  tools.append(search, filter);
+  const searchField = document.createElement('label'); searchField.htmlFor = search.id;
+  searchField.append('Buscar archivos', search);
+  const filterField = document.createElement('label'); filterField.append('Mostrar', filter);
+  tools.append(searchField, filterField);
   const status = document.createElement('p');
   status.className = 'settings-note';
   status.textContent = 'Buscando en el almacén…';
