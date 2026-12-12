@@ -405,6 +405,21 @@ export interface D4RelationDensity {
   label: string | null | undefined;
 }
 
+/**
+ * Raíces visibles de una conectiva.
+ *
+ * Las conectivas nacidas como bloques semánticos conservan a veces un padre de
+ * la página de origen que no forma parte del outline entregado a D4. Ese padre
+ * exterior no vuelve al bloque un hijo invisible: dentro de la relación es su
+ * raíz editable.
+ */
+export function d4RelationRootBlocks<T extends { stableId: string; parent: string | null }>(
+  blocks: readonly T[],
+): T[] {
+  const ids = new Set(blocks.map((block) => block.stableId));
+  return blocks.filter((block) => block.parent === null || !ids.has(block.parent));
+}
+
 /** Sólo los canales con más de cinco relaciones nombradas se repliegan. */
 export function denseD4RelationIds(
   relations: readonly D4RelationDensity[],
@@ -1370,9 +1385,10 @@ export function renderGraphD4(
       renderGraphD4(container, data, onClickPage, options);
     });
     const type = appendRelationType(inspector, link.label);
+    const roots = d4RelationRootBlocks(blocks).sort((a, b) => a.position - b.position);
+    const rootIds = new Set(roots.map((block) => block.stableId));
     if (options.relations?.setType === undefined) type.property('disabled', true);
     else type.on('change', async () => {
-      const roots = blocks.filter((block) => block.parent === null).sort((a, b) => a.position - b.position);
       const content = roots[0]?.content ?? link.explanation ?? '';
       const term = type.property('value').trim() || undefined;
       if (await options.relations!.setType!(crossing, content, term)) {
@@ -1383,9 +1399,10 @@ export function renderGraphD4(
     const outline = inspector.append('div').attr('class', 'd4-relation-outline');
     const byParent = new Map<string | null, typeof blocks>();
     for (const block of blocks) {
-      const siblings = byParent.get(block.parent) ?? [];
+      const parent = rootIds.has(block.stableId) ? null : block.parent;
+      const siblings = byParent.get(parent) ?? [];
       siblings.push(block);
-      byParent.set(block.parent, siblings);
+      byParent.set(parent, siblings);
     }
     for (const siblings of byParent.values()) siblings.sort((a, b) => a.position - b.position);
     const drawBlocks = (parent: string | null, depth: number): void => {
@@ -1439,7 +1456,6 @@ export function renderGraphD4(
         .attr('type', 'button')
         .attr('class', 'd4-relation-add')
         .on('click', async () => {
-          const roots = blocks.filter((block) => block.parent === null);
           await options.relations!.createBlock!(crossing, source.id, null, roots.length);
         })
         .text('Añadir bloque');
