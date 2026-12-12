@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   denseD4RelationIds,
-  layoutD4ColumnBands,
+  layoutD4Autograph,
   layoutD4Rectangles,
   orderD4Columns,
   rankD4IncomingSources,
   routeD4Edge,
+  routeD4EdgeVia,
+  seedD4RadialPages,
   wrapD4Text,
   type D4LayoutRect,
 } from '../src/graph/renderD4.ts';
@@ -105,14 +107,16 @@ describe('interacción de D4', () => {
   it('separa páginas y puertos según la geometría interactiva, no la altura del viewport', () => {
     assert.match(renderer, /const branchHitWidth = 44/);
     assert.match(renderer, /const nodeGap = 14/);
-    assert.match(renderer, /y \+= node\.height \+ nodeGap/);
+    assert.match(renderer, /const overlapX = \(a\.width \+ b\.width\) \/ 2 \+ gap/);
+    assert.match(renderer, /Math\.max\(192, ordered\.length \* ordered\.length \* 6\)/);
     assert.match(renderer, /const targetY = \(node: GraphNode, link: GraphLink\): number =>/);
     assert.match(renderer, /const y2 = targetY\(target, link\)/);
     assert.doesNotMatch(renderer, /const y2 = b\.y/);
   });
 
   it('encuadra redes grandes sin relegar el foco al borde superior', () => {
-    assert.match(renderer, /let y = \(options\.height - total\) \/ 2/);
+    assert.match(renderer, /centreY: height \/ 2/);
+    assert.match(renderer, /fixed: node\.id === focus/);
     assert.match(renderer, /\.scaleExtent\(\[0\.025, 2\.5\]\)/);
     assert.match(renderer, /const scale = Math\.min\(1, width \/ \(right - left/);
     assert.match(renderer, /svg\.call\(zoom\.transform, framed\)/);
@@ -123,65 +127,21 @@ describe('interacción de D4', () => {
     assert.match(styles, /\.d4-branch\.editable-hover/);
   });
 
-  it('ordena las columnas y abre lateralmente sólo las pilas demasiado altas', () => {
+  it('usa las capas sólo para sembrar abanicos radiales, no columnas finales', () => {
     assert.match(renderer, /const orderedColumns = orderD4Columns/);
-    assert.match(renderer, /const elasticPositions = layoutD4ColumnBands/);
-    const sparse = layoutD4ColumnBands(new Map([[1, [
+    assert.match(renderer, /const radialPositions = seedD4RadialPages/);
+    assert.match(renderer, /layoutD4Autograph\(/);
+    const sparse = seedD4RadialPages(new Map([[1, [
       { id: 'a', width: 320, height: 80 },
       { id: 'b', width: 320, height: 80 },
-    ]]]), { centreX: 500, width: 1000, height: 640, columnGap: 680 });
-    assert.deepEqual(new Set([...sparse.values()].map((one) => one.x)), new Set([1180]));
+    ]]]), { centreX: 500, centreY: 320, radius: 680 });
+    assert.equal(new Set([...sparse.values()].map((one) => one.y)).size, 2);
 
-    const dense = layoutD4ColumnBands(new Map([[1, Array.from({ length: 24 }, (_, index) => ({
+    const dense = seedD4RadialPages(new Map([[1, Array.from({ length: 24 }, (_, index) => ({
       id: `page:${index.toString().padStart(2, '0')}`, width: 360, height: 72,
-    }))]]), { centreX: 500, width: 1000, height: 640, columnGap: 680 });
-    assert.ok(new Set([...dense.values()].map((one) => one.x)).size > 1);
-    for (const [id, position] of dense) {
-      assert.equal(position.column, 1, id);
-      assert.ok(position.x >= 1180, id);
-    }
-  });
-
-  it('mantiene las páginas separadas al romper una columna densa', () => {
-    const columns = new Map([
-      [-1, Array.from({ length: 18 }, (_, index) => ({ id: `in:${index}`, width: 380, height: 64 + index % 3 * 20 }))],
-      [0, [{ id: 'focus', width: 380, height: 160 }]],
-      [1, Array.from({ length: 20 }, (_, index) => ({ id: `out:${index}`, width: 380, height: 72 }))],
-      [2, Array.from({ length: 8 }, (_, index) => ({ id: `far:${index}`, width: 380, height: 72 }))],
-    ]);
-    for (const [width, height] of [[960, 640], [1180, 760], [1600, 900]] as const) {
-      const first = layoutD4ColumnBands(columns, { centreX: width / 2, width, height, columnGap: 680 });
-      const second = layoutD4ColumnBands(columns, { centreX: width / 2, width, height, columnGap: 680 });
-      assert.deepEqual(first, second, `el layout deriva a ${width}×${height}`);
-      const positions = [...first.values()];
-      for (let left = 0; left < positions.length; left += 1) {
-        for (let right = left + 1; right < positions.length; right += 1) {
-          const a = positions[left]!;
-          const b = positions[right]!;
-          const overlapX = (a.width + b.width) / 2 + 44 - Math.abs(a.x - b.x);
-          const overlapY = (a.height + b.height) / 2 + 14 - Math.abs(a.y - b.y);
-          assert.ok(overlapX <= 0 || overlapY <= 0,
-            `${a.id} y ${b.id} colisionan a ${width}×${height}`);
-        }
-      }
-    }
-  });
-
-  it('cambia altura ilegible por ancho útil sin reducir más el encuadre', () => {
-    const nodes = Array.from({ length: 48 }, (_, index) => ({
-      id: `source:${index}`, width: 380, height: 72,
-    }));
-    const positions = [...layoutD4ColumnBands(new Map([[-1, nodes]]), {
-      centreX: 500, width: 1000, height: 640, columnGap: 680,
-    }).values()];
-    const left = Math.min(...positions.map((one) => one.x - one.width / 2));
-    const right = Math.max(...positions.map((one) => one.x + one.width / 2));
-    const top = Math.min(...positions.map((one) => one.y - one.height / 2));
-    const bottom = Math.max(...positions.map((one) => one.y + one.height / 2));
-    const adaptiveScale = Math.min(1, 1000 / (right - left + 144), 640 / (bottom - top + 144));
-    const oldHeight = nodes.reduce((sum, node) => sum + node.height, 0) + (nodes.length - 1) * 14;
-    const stackedScale = Math.min(1, 1000 / (380 + 144), 640 / (oldHeight + 144));
-    assert.ok(adaptiveScale > stackedScale * 2, `${adaptiveScale} no mejora ${stackedScale}`);
+    }))]]), { centreX: 500, centreY: 320, radius: 680 });
+    assert.ok(new Set([...dense.values()].map((one) => one.x)).size > 8);
+    assert.ok(new Set([...dense.values()].map((one) => one.y)).size > 8);
   });
 
   it('hace monótono el anillo inmediato según los puertos del foco', () => {
@@ -224,9 +184,9 @@ describe('interacción de D4', () => {
     ), /targetOffset\(/);
   });
 
-  it('asigna los puertos entrantes sólo después del orden y el empaque final', () => {
+  it('asigna los puertos entrantes sólo después del orden y el autolayout final', () => {
     const ordering = renderer.indexOf('const orderedColumns = orderD4Columns');
-    const packing = renderer.indexOf('const elasticPositions = layoutD4ColumnBands', ordering);
+    const packing = renderer.indexOf('layoutD4Autograph(', ordering);
     const targetOffset = renderer.indexOf('const targetOffset =', packing);
     assert.ok(ordering >= 0 && packing > ordering && targetOffset > packing);
     assert.match(renderer.slice(targetOffset, renderer.indexOf('const relationCards', targetOffset)),
@@ -264,6 +224,78 @@ describe('interacción de D4', () => {
     assert.match(renderer, /anchorX: cableX,[\s\S]*?anchorY: cableY/);
     assert.match(renderer, /const cableX = routed\.midpoint\.x/);
     assert.match(renderer, /const cableY = routed\.midpoint\.y/);
+  });
+
+  it('resuelve conjuntamente páginas y rótulos hasta dejar cero colisiones', () => {
+    const seeds = seedD4RadialPages(new Map([
+      [0, [{ id: 'focus', width: 380, height: 180 }]],
+      [-1, Array.from({ length: 24 }, (_, index) => ({
+        id: `in:${index}`, width: 380, height: 64 + index % 4 * 11,
+      }))],
+      [1, Array.from({ length: 24 }, (_, index) => ({
+        id: `out:${index}`, width: 380, height: 64 + index % 3 * 11,
+      }))],
+    ]), { centreX: 800, centreY: 450, radius: 720 });
+    const make = (): { bodies: D4LayoutRect[]; springs: { source: string; target: string; length: number }[] } => {
+      const pages: D4LayoutRect[] = [...seeds].map(([id, position]) => ({
+        id: `page:${id}`,
+        ...position,
+        anchorX: position.x,
+        anchorY: position.y,
+        homeX: position.x,
+        homeY: position.y,
+        width: id === 'focus' ? 380 : 380,
+        height: id === 'focus' ? 180 : 64 + Number(id.split(':')[1] ?? 0) % 4 * 11,
+        fixed: id === 'focus',
+      }));
+      const labels: D4LayoutRect[] = Array.from({ length: 5 }, (_, index) => {
+        const target = seeds.get(`out:${index}`)!;
+        return {
+          id: `relation:${index}`,
+          x: (800 + target.x) / 2,
+          y: (450 + target.y) / 2,
+          anchorX: (800 + target.x) / 2,
+          anchorY: (450 + target.y) / 2,
+          width: 190,
+          height: 36,
+          fixed: false,
+        };
+      });
+      const springs = [...Array.from({ length: 24 }, (_, index) => ({
+        source: 'page:focus', target: `page:in:${index}`, length: 680,
+      })), ...Array.from({ length: 24 }, (_, index) => ({
+        source: 'page:focus', target: `page:out:${index}`, length: 680,
+      })), ...Array.from({ length: 5 }, (_, index) => ({
+        source: 'page:focus', target: `relation:${index}`, length: 320,
+      })), ...Array.from({ length: 5 }, (_, index) => ({
+        source: `relation:${index}`, target: `page:out:${index}`, length: 320,
+      }))];
+      return { bodies: [...pages, ...labels], springs };
+    };
+    const first = make();
+    const second = make();
+    layoutD4Autograph(first.bodies, first.springs);
+    layoutD4Autograph(second.bodies.reverse(), [...second.springs].reverse());
+    const ordered = (bodies: D4LayoutRect[]) => [...bodies]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(({ id, x, y }) => ({ id, x, y }));
+    assert.deepEqual(ordered(first.bodies), ordered(second.bodies));
+    assert.deepEqual(ordered(first.bodies).find((body) => body.id === 'page:focus'), {
+      id: 'page:focus', x: 800, y: 450,
+    });
+    for (let left = 0; left < first.bodies.length; left += 1) {
+      for (let right = left + 1; right < first.bodies.length; right += 1) {
+        const a = first.bodies[left]!;
+        const b = first.bodies[right]!;
+        const overlapX = (a.width + b.width) / 2 + 44 - Math.abs(a.x - b.x);
+        const overlapY = (a.height + b.height) / 2 + 44 - Math.abs(a.y - b.y);
+        assert.ok(overlapX <= 0 || overlapY <= 0, `${a.id} y ${b.id} colisionan`);
+      }
+    }
+    assert.match(renderer, /\[\.\.\.pageLayoutRects, \.\.\.relationLayoutRects\.values\(\)\]/);
+    const via = routeD4EdgeVia(0, 0, 100, 80, 240, 20);
+    assert.deepEqual(via.midpoint, { x: 100, y: 80 });
+    assert.equal((via.path.match(/M/g) ?? []).length, 2);
   });
 
   it('repliega sólo los abanicos con más de cinco relaciones nombradas', () => {

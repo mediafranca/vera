@@ -215,100 +215,135 @@ export interface D4ColumnBox {
   height: number;
 }
 
-export interface D4ColumnPosition extends D4ColumnBox {
-  column: number;
-  lane: number;
-  x: number;
-  y: number;
+export interface D4AutolayoutSpring {
+  source: string;
+  target: string;
+  length: number;
+  strength?: number;
 }
 
 /**
- * Abre lateralmente una columna cuando su altura volvería ilegible el mapa.
+ * Relaja páginas y conectivas como un solo sistema de cuerpos rectangulares.
  *
- * La columna sigue siendo el hogar topológico de cada página, pero deja de ser
- * una coordenada x única. Sus páginas conservan el orden y se reparten en
- * bandas contiguas; los cables admiten la diferencia como un resorte. Las
- * bandas se abren alejándose del foco y reservan entre sí el blanco táctil de
- * las relaciones, de modo que ninguna caja necesita traslaparse con otra.
- *
- * No es una simulación temporal: la misma entrada produce siempre el mismo
- * mundo y, por tanto, el mapa no tiembla al terminar un arrastre de cámara.
+ * Los resortes expresan la topología, no una grilla. En cada iteración se
+ * aplica primero la tensión y luego la separación exacta de los cuerpos; la
+ * última fase sólo separa, por lo que una atracción tardía no puede volver a
+ * introducir el solape que acaba de resolver. El orden por identidad hace que
+ * el resultado sea reproducible sin dejar una simulación viva tras el dibujo.
  */
-export function layoutD4ColumnBands(
-  input: ReadonlyMap<number, readonly D4ColumnBox[]>,
-  options: {
-    centreX: number;
-    width: number;
-    height: number;
-    columnGap: number;
-    nodeGap?: number;
-    relationClearance?: number;
-  },
-): Map<string, D4ColumnPosition> {
-  const nodeGap = options.nodeGap ?? 14;
-  const relationClearance = options.relationClearance ?? 44;
-  const maximumWidth = Math.max(0, ...[...input.values()].flat().map((node) => node.width));
-  const lanePitch = Math.max(maximumWidth + relationClearance * 2, options.columnGap * 0.55);
-  const viewportWidth = Math.max(960, options.width);
-  const viewportHeight = Math.max(640, options.height);
+export function layoutD4Autograph(
+  rectangles: D4LayoutRect[],
+  springs: readonly D4AutolayoutSpring[],
+  gap = 44,
+  passes = 240,
+): void {
+  const ordered = [...rectangles].sort((a, b) => a.id.localeCompare(b.id));
+  const byId = new Map(ordered.map((rectangle) => [rectangle.id, rectangle]));
+  const orderedSprings = [...springs].sort((a, b) =>
+    a.source.localeCompare(b.source) || a.target.localeCompare(b.target));
 
-  const partitions = new Map<number, D4ColumnBox[][]>();
-  for (const [column, nodes] of input) {
-    const total = nodes.reduce((sum, node) => sum + node.height, 0) +
-      Math.max(0, nodes.length - 1) * nodeGap;
-    const lanes = total <= viewportHeight * 1.25
-      ? 1
-      : Math.min(nodes.length, Math.max(2, Math.ceil(Math.sqrt(
-        total * viewportWidth / Math.max(1, lanePitch * viewportHeight),
-      ))));
-    const target = total / lanes;
-    const groups: D4ColumnBox[][] = [[]];
-    let extent = 0;
-    for (let index = 0; index < nodes.length; index += 1) {
-      const node = nodes[index]!;
-      const group = groups.at(-1)!;
-      const addition = node.height + (group.length === 0 ? 0 : nodeGap);
-      const remainingNodes = nodes.length - index;
-      const remainingLanes = lanes - groups.length;
-      if (group.length > 0 && groups.length < lanes && extent + addition > target &&
-          remainingNodes >= remainingLanes) {
-        groups.push([node]);
-        extent = node.height;
-      } else {
-        group.push(node);
-        extent += addition;
+  const separate = (): boolean => {
+    let moved = false;
+    for (let left = 0; left < ordered.length; left += 1) {
+      const a = ordered[left]!;
+      for (let right = left + 1; right < ordered.length; right += 1) {
+        const b = ordered[right]!;
+        if (a.fixed && b.fixed) continue;
+        const overlapX = (a.width + b.width) / 2 + gap - Math.abs(b.x - a.x);
+        const overlapY = (a.height + b.height) / 2 + gap - Math.abs(b.y - a.y);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+        const horizontal = overlapX < overlapY || (overlapX === overlapY && a.id < b.id);
+        const overlap = (horizontal ? overlapX : overlapY) + 0.5;
+        const delta = horizontal ? b.x - a.x : b.y - a.y;
+        const sign = delta === 0 ? (a.id < b.id ? 1 : -1) : Math.sign(delta);
+        const movable = Number(!a.fixed) + Number(!b.fixed);
+        const aShare = a.fixed ? 0 : overlap / movable;
+        const bShare = b.fixed ? 0 : overlap / movable;
+        if (horizontal) {
+          a.x -= sign * aShare;
+          b.x += sign * bShare;
+        } else {
+          a.y -= sign * aShare;
+          b.y += sign * bShare;
+        }
+        moved = true;
       }
     }
-    partitions.set(column, groups);
-  }
+    return moved;
+  };
 
-  const laneOrigins = new Map<number, number>();
-  let positiveX = options.centreX + options.columnGap;
-  for (const column of [...partitions.keys()].filter((one) => one > 0).sort((a, b) => a - b)) {
-    laneOrigins.set(column, positiveX);
-    positiveX += Math.max(0, (partitions.get(column)!.length - 1) * lanePitch) + options.columnGap;
-  }
-  let negativeX = options.centreX - options.columnGap;
-  for (const column of [...partitions.keys()].filter((one) => one < 0).sort((a, b) => b - a)) {
-    laneOrigins.set(column, negativeX);
-    negativeX -= Math.max(0, (partitions.get(column)!.length - 1) * lanePitch) + options.columnGap;
-  }
-  laneOrigins.set(0, options.centreX);
-
-  const positions = new Map<string, D4ColumnPosition>();
-  for (const [column, groups] of partitions) {
-    const direction = column < 0 ? -1 : column > 0 ? 1 : 0;
-    const origin = laneOrigins.get(column) ?? options.centreX;
-    groups.forEach((nodes, lane) => {
-      const total = nodes.reduce((sum, node) => sum + node.height, 0) +
-        Math.max(0, nodes.length - 1) * nodeGap;
-      let y = (options.height - total) / 2;
-      const x = origin + direction * lane * lanePitch;
-      for (const node of nodes) {
-        positions.set(node.id, { ...node, column, lane, x, y: y + node.height / 2 });
-        y += node.height + nodeGap;
+  for (let pass = 0; pass < passes; pass += 1) {
+    const cooling = 1 - pass / passes;
+    for (const spring of orderedSprings) {
+      const source = byId.get(spring.source);
+      const target = byId.get(spring.target);
+      if (source === undefined || target === undefined) continue;
+      const dx = target.x - source.x;
+      const dy = target.y - source.y;
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const force = (distance - spring.length) * (spring.strength ?? 0.035) * (0.35 + cooling * 0.65);
+      const movable = Number(!source.fixed) + Number(!target.fixed);
+      if (movable === 0) continue;
+      const moveX = dx / distance * force;
+      const moveY = dy / distance * force;
+      if (!source.fixed) {
+        source.x += moveX / movable;
+        source.y += moveY / movable;
       }
-    });
+      if (!target.fixed) {
+        target.x -= moveX / movable;
+        target.y -= moveY / movable;
+      }
+    }
+    for (const rectangle of ordered) {
+      if (rectangle.fixed) continue;
+      rectangle.x += ((rectangle.homeX ?? rectangle.anchorX) - rectangle.x) * 0.006;
+      rectangle.y += ((rectangle.homeY ?? rectangle.anchorY) - rectangle.y) * 0.006;
+    }
+    separate();
+  }
+  for (let pass = 0; pass < Math.max(192, ordered.length * ordered.length * 6) && separate(); pass += 1) { /* finite */ }
+}
+
+/**
+ * Siembra capas topológicas en abanicos radiales. Las capas y los lados sólo
+ * dan una posición inicial legible: no sobreviven como columnas ni restringen
+ * la relajación posterior.
+ */
+export function seedD4RadialPages(
+  input: ReadonlyMap<number, readonly D4ColumnBox[]>,
+  options: { centreX: number; centreY: number; radius: number },
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+  for (const [column, nodes] of [...input].sort(([a], [b]) => a - b)) {
+    if (column === 0) {
+      nodes.forEach((node, index) => positions.set(node.id, {
+        x: options.centreX,
+        y: options.centreY + index * (node.height + nodeGap),
+      }));
+      continue;
+    }
+    const direction = column < 0 ? -1 : 1;
+    let offset = 0;
+    let shell = 0;
+    while (offset < nodes.length) {
+      const capacity = 6 + shell * 4;
+      const group = nodes.slice(offset, offset + capacity);
+      const radius = options.radius * Math.abs(column) + shell * options.radius * 0.72;
+      const centreAngle = direction < 0 ? Math.PI : 0;
+      const span = Math.min(Math.PI * 0.78, Math.max(0, (group.length - 1) * 0.24));
+      group.forEach((node, index) => {
+        const angle = group.length === 1
+          ? centreAngle
+          : centreAngle - span / 2 + span * index / (group.length - 1);
+        positions.set(node.id, {
+          x: options.centreX + Math.cos(angle) * radius,
+          y: options.centreY + Math.sin(angle) * radius * 0.78,
+        });
+      });
+      offset += group.length;
+      shell += 1;
+    }
   }
   return positions;
 }
@@ -412,6 +447,23 @@ export function routeD4Edge(
   return {
     path: `M${x1},${y1} C${control1},${y1} ${control2},${y2} ${x2},${y2}`,
     midpoint,
+  };
+}
+
+/** El cable atraviesa la conectiva que forma parte del autolayout. */
+export function routeD4EdgeVia(
+  x1: number,
+  y1: number,
+  viaX: number,
+  viaY: number,
+  x2: number,
+  y2: number,
+): D4EdgeRoute {
+  const first = routeD4Edge(x1, y1, viaX, viaY, Math.max(60, Math.abs(viaX - x1) * 0.42));
+  const second = routeD4Edge(viaX, viaY, x2, y2, Math.max(60, Math.abs(x2 - viaX) * 0.42));
+  return {
+    path: `${first.path} ${second.path}`,
+    midpoint: { x: viaX, y: viaY },
   };
 }
 
@@ -649,18 +701,96 @@ export function renderGraphD4(
   const nodeById = new Map(data.nodes.map((node) => [node.id, node]));
   for (const [column, ids] of orderedColumns) columns.set(column, ids.map((id) => nodeById.get(id)!).filter(Boolean));
 
-  // El orden expresa las anclas del foco (o los barridos por capas). Una pila
-  // que cabe conserva la columna exacta; cuando se vuelve demasiado alta, los
-  // cables ceden como resortes y abren bandas contiguas hacia afuera. El layout
-  // sigue siendo determinista y no introduce una simulación que tiemble.
-  const elasticPositions = layoutD4ColumnBands(new Map([...columns].map(([column, nodes]) => [
+  // Las capas sólo siembran abanicos radiales. A partir de aquí páginas y
+  // conectivas pertenecen al mismo autolayout: los resortes expresan el grafo
+  // y la comprobación rectangular decide el espacio real que necesita.
+  const radialPositions = seedD4RadialPages(new Map([...columns].map(([column, nodes]) => [
     column,
     nodes.map((node) => {
       const dim = dims.get(node.id)!;
       return { id: node.id, width: dim.w, height: dim.h };
     }),
-  ])), { centreX, width, height, columnGap, nodeGap, relationClearance: branchHitWidth });
-  for (const [id, position] of elasticPositions) held.set(id, { x: position.x, y: position.y });
+  ])), { centreX, centreY: height / 2, radius: columnGap });
+  for (const [id, position] of radialPositions) held.set(id, { ...position });
+
+  const columnOf = new Map<string, number>();
+  for (const [column, nodes] of columns) for (const node of nodes) columnOf.set(node.id, column);
+  const denseRelations = denseD4RelationIds(visibleLinks.flatMap((link) => {
+    if (link.kind !== 'crossing' || link.crossing === undefined) return [];
+    const sourceColumn = columnOf.get(endpoint(link.source)) ?? 0;
+    const targetColumn = columnOf.get(endpoint(link.target)) ?? 0;
+    return [{
+      id: link.crossing,
+      channel: `${Math.min(sourceColumn, targetColumn)}:${Math.max(sourceColumn, targetColumn)}`,
+      label: link.label,
+    }];
+  }));
+  const pageLayoutRects: D4LayoutRect[] = data.nodes.map((node) => {
+    const at = held.get(node.id)!;
+    const dim = dims.get(node.id)!;
+    return {
+      id: `page:${node.id}`,
+      x: at.x,
+      y: at.y,
+      anchorX: at.x,
+      anchorY: at.y,
+      homeX: at.x,
+      homeY: at.y,
+      width: dim.w,
+      height: dim.h,
+      fixed: node.id === focus,
+    };
+  });
+  const relationLayoutRects = new Map<string, D4LayoutRect>();
+  const autolayoutSprings: D4AutolayoutSpring[] = [];
+  for (const link of visibleLinks) {
+    const source = endpoint(link.source);
+    const target = endpoint(link.target);
+    if (link.kind === 'crossing' && link.crossing !== undefined) {
+      const id = `relation:${link.crossing}`;
+      let relation = relationLayoutRects.get(link.crossing);
+      if (relation === undefined) {
+        const a = held.get(source)!;
+        const b = held.get(target)!;
+        const compact = denseRelations.has(link.crossing);
+        const offset = relationOffsets.get(link.crossing) ?? { x: 0, y: 0 };
+        relation = {
+          id,
+          x: (a.x + b.x) / 2 + offset.x,
+          y: (a.y + b.y) / 2 + offset.y,
+          anchorX: (a.x + b.x) / 2,
+          anchorY: (a.y + b.y) / 2,
+          homeX: (a.x + b.x) / 2 + offset.x,
+          homeY: (a.y + b.y) / 2 + offset.y,
+          width: compact ? branchHitWidth : 190,
+          height: compact ? branchHitWidth : 36,
+          fixed: false,
+        };
+        relationLayoutRects.set(link.crossing, relation);
+      }
+      autolayoutSprings.push(
+        { source: `page:${source}`, target: id, length: columnGap * 0.42, strength: 0.045 },
+        { source: id, target: `page:${target}`, length: columnGap * 0.42, strength: 0.045 },
+      );
+    } else {
+      autolayoutSprings.push({
+        source: `page:${source}`,
+        target: `page:${target}`,
+        length: columnGap * 0.88,
+        strength: 0.03,
+      });
+    }
+  }
+  if (thread === null && focusedLink === undefined) {
+    layoutD4Autograph(
+      [...pageLayoutRects, ...relationLayoutRects.values()],
+      autolayoutSprings,
+      Math.max(nodeGap, branchHitWidth),
+    );
+    for (const rectangle of pageLayoutRects) {
+      held.set(rectangle.id.slice('page:'.length), { x: rectangle.x, y: rectangle.y });
+    }
+  }
 
   // Los puertos entrantes se deciden recién ahora. `held.y` ya es el resultado
   // del mismo ranking con que se ordenó la columna, de modo que página y puerto
@@ -904,19 +1034,6 @@ export function renderGraphD4(
       view.group.attr('transform', `translate(${relation.x},${relation.y})`);
     }
   };
-  const columnOf = new Map<string, number>();
-  for (const [column, nodes] of columns) for (const node of nodes) columnOf.set(node.id, column);
-  const denseRelations = denseD4RelationIds(visibleLinks.flatMap((link) => {
-    if (link.kind !== 'crossing' || link.crossing === undefined) return [];
-    const sourceColumn = columnOf.get(endpoint(link.source)) ?? 0;
-    const targetColumn = columnOf.get(endpoint(link.target)) ?? 0;
-    return [{
-      id: link.crossing,
-      channel: `${Math.min(sourceColumn, targetColumn)}:${Math.max(sourceColumn, targetColumn)}`,
-      label: link.label,
-    }];
-  }));
-
   /**
    * La edición es interfaz, no geometría del diagrama.
    *
@@ -1305,9 +1422,14 @@ export function renderGraphD4(
     const y1 = lineY(source, link);
     const y2 = targetY(target, link);
     const tension = Math.max(90, Math.abs(x2 - x1) * 0.46);
+    const relationLayout = link.crossing === undefined
+      ? undefined
+      : relationLayoutRects.get(link.crossing);
     const routed = isFocused
       ? routeD4Edge(x1, height / 2, x2, height / 2, 0, true)
-      : routeD4Edge(x1, y1, x2, y2, tension);
+      : relationLayout === undefined
+        ? routeD4Edge(x1, y1, x2, y2, tension)
+        : routeD4EdgeVia(x1, y1, relationLayout.x, relationLayout.y, x2, y2);
     const route = routed.path;
     const path = world.append('path')
       .attr('class', `d4-branch ${link.kind ?? 'reference'}${isFocused ? ' focused' : focusedLink === undefined ? '' : ' context'}`)
@@ -1358,17 +1480,19 @@ export function renderGraphD4(
       const relationHeight = dense ? branchHitWidth : 36;
       const cableX = routed.midpoint.x;
       const cableY = routed.midpoint.y;
-      const offset = relationOffsets.get(link.crossing) ?? { x: 0, y: 0 };
+      const layout = relationLayoutRects.get(link.crossing);
+      const placedX = isFocused ? cableX : (layout?.x ?? cableX);
+      const placedY = isFocused ? cableY : (layout?.y ?? cableY);
       relationCards.push({
         id: `relation:${link.crossing}`,
         link,
         source,
-        x: cableX + offset.x,
-        y: cableY + offset.y,
+        x: placedX,
+        y: placedY,
         anchorX: cableX,
         anchorY: cableY,
-        homeX: cableX + offset.x,
-        homeY: cableY + offset.y,
+        homeX: placedX,
+        homeY: placedY,
         width: relationWidth,
         height: relationHeight,
         fixed: false,
