@@ -2074,8 +2074,12 @@ button { touch-action: manipulation; }
 /* Dentro del salchichón hay tres gestos, pero una sola figura. El nombre deja
    de traer su propia pastilla: el borde pertenece al conjunto entero. */
 .trail-step .trail-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
   min-width: 0;
-  height: 100%;
+  height: auto;
+  line-height: 1;
   border: 0;
   border-radius: 0;
   background: none;
@@ -2086,16 +2090,16 @@ button { touch-action: manipulation; }
   padding-right: 0.25rem;
 }
 
-/* Plex se posa ópticamente bajo dentro de una cápsula tan baja. El botón y su
-   área pulsable permanecen centrados; sólo la tinta del rótulo asciende dos
-   píxeles para equilibrarse con la x, que ya ocupa el centro correcto. */
+/* El rótulo comparte el centro geométrico de la cápsula con sus dos iconos. Su
+   caja de línea es propia y compacta: no hereda la interlínea editorial, cuya
+   variación desplazaría la tinta aunque la cápsula conserve su altura. */
 .trail-step .trail-label {
-  display: inline-block;
+  display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateY(-0.12rem);
+  line-height: 1;
 }
 
 /* El arrastre marca el intersticio donde caerá la parada. No colorea una
