@@ -185,6 +185,17 @@ contract PublicMCPFailsClosed {
         -- ocupar. Rechaza lo que excede el límite entero; nunca procesa un
         -- prefijo ni mantiene sesiones abandonadas indefinidamente.
 
+    @invariant BrowserOriginsCannotDriveThePublicDoor
+        -- Una petición sin Origin sigue disponible para clientes MCP nativos.
+        -- Si Origin está presente, la puerta sólo acepta su propio origen HTTPS
+        -- o uno declarado explícitamente; null y orígenes ajenos se rechazan
+        -- antes de autenticar o interpretar el cuerpo.
+
+    @invariant UnsupportedProtocolVersionsFailBeforeTheSDK
+        -- Una cabecera MCP-Protocol-Version que no pertenece al conjunto que
+        -- soporta el SDK recibe 400. La compatibilidad no consiste en ejecutar
+        -- una versión inventada como si fuese la vigente.
+
     @invariant TransportDoesNotChangeAuthority
         -- La misma credencial obtiene la misma identidad y alcances por stdio o
         -- HTTPS. Que una ruta sea alcanzable desde Internet no concede ninguna

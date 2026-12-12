@@ -62,6 +62,8 @@ export interface VeraTool {
   outputSchema?: Record<string, unknown>;
   readOnly?: boolean;
   destructive?: boolean;
+  /** Repetir exactamente los mismos argumentos produce a lo sumo el mismo efecto. */
+  idempotent?: boolean;
   run(
     args: Record<string, unknown>,
     ask: Ask,
@@ -1024,6 +1026,7 @@ export const TOOLS: readonly VeraTool[] = [
     name: 'vera_escribir',
     title: 'Escribir un cambio en Vera',
     readOnly: false,
+    idempotent: true,
     description:
       'Aplica exactamente un cambio no destructivo mediante POST /operations. Todo queda en el ' +
       'registro canónico con la identidad de la credencial y canal agent_generation. Antes de ' +
@@ -1095,6 +1098,7 @@ export const TOOLS: readonly VeraTool[] = [
     name: 'vera_editar_bloque_propio',
     title: 'Corregir un bloque propio sin pisar cambios',
     readOnly: false,
+    idempotent: true,
     description:
       'Reescribe el texto de un bloque cuya autoría vigente pertenece a esta identidad agente. ' +
       'Exige la revisión exacta entregada por vera_leer_pagina; si el bloque cambió, devuelve ' +
@@ -1149,6 +1153,7 @@ export const TOOLS: readonly VeraTool[] = [
     name: 'vera_mover_bloque_propio',
     title: 'Mover un bloque propio sin pisar cambios',
     readOnly: false,
+    idempotent: true,
     description:
       'Mueve un bloque cuya autoría vigente pertenece a esta identidad agente. Exige la revisión ' +
       'exacta entregada por vera_leer_pagina. Cambia página, padre o posición sin transferir la ' +
@@ -1189,6 +1194,7 @@ export const TOOLS: readonly VeraTool[] = [
     name: 'vera_proponer_edicion',
     title: 'Proponer una corrección sobre palabras ajenas',
     readOnly: false,
+    idempotent: true,
     description:
       'Deposita una corrección textual en la cola humana de Conexiones, sin cambiar el corpus. ' +
       'Exige el bloque y la revisión exacta que se leyeron, el texto completo propuesto y un propósito. ' +
@@ -1223,6 +1229,7 @@ export const TOOLS: readonly VeraTool[] = [
     name: 'vera_escribir_lote',
     title: 'Escribir muchos cambios de una vez',
     readOnly: false,
+    idempotent: true,
     description:
       'Aplica entre 1 y 1000 cambios no destructivos en una sola llamada y una sola transacción: ' +
       'o se aceptan todos o no se aplica ninguno. Cada cambio conserva su operación, secuencia, ' +
@@ -1288,6 +1295,7 @@ export const TOOLS: readonly VeraTool[] = [
     title: 'Descartar un subárbol o una página',
     readOnly: false,
     destructive: true,
+    idempotent: true,
     description:
       'Retira un bloque con todos sus descendientes, o una página completa cuando no se indica bloque. ' +
       'Necesita los alcances write y discard. Antes relee la página y exige la cantidad exacta de bloques ' +

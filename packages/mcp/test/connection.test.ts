@@ -140,6 +140,10 @@ describe('vera-mcp por stdio', () => {
     assert.equal(tools.find((tool) => tool.name === 'vera_resolver_entidades')?.annotations?.readOnlyHint, false);
     assert.equal(tools.find((tool) => tool.name === 'vera_descartar')?.annotations?.readOnlyHint, false);
     assert.equal(tools.find((tool) => tool.name === 'vera_descartar')?.annotations?.destructiveHint, true);
+    assert.equal(tools.find((tool) => tool.name === 'vera_escribir')?.annotations?.idempotentHint, true);
+    assert.equal(tools.find((tool) => tool.name === 'vera_escribir_lote')?.annotations?.idempotentHint, true);
+    assert.equal(tools.find((tool) => tool.name === 'vera_descartar')?.annotations?.idempotentHint, true);
+    assert.equal(tools.find((tool) => tool.name === 'vera_progreso_solicitud_bibliotecaria')?.annotations?.idempotentHint, false);
     assert.ok(
       tools
         .filter((tool) => ![

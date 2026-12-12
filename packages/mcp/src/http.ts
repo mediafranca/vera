@@ -4,6 +4,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
 
 import { connectionFrom } from './client.ts';
 import { mcpServer } from './main.ts';
@@ -11,6 +12,28 @@ import { mcpServer } from './main.ts';
 const PORT = Number(process.env.VERA_MCP_HTTP_PORT ?? '4180');
 const HOST = process.env.VERA_MCP_HTTP_HOST ?? '127.0.0.1';
 const MAX_BODY = Number(process.env.VERA_MCP_HTTP_MAX_BODY ?? String(1024 * 1024));
+
+function originAllowed(request: IncomingMessage, veraUrl: string): boolean {
+  const origin = request.headers.origin;
+  if (origin === undefined) return true;
+  if (origin === 'null') return false;
+  let canonical: string;
+  try {
+    canonical = new URL(origin).origin;
+  } catch {
+    return false;
+  }
+  const configured = new Set((process.env.VERA_MCP_ALLOWED_ORIGINS ?? '')
+    .split(',').map((one) => one.trim()).filter((one) => one !== ''));
+  configured.add(new URL(veraUrl).origin);
+  return configured.has(canonical);
+}
+
+function protocolVersionAllowed(request: IncomingMessage): boolean {
+  const version = request.headers['mcp-protocol-version'];
+  return version === undefined ||
+    (typeof version === 'string' && SUPPORTED_PROTOCOL_VERSIONS.includes(version));
+}
 
 function bearer(request: IncomingMessage): string | null {
   const authorization = request.headers.authorization;
@@ -63,10 +86,19 @@ async function handleMCP(
     answer(response, 405, { error: 'method not allowed' }, { allow: 'POST' });
     return;
   }
+  if (!originAllowed(request, veraUrl)) {
+    answer(response, 403, { error: 'origin no permitido' });
+    return;
+  }
+  if (!protocolVersionAllowed(request)) {
+    answer(response, 400, { error: 'versión MCP no compatible' });
+    return;
+  }
   const token = bearer(request);
   if (token === null) {
     answer(response, 401, { error: 'una credencial bearer válida es obligatoria' }, {
-      'www-authenticate': 'Bearer realm="vera-mcp", resource_metadata="https://vera.mediafranca.net/.well-known/oauth-protected-resource/mcp"',
+      'www-authenticate': `Bearer realm="vera-mcp", resource_metadata="${process.env.VERA_MCP_RESOURCE_METADATA ??
+        'https://vera.mediafranca.net/.well-known/oauth-protected-resource/mcp'}"`,
     });
     return;
   }

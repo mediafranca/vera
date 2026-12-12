@@ -27,6 +27,7 @@
     "preflight": "npm run upstream:check && npm run traceability:check",
     "test": "bash scripts/check-specs.test.sh && node --test scripts/context-baseline.test.mjs \"packages/*/test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit && tsc --noEmit -p packages/web",
+    "security:mcp": "node scripts/check-mcp-security.mjs",
     "build": "npm run build --workspace @vera/web",
     "build:desktop": "npm run build:desktop --workspace @vera/web && node scripts/build-desktop.mjs",
     "build:desktop:legacy": "VERA_DESKTOP_NODE_TARGET=node20 VERA_LEGACY_SQLITE=1 npm run build:desktop && node scripts/stage-macos-legacy.mjs",
