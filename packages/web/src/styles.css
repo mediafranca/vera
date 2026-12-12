@@ -102,7 +102,13 @@
 }
 
 /* Focus ring global: red de seguridad para elementos sin estilo propio. */
-:focus-visible { outline: 2px solid var(--accent, #a84a0b); outline-offset: 2px; }
+:focus-visible {
+  outline: 2px solid var(--accent, #a84a0b);
+  outline-offset: 2px;
+  scroll-margin-block: 4.5rem 1rem;
+}
+
+html { scroll-padding-block: 4.5rem 1rem; }
 
 #librarian.librarian-active .icon {
   transform-origin: center;
@@ -706,6 +712,36 @@ select {
   caret-color: var(--accent);
 }
 
+/* Un selector nativo gris rompe ambos temas y vuelve cada panel una excepción.
+   La flecha sigue siendo visual; el nombre accesible pertenece al label. */
+select {
+  box-sizing: border-box;
+  min-height: var(--form-control-height, 2.25rem);
+  padding: .4rem 2rem .4rem .65rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--form-control-radius, var(--radius-sm));
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - .9rem) 50%, calc(100% - .6rem) 50%;
+  background-size: .3rem .3rem, .3rem .3rem;
+  background-repeat: no-repeat;
+  appearance: none;
+  font: inherit;
+}
+
+button,
+select,
+input:not([type='hidden']) { min-block-size: 1.5rem; }
+
+input:is([type='checkbox'], [type='radio']) {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--text-dim);
@@ -800,7 +836,7 @@ button { touch-action: manipulation; }
 }
 
 #vera-root[data-layout='split'] {
-  grid-template-columns: calc(100vw * var(--divider)) 6px 1fr;
+  grid-template-columns: calc(100vw * var(--divider)) 24px 1fr;
 }
 
 #vera-root[data-layout='text_only'] {
@@ -930,9 +966,18 @@ button { touch-action: manipulation; }
 #search-wrap {
   flex: 1 1 auto;
   min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .45rem;
   /* El marco de referencia de la lista de resultados: se quiere del ancho del
      campo y no de la barra entera, así que cuelga de aquí y no de #bar. */
   position: relative;
+}
+
+#search-label {
+  color: var(--text-dim);
+  font: 600 .72rem/1 var(--font-ui);
 }
 
 #search {
@@ -2009,7 +2054,7 @@ button { touch-action: manipulation; }
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  height: 1.4rem;
+  min-height: 1.5rem;
   box-sizing: border-box;
   /* El borde abraza asa, nombre y eliminación como una sola unidad. `--rule`
      era demasiado tenue sobre el mapa oscuro y los tres gestos parecían piezas
@@ -2081,7 +2126,7 @@ button { touch-action: manipulation; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.2rem;
+  width: 1.5rem;
   height: 100%;
   padding: 0;
   border: 0;
@@ -5603,11 +5648,21 @@ pre.copyable-code {
 
 #divider {
   grid-area: divider;
-  background: var(--rule);
+  position: relative;
+  background: transparent;
   cursor: col-resize;
 }
 
-#divider:hover {
+#divider::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 3px);
+  width: 6px;
+  background: var(--rule);
+}
+
+#divider:is(:hover, :focus-visible)::before {
   background: var(--accent);
 }
 
@@ -5893,7 +5948,7 @@ body:has(.embedded-map-frame) {
   /* Desplegado se pone encima de la primera fila, que es de donde salió. */
   #bar.searching #search-wrap {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     position: absolute;
     left: calc(0.7rem + env(safe-area-inset-left));
     right: calc(0.7rem + env(safe-area-inset-right));
@@ -6998,6 +7053,17 @@ body.settings-open #text {
   border-block: 1px solid var(--rule);
 }
 
+.participant-search-field,
+.agent-source-finder > label,
+.media-table-tools > label {
+  display: grid;
+  gap: .3rem;
+  color: var(--text-dim);
+  font: 600 .72rem/1.2 var(--font-ui);
+}
+
+.participant-search-field > input { width: 100%; }
+
 .participant-administration :is(input, select, textarea, button),
 .participant-dialog :is(input, select, textarea, button) {
   box-sizing: border-box;
@@ -7160,7 +7226,7 @@ body.settings-open #text {
 .agent-source-title { color: var(--accent); font-weight: 600; text-decoration: none; }
 .agent-source-title:hover { text-decoration: underline; }
 .agent-source-row input { min-height: auto; }
-.agent-source-finder { position: relative; margin-block: .75rem; }
+.agent-source-finder { position: relative; display: grid; gap: .3rem; margin-block: .75rem; }
 .agent-source-finder > input { width: 100%; }
 .agent-source-offered { position: absolute; z-index: 4; inset: 100% 0 auto; display: grid; max-height: 16rem; overflow: auto; border: 1px solid var(--rule); background: var(--bg-raised); box-shadow: 0 .5rem 1.5rem color-mix(in srgb, var(--bg) 70%, transparent); }
 .agent-source-offered button { text-align: left; border: 0; border-bottom: 1px solid var(--rule); background: transparent; }
@@ -7225,7 +7291,8 @@ body.settings-open #text {
   font-family: var(--font-ui);
 }
 
-.settings-service { position: relative; }
+.settings-service { position: relative; display: inline-flex; align-items: center; }
+.settings-service-details { position: relative; }
 
 .settings-service-summary {
   display: inline-flex;
@@ -7244,7 +7311,7 @@ body.settings-open #text {
 .settings-service-summary::marker { content: ''; }
 .settings-service-summary:hover,
 .settings-service-summary:focus-visible,
-.settings-service[open] > .settings-service-summary {
+.settings-service-details[open] > .settings-service-summary {
   color: var(--text);
   background: color-mix(in srgb, var(--text) 6%, transparent);
   outline: none;
@@ -7296,7 +7363,7 @@ body.settings-open #text {
 }
 .settings-service-recheck:disabled { opacity: .55; cursor: wait; }
 
-.settings-service > .service-status-viewer {
+.settings-service-details > .service-status-viewer {
   position: absolute;
   z-index: var(--z-dropdown);
   top: calc(100% + .55rem);
@@ -8194,8 +8261,9 @@ body.settings-open #text {
   text-underline-offset: .14em;
 }
 
-.media-table-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; align-items: center; }
+.media-table-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; align-items: end; }
 .media-table-tools :is(input, select) { min-height: var(--form-control-height); }
+.media-table-tools input { width: 100%; }
 .media-table-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: .65rem; }
 .media-table { width: 100%; min-width: 78rem; border-collapse: collapse; background: var(--bg); }
 .media-table th,
@@ -14402,7 +14470,7 @@ html[data-working-slow='true']::after {
     padding: .45rem 0 0;
   }
 
-  .settings-service > .service-status-viewer {
+  .settings-service-details > .service-status-viewer {
     position: fixed;
     inset: auto .75rem max(.75rem, env(safe-area-inset-bottom));
     width: auto;

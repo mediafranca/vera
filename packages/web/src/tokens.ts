@@ -151,7 +151,7 @@ export const DEFAULT_TOKENS: DesignToken[] = [
   { name: '--bg', light: '#e6ebe9', dark: '#290a22' },
   { name: '--bg-raised', light: '#e8ebf1', dark: '#2c0c25' },
   { name: '--text', light: '#454f6e', dark: '#cde0cf96' },
-  { name: '--text-dim', light: '#636878', dark: '#a4a6969c' },
+  { name: '--text-dim', light: '#636878', dark: '#a4a696c8' },
   { name: '--rule', light: '#454f6e21', dark: '#1e01176e' },
   { name: '--accent', light: '#a84a0b', dark: '#ee895d' },
   { name: '--node-central', light: '#045591', dark: '#ec5f22' },

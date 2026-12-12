@@ -681,6 +681,7 @@ export function renderGraphD4(
   ): void => {
     let gesture: { pointer: number; dx: number; dy: number; startX: number; startY: number; moved: boolean } | null = null;
     handle.classed('d4-drag-handle', true)
+      .attr('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight')
       .on('pointerdown.d4-drag', (event: PointerEvent) => {
         if (event.button !== 0) return;
         event.stopPropagation();
@@ -709,6 +710,18 @@ export function renderGraphD4(
           window.setTimeout(() => { delete (element as HTMLElement | SVGElement).dataset['d4Dragged']; }, 0);
         }
         gesture = null;
+      })
+      .on('keydown.d4-drag', (event: KeyboardEvent) => {
+        const delta = event.shiftKey ? 48 : 12;
+        const movement = event.key === 'ArrowLeft' ? [-delta, 0]
+          : event.key === 'ArrowRight' ? [delta, 0]
+            : event.key === 'ArrowUp' ? [0, -delta]
+              : event.key === 'ArrowDown' ? [0, delta] : null;
+        if (movement === null) return;
+        event.preventDefault(); event.stopPropagation();
+        rectangle.homeX = rectangle.x = rectangle.x + movement[0]!;
+        rectangle.homeY = rectangle.y = rectangle.y + movement[1]!;
+        remember?.(); redraw();
       });
   };
 
@@ -881,6 +894,9 @@ export function renderGraphD4(
     const head = inspector.append('header');
     let drag: { pointer: number; dx: number; dy: number } | null = null;
     head.classed('d4-inspector-drag-handle', true)
+      .attr('tabindex', 0)
+      .attr('aria-label', 'Mover inspector de relación')
+      .attr('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight')
       .on('pointerdown.d4-inspector', (event: PointerEvent) => {
         if (event.button !== 0 || (event.target as Element).closest('button') !== null) return;
         event.preventDefault();
@@ -910,6 +926,23 @@ export function renderGraphD4(
         drag = null;
         rememberFrame();
         updateInspectorTether?.();
+      })
+      .on('keydown.d4-inspector', (event: KeyboardEvent) => {
+        const delta = event.shiftKey ? 40 : 10;
+        const movement = event.key === 'ArrowLeft' ? [-delta, 0]
+          : event.key === 'ArrowRight' ? [delta, 0]
+            : event.key === 'ArrowUp' ? [0, -delta]
+              : event.key === 'ArrowDown' ? [0, delta] : null;
+        if (movement === null) return;
+        event.preventDefault();
+        const containerBox = container.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        const maxLeft = Math.max(0, container.clientWidth - node.offsetWidth);
+        const maxTop = Math.max(0, container.clientHeight - 44);
+        const left = Math.max(0, Math.min(maxLeft, box.left - containerBox.left + movement[0]!));
+        const top = Math.max(0, Math.min(maxTop, box.top - containerBox.top + movement[1]!));
+        inspector.style('left', `${left}px`).style('top', `${top}px`).style('right', 'auto');
+        rememberFrame(); updateInspectorTether?.();
       });
     head.append('h2').text(title);
     head.append('button')
@@ -929,6 +962,7 @@ export function renderGraphD4(
       .attr('type', 'button')
       .attr('class', 'd4-inspector-resize')
       .attr('aria-label', 'Redimensionar relación')
+      .attr('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight')
       .text('↘');
     let sizing: {
       pointer: number;
@@ -968,6 +1002,20 @@ export function renderGraphD4(
       sizing = null;
       rememberFrame();
       updateInspectorTether?.();
+    }).on('keydown.d4-inspector-resize', (event: KeyboardEvent) => {
+      const delta = event.shiftKey ? 40 : 10;
+      const widthDelta = event.key === 'ArrowLeft' ? -delta : event.key === 'ArrowRight' ? delta : 0;
+      const heightDelta = event.key === 'ArrowUp' ? -delta : event.key === 'ArrowDown' ? delta : 0;
+      if (widthDelta === 0 && heightDelta === 0) return;
+      event.preventDefault(); event.stopPropagation();
+      const box = node.getBoundingClientRect();
+      const containerBox = container.getBoundingClientRect();
+      const left = box.left - containerBox.left;
+      const top = box.top - containerBox.top;
+      const width = Math.max(288, Math.min(container.clientWidth - left, box.width + widthDelta));
+      const height = Math.max(224, Math.min(container.clientHeight - top, box.height + heightDelta));
+      inspector.style('width', `${width}px`).style('height', `${height}px`);
+      rememberFrame(); updateInspectorTether?.();
     });
     inspector.append('p')
       .attr('class', 'd4-relation-direction')

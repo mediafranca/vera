@@ -76,6 +76,9 @@ function sourceEditor(agent: AgentAdministrationView, refresh: () => Promise<voi
   const search = document.createElement('input'); search.type = 'search';
   search.placeholder = 'buscar una página de Vera';
   search.setAttribute('aria-label', `Añadir página a ${agent.agent.name}`);
+  const searchLabel = document.createElement('label');
+  searchLabel.htmlFor = search.id = `agent-source-${agent.agent.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  searchLabel.textContent = 'Añadir página de Vera';
   const offered = document.createElement('div'); offered.className = 'agent-source-offered'; offered.hidden = true;
   const suggest = async (): Promise<void> => {
     offered.replaceChildren();
@@ -93,7 +96,7 @@ function sourceEditor(agent: AgentAdministrationView, refresh: () => Promise<voi
     offered.hidden = matches.length === 0;
   };
   search.addEventListener('input', () => { void suggest(); });
-  finder.append(search, offered);
+  finder.append(searchLabel, search, offered);
   const save = control('Guardar constitución', async () => {
     const sources = [...rows.querySelectorAll<HTMLElement>('.agent-source-row')].map((row) => ({
       page: row.dataset['page'] ?? '',

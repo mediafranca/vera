@@ -371,6 +371,9 @@ function closeSettings(): void {
   const panel = $('#tokens');
   panel.hidden = true;
   panel.innerHTML = '';
+  for (const sibling of panel.parentElement?.children ?? []) {
+    if (sibling !== panel && sibling instanceof HTMLElement) sibling.inert = false;
+  }
   document.body.classList.remove('settings-open');
 }
 
@@ -4140,10 +4143,15 @@ function drawTrail(): void {
     dropTarget = { index, side };
   };
 
-  const reorder = (from: number, target: number, side: 'before' | 'after'): void => {
+  const reorder = (from: number, target: number, side: 'before' | 'after', focusAt?: number): void => {
     workspace.trace = movedBeside(workspace.trace, from, target, side);
     saveTrace(workspace.trace);
     drawTrail();
+    if (focusAt !== undefined) {
+      requestAnimationFrame(() => trail.querySelector<HTMLButtonElement>(
+        `.trail-step[data-trace-index="${focusAt}"] .trail-grip`,
+      )?.focus());
+    }
   };
 
   for (const [index, step] of workspace.trace.entries()) {
@@ -4159,6 +4167,14 @@ function drawTrail(): void {
     grip.innerHTML = icon('more-vertical');
     grip.title = `mover ${page?.title ?? id}`;
     grip.setAttribute('aria-label', `mover ${page?.title ?? id}`);
+    grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+    grip.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const target = event.key === 'ArrowLeft' ? index - 1 : index + 1;
+      if (target < 0 || target >= workspace.trace.length) return;
+      reorder(index, target, event.key === 'ArrowLeft' ? 'before' : 'after', target);
+    });
 
     grip.addEventListener('pointerdown', (event) => {
       grip.setPointerCapture(event.pointerId);
@@ -5193,6 +5209,9 @@ function wireTheme(): void {
       onOpenActivity: () => void openActivityAdministration(true),
       onOpenDiagnostics: () => void openDiagnosticsAdministration(true),
     });
+    for (const sibling of panel.parentElement?.children ?? []) {
+      if (sibling !== panel && sibling instanceof HTMLElement) sibling.inert = true;
+    }
     document.body.classList.add('settings-open');
     // Recordar la sección entre aperturas: se vuelve a la misma que se dejó.
     panel.querySelectorAll('.settings-pill').forEach((tab) => {
@@ -5360,21 +5379,37 @@ function wireDivider(): void {
   const handle = $('#divider');
   let dragging = false;
 
+  const place = (at: number, finish = false): void => {
+    workspace.divider = Math.min(0.85, Math.max(0.15, at));
+    $('#vera-root').style.setProperty('--divider', String(workspace.divider));
+    handle.setAttribute('aria-valuenow', String(Math.round(workspace.divider * 100)));
+    if (finish) {
+      session.setDivider(workspace.divider);
+      void refreshGraph();
+    }
+  };
+
   handle.addEventListener('pointerdown', (event) => {
     dragging = true;
     handle.setPointerCapture(event.pointerId);
   });
   handle.addEventListener('pointermove', (event) => {
     if (!dragging) return;
-    const at = Math.min(0.85, Math.max(0.15, event.clientX / window.innerWidth));
-    workspace.divider = at;
-    $('#vera-root').style.setProperty('--divider', String(at));
+    place(event.clientX / window.innerWidth);
   });
   handle.addEventListener('pointerup', () => {
     dragging = false;
-    session.setDivider(workspace.divider);
-    void refreshGraph();
+    place(workspace.divider, true);
   });
+  handle.addEventListener('keydown', (event) => {
+    const next = event.key === 'Home' ? .15 : event.key === 'End' ? .85
+      : event.key === 'ArrowLeft' ? workspace.divider - .05
+        : event.key === 'ArrowRight' ? workspace.divider + .05 : null;
+    if (next === null) return;
+    event.preventDefault();
+    place(next, true);
+  });
+  place(workspace.divider);
 }
 
 // ---------------------------------------------------------------------------

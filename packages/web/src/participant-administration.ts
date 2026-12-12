@@ -95,8 +95,11 @@ export async function renderParticipantAdministration(host: HTMLElement): Promis
   const tools = document.createElement('section'); tools.className = 'participant-administration-tools';
   const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Buscar participante';
   search.setAttribute('aria-label', 'Buscar participante');
+  const searchField = document.createElement('label'); searchField.className = 'participant-search-field';
+  const searchLabel = document.createElement('span'); searchLabel.textContent = 'Buscar participantes';
+  searchField.append(searchLabel, search);
   const declare = button('', () => openDeclaration(), 'primary');
-  tools.append(search, declare);
+  tools.append(searchField, declare);
   const list = document.createElement('div'); list.className = 'participant-directory';
   directory.append(facets, tools, list);
 

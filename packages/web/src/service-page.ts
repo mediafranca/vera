@@ -107,7 +107,7 @@ export async function renderService(
   field.type = 'password';
   field.className = 'service-field';
   field.placeholder = 'pega aquí la clave de la API';
-  field.autocomplete = 'off';
+  field.autocomplete = 'new-password';
   field.hidden = true;
   const save = button('guardar');
   save.hidden = true;
