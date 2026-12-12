@@ -29,7 +29,8 @@ describe('el rastro hecho librillo', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(styles, /\.trail-step \{[\s\S]*?border: 1px solid color-mix\(in srgb, var\(--text-dim\) 58%, transparent\);/);
     assert.match(styles, /\.trail-step \.trail-pill \{[\s\S]*?border: 0;/);
-    assert.match(main, /item\.append\(grip, pill, remove\)/);
+    assert.match(main, /item\.append\(pill, remove\)/);
+    assert.doesNotMatch(main, /trail-grip/);
   });
 
   it('marca el intersticio y centra el rótulo sin depender de la interlínea editorial', () => {
@@ -44,9 +45,12 @@ describe('el rastro hecho librillo', () => {
     assert.doesNotMatch(styles, /\.trail-step \.trail-pill \{[^}]*transform:/);
   });
 
-  it('acerca el asa al título y hace visible todo truncamiento como elipsis', () => {
+  it('usa toda la cápsula para arrastrar y hace visible todo truncamiento como elipsis', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-    assert.match(styles, /\.trail-step \.trail-pill \{[\s\S]*?padding-left: max\(0px, calc\(0\.25rem - 0\.7ex\)\)/);
+    assert.match(main, /item\.draggable = true/);
+    assert.match(main, /item\.addEventListener\('pointerdown'/);
+    assert.match(main, /pill\.setAttribute\('aria-keyshortcuts', 'ArrowLeft ArrowRight'\)/);
+    assert.match(styles, /\.trail-step \{[\s\S]*?cursor: grab;[\s\S]*?touch-action: none;/);
     assert.match(styles, /\.trail-step \.trail-label \{[\s\S]*?display: block;[\s\S]*?max-width: 100%;[\s\S]*?overflow: hidden;[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;/);
   });
 });

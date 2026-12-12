@@ -4149,7 +4149,7 @@ function drawTrail(): void {
     drawTrail();
     if (focusAt !== undefined) {
       requestAnimationFrame(() => trail.querySelector<HTMLButtonElement>(
-        `.trail-step[data-trace-index="${focusAt}"] .trail-grip`,
+        `.trail-step[data-trace-index="${focusAt}"] .trail-pill`,
       )?.focus());
     }
   };
@@ -4161,41 +4161,36 @@ function drawTrail(): void {
     item.className = 'trail-step';
     item.dataset['traceIndex'] = String(index);
 
-    const grip = document.createElement('button');
-    grip.type = 'button';
-    grip.className = 'trail-grip';
-    grip.innerHTML = icon('more-vertical');
-    grip.title = `mover ${page?.title ?? id}`;
-    grip.setAttribute('aria-label', `mover ${page?.title ?? id}`);
-    grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
-    grip.addEventListener('keydown', (event) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault();
-      const target = event.key === 'ArrowLeft' ? index - 1 : index + 1;
-      if (target < 0 || target >= workspace.trace.length) return;
-      reorder(index, target, event.key === 'ArrowLeft' ? 'before' : 'after', target);
+    let touchDrag: { pointer: number; x: number; y: number; moved: boolean } | null = null;
+    let suppressOpen = false;
+    item.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' || (event.target as Element).closest('.trail-remove') !== null) return;
+      touchDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      item.setPointerCapture(event.pointerId);
     });
-
-    grip.addEventListener('pointerdown', (event) => {
-      grip.setPointerCapture(event.pointerId);
+    item.addEventListener('pointermove', (event) => {
+      if (touchDrag?.pointer !== event.pointerId) return;
+      if (!touchDrag.moved && Math.hypot(event.clientX - touchDrag.x, event.clientY - touchDrag.y) <= 4) return;
+      touchDrag.moved = true;
       item.classList.add('moving');
-    });
-    grip.addEventListener('pointermove', (event) => {
-      if (!grip.hasPointerCapture(event.pointerId)) return;
       const hit = document.elementFromPoint(event.clientX, event.clientY);
       const under = hit instanceof Element ? hit.closest<HTMLElement>('.trail-step') : null;
       if (under !== null) markDrop(under, event);
       else clearDropMark();
     });
-    grip.addEventListener('pointerup', (event) => {
-      if (!grip.hasPointerCapture(event.pointerId)) return;
-      grip.releasePointerCapture(event.pointerId);
+    item.addEventListener('pointerup', (event) => {
+      if (touchDrag?.pointer !== event.pointerId) return;
+      item.releasePointerCapture(event.pointerId);
+      const moved = touchDrag.moved;
+      touchDrag = null;
       item.classList.remove('moving');
       const destination = dropTarget;
       clearDropMark();
-      if (destination !== null) reorder(index, destination.index, destination.side);
+      suppressOpen = moved;
+      if (moved && destination !== null) reorder(index, destination.index, destination.side);
     });
-    grip.addEventListener('pointercancel', () => {
+    item.addEventListener('pointercancel', () => {
+      touchDrag = null;
       item.classList.remove('moving');
       clearDropMark();
     });
@@ -4232,11 +4227,26 @@ function drawTrail(): void {
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = id === current ? 'trail-pill here' : 'trail-pill';
+    pill.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
     const label = document.createElement('span');
     label.className = 'trail-label';
     label.textContent = page?.title ?? id;
     pill.append(label);
-    pill.addEventListener('click', () => void openPage(id));
+    pill.addEventListener('click', (event) => {
+      if (suppressOpen) {
+        suppressOpen = false;
+        event.preventDefault();
+        return;
+      }
+      void openPage(id);
+    });
+    pill.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const target = event.key === 'ArrowLeft' ? index - 1 : index + 1;
+      if (target < 0 || target >= workspace.trace.length) return;
+      reorder(index, target, event.key === 'ArrowLeft' ? 'before' : 'after', target);
+    });
     /*
      * Y desde cualquier parada, sembrar con el tramo que va de ahí hasta aquí.
      *
@@ -4262,7 +4272,7 @@ function drawTrail(): void {
       drawTrail();
     });
 
-    item.append(grip, pill, remove);
+    item.append(pill, remove);
     trail.append(item);
   }
 

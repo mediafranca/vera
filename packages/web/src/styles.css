@@ -2076,7 +2076,11 @@ button { touch-action: manipulation; }
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   overflow: visible;
   box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--bg) 55%, transparent);
+  cursor: grab;
+  touch-action: none;
 }
+
+.trail-step.moving { cursor: grabbing; }
 
 .trail-step:hover,
 .trail-step:focus-within {
@@ -2095,11 +2099,10 @@ button { touch-action: manipulation; }
   border: 0;
   border-radius: 0;
   background: none;
-  /* El asa conserva todo su blanco táctil. El título ocupa parte del aire que
-     antes se sumaba a su costado derecho: aproximadamente 0,7ex menos sin
-     superponer controles ni encoger el blanco de arrastre. */
-  padding-left: max(0px, calc(0.25rem - 0.7ex));
+  /* Toda la cápsula arrastra: ya no reserva una columna para un asa redundante. */
+  padding-left: 0.55rem;
   padding-right: 0.25rem;
+  cursor: grab;
 }
 
 /* El rótulo comparte el centro geométrico de la cápsula con sus dos iconos. Su
@@ -2137,7 +2140,6 @@ button { touch-action: manipulation; }
   opacity: 0.55;
 }
 
-.trail-grip,
 .trail-remove {
   display: inline-flex;
   align-items: center;
@@ -2148,27 +2150,16 @@ button { touch-action: manipulation; }
   border: 0;
   background: none;
   color: var(--text-dim);
-  cursor: grab;
-  touch-action: none;
-}
-
-.trail-remove {
   cursor: pointer;
 }
 
-.trail-grip .icon,
 .trail-remove .icon {
   width: 0.7rem;
   height: 0.7rem;
 }
 
-.trail-grip:hover,
 .trail-remove:hover {
   color: var(--accent);
-}
-
-.trail-grip {
-  padding-left: 0.15rem;
 }
 
 .trail-remove {
@@ -5682,13 +5673,11 @@ pre.copyable-code {
   background: var(--accent);
 }
 
-/* El mapa va a la izquierda, así que la regla que lo separa del texto es la de
-   su derecha. */
+/* El divisor dibuja la única regla entre mapa y texto. El mapa no añade otra. */
 #graph {
   grid-area: graph;
   position: relative;
   overflow: hidden;
-  border-right: 1px solid var(--rule);
 }
 
 html:has(.embedded-map-frame),

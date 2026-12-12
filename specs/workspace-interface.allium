@@ -2313,10 +2313,15 @@ surface VeraWorkspace {
         -- se señala una posición de inserción, no una pastilla receptora.
 
     @guarantee EveryTraceStepKeepsItsNameLegible
-        -- El asa de arrastre, el título y la eliminación se leen como una sola
-        -- unidad compacta. El asa queda próxima al nombre sin perder su blanco
-        -- interactivo; cuando el espacio no alcanza, el título termina en una
+        -- El título y la eliminación se leen como una sola unidad compacta. Toda
+        -- la cápsula salvo la eliminación sirve para arrastrar, por lo que no
+        -- reserva ancho para un asa redundante. El teclado conserva el mismo
+        -- reordenamiento. Cuando el espacio no alcanza, el título termina en una
         -- elipsis visible en vez de quedar cortado como si faltara contenido.
+
+    @guarantee TheSplitDividerIsTheOnlyVisibleRule
+        -- En la vista dividida, la franja arrastrable dibuja una sola regla entre
+        -- mapa y texto. El borde derecho del mapa no añade un segundo filete.
 
     @guarantee TheTraceSurvivesRefresh
         -- El rastro completo sobrevive a recargar o cerrar la interfaz. La última
