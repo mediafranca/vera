@@ -2201,10 +2201,16 @@ surface VeraWorkspace {
         -- then assigned by that same final ranking. Incoming column and ports
         -- therefore agree after one finite pass instead of chasing each other.
         --
-        -- The focus remains fixed, every page returns to the x coordinate of
-        -- its signed degree and the existing rectangle layout moves only
-        -- relation markers. Every directed relation retains its own
-        -- arrow, so ordering never erases its sense.
+        -- The focus remains fixed and a degree column that fits returns to its
+        -- semantic x rail. When exact packing would make that stack taller than
+        -- the legible frame, the rail opens into contiguous lateral bands away
+        -- from the focus: page order is preserved, cables accept the extra
+        -- length as elastic tension and deeper degrees begin beyond the whole
+        -- opened band. The bands reserve enough horizontal and vertical space
+        -- that page rectangles never overlap. The existing rectangle layout
+        -- then moves relation markers away from both pages and other labels,
+        -- and the first frame includes those final markers. Every directed
+        -- relation retains its own arrow, so relaxation never erases its sense.
 
     @guarantee D4NeverRemovesItsWayOut
         -- D4 may redraw itself while a relation opens, closes or changes, but

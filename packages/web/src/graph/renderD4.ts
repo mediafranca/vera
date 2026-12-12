@@ -209,6 +209,110 @@ export interface D4OrderingEdge {
   target: string;
 }
 
+export interface D4ColumnBox {
+  id: string;
+  width: number;
+  height: number;
+}
+
+export interface D4ColumnPosition extends D4ColumnBox {
+  column: number;
+  lane: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * Abre lateralmente una columna cuando su altura volvería ilegible el mapa.
+ *
+ * La columna sigue siendo el hogar topológico de cada página, pero deja de ser
+ * una coordenada x única. Sus páginas conservan el orden y se reparten en
+ * bandas contiguas; los cables admiten la diferencia como un resorte. Las
+ * bandas se abren alejándose del foco y reservan entre sí el blanco táctil de
+ * las relaciones, de modo que ninguna caja necesita traslaparse con otra.
+ *
+ * No es una simulación temporal: la misma entrada produce siempre el mismo
+ * mundo y, por tanto, el mapa no tiembla al terminar un arrastre de cámara.
+ */
+export function layoutD4ColumnBands(
+  input: ReadonlyMap<number, readonly D4ColumnBox[]>,
+  options: {
+    centreX: number;
+    width: number;
+    height: number;
+    columnGap: number;
+    nodeGap?: number;
+    relationClearance?: number;
+  },
+): Map<string, D4ColumnPosition> {
+  const nodeGap = options.nodeGap ?? 14;
+  const relationClearance = options.relationClearance ?? 44;
+  const maximumWidth = Math.max(0, ...[...input.values()].flat().map((node) => node.width));
+  const lanePitch = Math.max(maximumWidth + relationClearance * 2, options.columnGap * 0.55);
+  const viewportWidth = Math.max(960, options.width);
+  const viewportHeight = Math.max(640, options.height);
+
+  const partitions = new Map<number, D4ColumnBox[][]>();
+  for (const [column, nodes] of input) {
+    const total = nodes.reduce((sum, node) => sum + node.height, 0) +
+      Math.max(0, nodes.length - 1) * nodeGap;
+    const lanes = total <= viewportHeight * 1.25
+      ? 1
+      : Math.min(nodes.length, Math.max(2, Math.ceil(Math.sqrt(
+        total * viewportWidth / Math.max(1, lanePitch * viewportHeight),
+      ))));
+    const target = total / lanes;
+    const groups: D4ColumnBox[][] = [[]];
+    let extent = 0;
+    for (let index = 0; index < nodes.length; index += 1) {
+      const node = nodes[index]!;
+      const group = groups.at(-1)!;
+      const addition = node.height + (group.length === 0 ? 0 : nodeGap);
+      const remainingNodes = nodes.length - index;
+      const remainingLanes = lanes - groups.length;
+      if (group.length > 0 && groups.length < lanes && extent + addition > target &&
+          remainingNodes >= remainingLanes) {
+        groups.push([node]);
+        extent = node.height;
+      } else {
+        group.push(node);
+        extent += addition;
+      }
+    }
+    partitions.set(column, groups);
+  }
+
+  const laneOrigins = new Map<number, number>();
+  let positiveX = options.centreX + options.columnGap;
+  for (const column of [...partitions.keys()].filter((one) => one > 0).sort((a, b) => a - b)) {
+    laneOrigins.set(column, positiveX);
+    positiveX += Math.max(0, (partitions.get(column)!.length - 1) * lanePitch) + options.columnGap;
+  }
+  let negativeX = options.centreX - options.columnGap;
+  for (const column of [...partitions.keys()].filter((one) => one < 0).sort((a, b) => b - a)) {
+    laneOrigins.set(column, negativeX);
+    negativeX -= Math.max(0, (partitions.get(column)!.length - 1) * lanePitch) + options.columnGap;
+  }
+  laneOrigins.set(0, options.centreX);
+
+  const positions = new Map<string, D4ColumnPosition>();
+  for (const [column, groups] of partitions) {
+    const direction = column < 0 ? -1 : column > 0 ? 1 : 0;
+    const origin = laneOrigins.get(column) ?? options.centreX;
+    groups.forEach((nodes, lane) => {
+      const total = nodes.reduce((sum, node) => sum + node.height, 0) +
+        Math.max(0, nodes.length - 1) * nodeGap;
+      let y = (options.height - total) / 2;
+      const x = origin + direction * lane * lanePitch;
+      for (const node of nodes) {
+        positions.set(node.id, { ...node, column, lane, x, y: y + node.height / 2 });
+        y += node.height + nodeGap;
+      }
+    });
+  }
+  return positions;
+}
+
 /** Identidad declarada de una conexión, independiente de cualquier layout. */
 function d4ConnectionIdentity(link: GraphLink): string {
   return link.crossing ?? link.block ?? [
@@ -545,19 +649,18 @@ export function renderGraphD4(
   const nodeById = new Map(data.nodes.map((node) => [node.id, node]));
   for (const [column, ids] of orderedColumns) columns.set(column, ids.map((id) => nodeById.get(id)!).filter(Boolean));
 
-  // El orden ya expresa las anclas del foco (o los barridos por capas). Ahora
-  // cada columna se empaqueta exactamente: x vuelve a su grado, el foco queda
-  // clavado y ninguna simulación altera el resultado después de dibujarlo.
-  for (const [column, nodes] of columns) {
-    const total = nodes.reduce((sum, node) => sum + dims.get(node.id)!.h, 0) +
-      Math.max(0, nodes.length - 1) * nodeGap;
-    let y = (height - total) / 2;
-    for (const node of nodes) {
+  // El orden expresa las anclas del foco (o los barridos por capas). Una pila
+  // que cabe conserva la columna exacta; cuando se vuelve demasiado alta, los
+  // cables ceden como resortes y abren bandas contiguas hacia afuera. El layout
+  // sigue siendo determinista y no introduce una simulación que tiemble.
+  const elasticPositions = layoutD4ColumnBands(new Map([...columns].map(([column, nodes]) => [
+    column,
+    nodes.map((node) => {
       const dim = dims.get(node.id)!;
-      held.set(node.id, { x: centreX + column * columnGap, y: y + dim.h / 2 });
-      y += dim.h + nodeGap;
-    }
-  }
+      return { id: node.id, width: dim.w, height: dim.h };
+    }),
+  ])), { centreX, width, height, columnGap, nodeGap, relationClearance: branchHitWidth });
+  for (const [id, position] of elasticPositions) held.set(id, { x: position.x, y: position.y });
 
   // Los puertos entrantes se deciden recién ahora. `held.y` ya es el resultado
   // del mismo ranking con que se ordenó la columna, de modo que página y puerto
@@ -1482,7 +1585,12 @@ export function renderGraphD4(
     const dim = dims.get(node.id)!;
     return { left: at.x - dim.w / 2, right: at.x + dim.w / 2,
       top: at.y - dim.h / 2, bottom: at.y + dim.h / 2 };
-  });
+  }).concat(relationCards.map((relation) => ({
+    left: relation.x - relation.width / 2,
+    right: relation.x + relation.width / 2,
+    top: relation.y - relation.height / 2,
+    bottom: relation.y + relation.height / 2,
+  })));
   const frameAll = (): void => {
     if (boxes.length === 0) return;
     const left = Math.min(...boxes.map((box) => box.left));

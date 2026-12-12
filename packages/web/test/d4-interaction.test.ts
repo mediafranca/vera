@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   denseD4RelationIds,
+  layoutD4ColumnBands,
   layoutD4Rectangles,
   orderD4Columns,
   rankD4IncomingSources,
@@ -104,14 +105,14 @@ describe('interacción de D4', () => {
   it('separa páginas y puertos según la geometría interactiva, no la altura del viewport', () => {
     assert.match(renderer, /const branchHitWidth = 44/);
     assert.match(renderer, /const nodeGap = 14/);
-    assert.match(renderer, /y \+= dim\.h \+ nodeGap/);
+    assert.match(renderer, /y \+= node\.height \+ nodeGap/);
     assert.match(renderer, /const targetY = \(node: GraphNode, link: GraphLink\): number =>/);
     assert.match(renderer, /const y2 = targetY\(target, link\)/);
     assert.doesNotMatch(renderer, /const y2 = b\.y/);
   });
 
   it('encuadra redes grandes sin relegar el foco al borde superior', () => {
-    assert.match(renderer, /let y = \(height - total\) \/ 2/);
+    assert.match(renderer, /let y = \(options\.height - total\) \/ 2/);
     assert.match(renderer, /\.scaleExtent\(\[0\.025, 2\.5\]\)/);
     assert.match(renderer, /const scale = Math\.min\(1, width \/ \(right - left/);
     assert.match(renderer, /svg\.call\(zoom\.transform, framed\)/);
@@ -122,12 +123,65 @@ describe('interacción de D4', () => {
     assert.match(styles, /\.d4-branch\.editable-hover/);
   });
 
-  it('ordena las columnas antes del empaque sin una simulación de resortes', () => {
+  it('ordena las columnas y abre lateralmente sólo las pilas demasiado altas', () => {
     assert.match(renderer, /const orderedColumns = orderD4Columns/);
-    assert.match(renderer, /for \(const \[column, nodes\] of columns\)/);
-    assert.match(renderer, /held\.set\(node\.id, \{ x: centreX \+ column \* columnGap, y: y \+ dim\.h \/ 2 \}\)/);
-    assert.doesNotMatch(renderer, /for \(let pass = 0; pass < 144; pass \+= 1\)/);
-    assert.doesNotMatch(renderer, /const spring = link\.kind/);
+    assert.match(renderer, /const elasticPositions = layoutD4ColumnBands/);
+    const sparse = layoutD4ColumnBands(new Map([[1, [
+      { id: 'a', width: 320, height: 80 },
+      { id: 'b', width: 320, height: 80 },
+    ]]]), { centreX: 500, width: 1000, height: 640, columnGap: 680 });
+    assert.deepEqual(new Set([...sparse.values()].map((one) => one.x)), new Set([1180]));
+
+    const dense = layoutD4ColumnBands(new Map([[1, Array.from({ length: 24 }, (_, index) => ({
+      id: `page:${index.toString().padStart(2, '0')}`, width: 360, height: 72,
+    }))]]), { centreX: 500, width: 1000, height: 640, columnGap: 680 });
+    assert.ok(new Set([...dense.values()].map((one) => one.x)).size > 1);
+    for (const [id, position] of dense) {
+      assert.equal(position.column, 1, id);
+      assert.ok(position.x >= 1180, id);
+    }
+  });
+
+  it('mantiene las páginas separadas al romper una columna densa', () => {
+    const columns = new Map([
+      [-1, Array.from({ length: 18 }, (_, index) => ({ id: `in:${index}`, width: 380, height: 64 + index % 3 * 20 }))],
+      [0, [{ id: 'focus', width: 380, height: 160 }]],
+      [1, Array.from({ length: 20 }, (_, index) => ({ id: `out:${index}`, width: 380, height: 72 }))],
+      [2, Array.from({ length: 8 }, (_, index) => ({ id: `far:${index}`, width: 380, height: 72 }))],
+    ]);
+    for (const [width, height] of [[960, 640], [1180, 760], [1600, 900]] as const) {
+      const first = layoutD4ColumnBands(columns, { centreX: width / 2, width, height, columnGap: 680 });
+      const second = layoutD4ColumnBands(columns, { centreX: width / 2, width, height, columnGap: 680 });
+      assert.deepEqual(first, second, `el layout deriva a ${width}×${height}`);
+      const positions = [...first.values()];
+      for (let left = 0; left < positions.length; left += 1) {
+        for (let right = left + 1; right < positions.length; right += 1) {
+          const a = positions[left]!;
+          const b = positions[right]!;
+          const overlapX = (a.width + b.width) / 2 + 44 - Math.abs(a.x - b.x);
+          const overlapY = (a.height + b.height) / 2 + 14 - Math.abs(a.y - b.y);
+          assert.ok(overlapX <= 0 || overlapY <= 0,
+            `${a.id} y ${b.id} colisionan a ${width}×${height}`);
+        }
+      }
+    }
+  });
+
+  it('cambia altura ilegible por ancho útil sin reducir más el encuadre', () => {
+    const nodes = Array.from({ length: 48 }, (_, index) => ({
+      id: `source:${index}`, width: 380, height: 72,
+    }));
+    const positions = [...layoutD4ColumnBands(new Map([[-1, nodes]]), {
+      centreX: 500, width: 1000, height: 640, columnGap: 680,
+    }).values()];
+    const left = Math.min(...positions.map((one) => one.x - one.width / 2));
+    const right = Math.max(...positions.map((one) => one.x + one.width / 2));
+    const top = Math.min(...positions.map((one) => one.y - one.height / 2));
+    const bottom = Math.max(...positions.map((one) => one.y + one.height / 2));
+    const adaptiveScale = Math.min(1, 1000 / (right - left + 144), 640 / (bottom - top + 144));
+    const oldHeight = nodes.reduce((sum, node) => sum + node.height, 0) + (nodes.length - 1) * 14;
+    const stackedScale = Math.min(1, 1000 / (380 + 144), 640 / (oldHeight + 144));
+    assert.ok(adaptiveScale > stackedScale * 2, `${adaptiveScale} no mejora ${stackedScale}`);
   });
 
   it('hace monótono el anillo inmediato según los puertos del foco', () => {
@@ -172,7 +226,7 @@ describe('interacción de D4', () => {
 
   it('asigna los puertos entrantes sólo después del orden y el empaque final', () => {
     const ordering = renderer.indexOf('const orderedColumns = orderD4Columns');
-    const packing = renderer.indexOf('for (const [column, nodes] of columns)', ordering);
+    const packing = renderer.indexOf('const elasticPositions = layoutD4ColumnBands', ordering);
     const targetOffset = renderer.indexOf('const targetOffset =', packing);
     assert.ok(ordering >= 0 && packing > ordering && targetOffset > packing);
     assert.match(renderer.slice(targetOffset, renderer.indexOf('const relationCards', targetOffset)),
