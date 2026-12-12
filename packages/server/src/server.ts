@@ -79,6 +79,7 @@ import {
   mediaByHash,
   mediaReferences,
   openStore,
+  operationAuthorization,
   placeRecording,
   recordOperation,
   recordMedia,
@@ -99,6 +100,7 @@ import {
   spokenOriginsOnPage,
   workspaceOf,
   type Store,
+  type OperationAuthorization,
 } from '@vera/store';
 import {
   composeBooklet, composePaper, toPdf,
@@ -633,6 +635,33 @@ interface Submitter {
   participant: ParticipantId;
   channel: ContributionChannel | null;
   credential: Credential | null;
+}
+
+/**
+ * Congela la concesión que abrió la puerta, sin confundirla con la mano que
+ * firma. No contiene el secreto. Si la credencial nació de OAuth, conserva
+ * además el cliente y la concesión concretos que existían en ese instante.
+ */
+function authorizationForCredential(
+  store: Store,
+  credential: Credential | null,
+): OperationAuthorization | null {
+  if (credential === null) return null;
+  const oauth = store.db.prepare(`SELECT g.id AS grant_id,c.id AS client_id,c.name AS client_name
+    FROM oauth_grants g JOIN oauth_clients c ON c.id=g.client_id
+    WHERE g.credential_id=? LIMIT 1`).get(credential.id) as {
+      grant_id: string; client_id: string; client_name: string;
+    } | undefined;
+  return {
+    credentialId: credential.id,
+    credentialLabel: credential.label,
+    scopes: [...credential.scopes],
+    authorizedBy: credential.issuedBy,
+    oauthGrantId: oauth?.grant_id ?? null,
+    oauthClientId: oauth?.client_id ?? null,
+    oauthClientName: oauth?.client_name ?? null,
+    recordedAt: Date.now(),
+  };
 }
 
 /**
@@ -1555,9 +1584,10 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     }
 
     if (applied.length === 0) return null;
+    const authorization = authorizationForCredential(store, credential);
     store.db.exec('BEGIN');
     try {
-      for (const operation of applied) recordOperation(store, trial, operation);
+      for (const operation of applied) recordOperation(store, trial, operation, authorization);
       store.db.exec('COMMIT');
       graph = trial;
       return null;
@@ -3979,7 +4009,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
       store.db.exec('BEGIN');
       try {
-        for (const operation of applied) recordOperation(store, trial, operation);
+        const authorization = authorizationForCredential(
+          store,
+          who.credential === null ? null : credentialById(store, who.credential),
+        );
+        for (const operation of applied) recordOperation(store, trial, operation, authorization);
         mutateCatalogue();
         store.db.exec('COMMIT');
         if (applied.length > 0) graph = trial;
@@ -4225,7 +4259,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       }
       store.db.exec('BEGIN');
       try {
-        for (const operation of applied) recordOperation(store, trial, operation);
+        const authorization = authorizationForCredential(
+          store,
+          who.credential === null ? null : credentialById(store, who.credential),
+        );
+        for (const operation of applied) recordOperation(store, trial, operation, authorization);
         store.db.exec('COMMIT');
         graph = trial;
       } catch (error) {
@@ -5250,7 +5288,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
         store.db.exec('BEGIN');
         try {
-          for (const operation of applied) recordOperation(store, trial, operation);
+          const authorization = authorizationForCredential(store, submitter?.credential ?? null);
+          for (const operation of applied) recordOperation(store, trial, operation, authorization);
           store.db.exec('COMMIT');
           graph = trial;
         } catch (error) {
@@ -5444,7 +5483,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const sharedPageSavepoint = `shared_page_${outcome.operation.sequence}`;
         if (createsSharedPage) store.db.exec(`SAVEPOINT ${sharedPageSavepoint}`);
         try {
-          recordOperation(store, graph, outcome.operation);
+          const authorization = authorizationForCredential(store, who.credential);
+          recordOperation(store, graph, outcome.operation, authorization);
           if (createsSharedPage) {
             includeManualPage(store, scopedParticipant, publicScopedSpace, outcome.subjectId);
             store.db.exec(`RELEASE ${sharedPageSavepoint}`);
@@ -5499,7 +5539,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               ...(who.channel === null ? {} : { channel: who.channel }),
               change: { kind: 'set_property', page: born, propertyKey: key, propertyValue: value },
             });
-            if (stamped.status === 'applied') recordOperation(store, graph, stamped.operation);
+            if (stamped.status === 'applied') {
+              recordOperation(store, graph, stamped.operation, authorizationForCredential(store, who.credential));
+            }
           };
           mark(names.kind, fence.kind, 1);
           if (fence.source !== null) mark(BIBLIOGRAPHY_NAMES.source, fence.source, 2);
@@ -8831,7 +8873,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               originalName: extractionAsset.filename,
             });
           }
-          for (const operation of applied) recordOperation(store, trial, operation);
+          const authorization = authorizationForCredential(store, submitter.credential);
+          for (const operation of applied) recordOperation(store, trial, operation, authorization);
           if (publicSharedImport && publicScopedSpace !== null) {
             includeManualPage(store, submitter.participant, publicScopedSpace, page);
           }
@@ -9967,10 +10010,31 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             sourceKind: NonNullable<ContributionLineage['sourceKind']> | null;
             sourceReference: string | null;
           };
+          authorization: {
+            credentialId: string;
+            credentialLabel: string;
+            scopes: string[];
+            authorizedBy: string;
+            authorizedByName: string;
+            oauthGrantId: string | null;
+            oauthClientId: string | null;
+            oauthClientName: string | null;
+            recordedAt: number;
+          } | null;
           what: string;
           content: string | null;
         }[] = [];
         const blockOperations: Operation[] = [];
+        const authorizationView = (operationId: string) => {
+          if (publicAccess) return null;
+          const authorization = operationAuthorization(store, operationId);
+          if (authorization === null) return null;
+          return {
+            ...authorization,
+            authorizedByName:
+              graph.participant(authorization.authorizedBy)?.name ?? authorization.authorizedBy,
+          };
+        };
         for (const one of log) {
           const change = one.submission.change;
           const mine =
@@ -9999,6 +10063,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               sourceKind: one.submission.lineage.sourceKind ?? null,
               sourceReference: one.submission.lineage.sourceReference ?? null,
             },
+            authorization: authorizationView(one.id),
             what:
               change.kind === 'create_block'
                 ? 'nació'
@@ -10041,6 +10106,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
                 sourceKind: prior.submission.lineage.sourceKind ?? null,
                 sourceReference: prior.submission.lineage.sourceReference ?? null,
               },
+              authorization: null,
               what: 'al publicarse',
               content: change.kind === 'create_block' || change.kind === 'edit_block'
                 ? change.content

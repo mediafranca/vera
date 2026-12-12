@@ -11303,7 +11303,8 @@ html[data-working-slow='true']::after {
 }
 
 .history-origin a,
-.history-provenance a { color: var(--accent); }
+.history-provenance a,
+.history-authorization a { color: var(--accent); }
 
 .history-states {
   min-height: 0;
@@ -11366,6 +11367,13 @@ html[data-working-slow='true']::after {
   margin-top: 0.22rem;
   color: var(--text-dim);
   font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.history-authorization {
+  margin-top: 0.22rem;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
   line-height: 1.35;
 }
 

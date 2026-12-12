@@ -155,6 +155,44 @@ describe('credenciales', () => {
     assert.deepEqual(reduced.json['scopes'], ['read']);
   });
 
+  it('cada escritura conserva la concesión que la admitió aunque después cambie', async () => {
+    const issued = await call('/agents/credentials', {
+      method: 'POST',
+      body: { participant: COTITO, scopes: ['read', 'write'], label: 'dictado mediado' },
+    });
+    const id = String(issued.json['id']);
+    const secret = String(issued.json['secret']);
+    const page = await makePage('Autorización histórica');
+    const written = await submit({
+      kind: 'create_block', page, parent: null, position: 0, content: 'Herbert por Cotito',
+    }, { secret });
+    assert.equal(written.status, 201, JSON.stringify(written.json));
+
+    assert.equal((await call(`/agents/credentials/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: { label: 'nombre posterior', scopes: ['read'] },
+    })).status, 200);
+    assert.equal((await call(`/agents/credentials/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST',
+    })).status, 200);
+
+    const history = await call(`/blocks/${encodeURIComponent(String(written.json['subjectId']))}/history`);
+    assert.equal(history.status, 200, JSON.stringify(history.json));
+    const state = (history.json['states'] as Array<Record<string, unknown>>)[0];
+    const authorization = state?.['authorization'] as Record<string, unknown>;
+    assert.deepEqual(authorization, {
+      credentialId: id,
+      credentialLabel: 'dictado mediado',
+      scopes: ['read', 'write'],
+      authorizedBy: OWNER,
+      authorizedByName: 'Dueña',
+      oauthGrantId: null,
+      oauthClientId: null,
+      oauthClientName: null,
+      recordedAt: authorization['recordedAt'],
+    });
+    assert.equal(typeof authorization['recordedAt'], 'number');
+  });
+
   it('discard no se concede sin write ni se deja una credencial vacía', async () => {
     const issued = await call('/agents/credentials', {
       method: 'POST',

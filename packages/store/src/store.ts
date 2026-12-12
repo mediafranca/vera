@@ -45,6 +45,18 @@ export interface OpenOptions {
   graphId?: string;
 }
 
+/** Instantánea no secreta de por qué una operación fue admitida. */
+export interface OperationAuthorization {
+  credentialId: string;
+  credentialLabel: string;
+  scopes: string[];
+  authorizedBy: string;
+  oauthGrantId: string | null;
+  oauthClientId: string | null;
+  oauthClientName: string | null;
+  recordedAt: number;
+}
+
 /**
  * Columnas que llegaron después de que hubiera bases en uso.
  *
@@ -133,7 +145,12 @@ export function saveParticipant(
  * que dejó en el estado materializado. Todo ocurre en una transacción: una
  * operación aplica entera o no aparece.
  */
-export function recordOperation(store: Store, graph: VeraGraph, operation: Operation): void {
+export function recordOperation(
+  store: Store,
+  graph: VeraGraph,
+  operation: Operation,
+  authorization: OperationAuthorization | null = null,
+): void {
   const { db } = store;
   // SAVEPOINT y no BEGIN: así una importación en lote puede envolver miles de
   // operaciones en una sola transacción exterior sin que esta anide mal.
@@ -167,6 +184,23 @@ export function recordOperation(store: Store, graph: VeraGraph, operation: Opera
       submission.submittedAt,
       operation.appliedAt,
     );
+
+    if (authorization !== null) {
+      db.prepare(`INSERT INTO operation_authorizations (
+        operation_id,credential_id,credential_label,scopes,authorized_by,
+        oauth_grant_id,oauth_client_id,oauth_client_name,recorded_at
+      ) VALUES (?,?,?,?,?,?,?,?,?)`).run(
+        operation.id,
+        authorization.credentialId,
+        authorization.credentialLabel,
+        [...new Set(authorization.scopes)].sort().join(','),
+        authorization.authorizedBy,
+        authorization.oauthGrantId,
+        authorization.oauthClientId,
+        authorization.oauthClientName,
+        authorization.recordedAt,
+      );
+    }
 
     db.prepare('UPDATE change_logs SET last_sequence = ? WHERE graph_id = ?').run(
       operation.sequence,
@@ -212,6 +246,31 @@ export function recordOperation(store: Store, graph: VeraGraph, operation: Opera
     db.exec(`RELEASE ${savepoint}`);
     throw error;
   }
+}
+
+/** Lee el recibo tal como quedó al aplicar la operación. */
+export function operationAuthorization(
+  store: Store,
+  operation: string,
+): OperationAuthorization | null {
+  const row = store.db.prepare(`SELECT credential_id,credential_label,scopes,authorized_by,
+      oauth_grant_id,oauth_client_id,oauth_client_name,recorded_at
+    FROM operation_authorizations WHERE operation_id=?`).get(operation) as {
+      credential_id: string; credential_label: string; scopes: string; authorized_by: string;
+      oauth_grant_id: string | null; oauth_client_id: string | null;
+      oauth_client_name: string | null; recorded_at: number;
+    } | undefined;
+  if (row === undefined) return null;
+  return {
+    credentialId: row.credential_id,
+    credentialLabel: row.credential_label,
+    scopes: row.scopes.split(',').filter(Boolean),
+    authorizedBy: row.authorized_by,
+    oauthGrantId: row.oauth_grant_id,
+    oauthClientId: row.oauth_client_id,
+    oauthClientName: row.oauth_client_name,
+    recordedAt: row.recorded_at,
+  };
 }
 
 /**

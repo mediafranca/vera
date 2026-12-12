@@ -483,6 +483,17 @@ export interface BlockState {
     sourceKind: 'conversation' | 'recording' | 'page' | 'block' | 'document' | 'external' | null;
     sourceReference: string | null;
   };
+  authorization: {
+    credentialId: string;
+    credentialLabel: string;
+    scopes: string[];
+    authorizedBy: string;
+    authorizedByName: string;
+    oauthGrantId: string | null;
+    oauthClientId: string | null;
+    oauthClientName: string | null;
+    recordedAt: number;
+  } | null;
   what: string;
   content: string | null;
 }
