@@ -391,7 +391,7 @@ describe('conectar una IA es un solo acto', () => {
 
     const operations = (await call('/ops')).json as unknown as Array<Record<string, unknown>>;
     const imported = operations.filter((one) =>
-      String(one['subjectId'] ?? '').startsWith(String(captured.json['block'])),
+      one['subjectId'] === captured.json['page'] || one['subjectId'] === captured.json['block'],
     );
     assert.ok(imported.length >= 3);
     assert.ok(imported.every((one) => one['authoredBy'] === OWNER));
