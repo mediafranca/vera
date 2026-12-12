@@ -14,6 +14,8 @@ describe('contrato transversal de accesibilidad', () => {
     assert.match(html, /<label id="search-label" for="search"/);
     assert.match(html, /id="divider"[^>]+aria-valuemin="15"[^>]+aria-valuemax="85"[^>]+aria-valuenow="50"/);
     assert.match(main, /handle\.setAttribute\('aria-valuenow'/);
+    assert.match(styles, /#divider::before\s*\{/);
+    assert.doesNotMatch(styles.match(/#graph\s*\{[^}]*\}/s)?.[0] ?? '', /border-right/);
   });
 
   it('ofrece teclado donde también ofrece arrastre', () => {
