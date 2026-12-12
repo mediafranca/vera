@@ -90,6 +90,7 @@ contract AgentCredentialing {
     issue: (owner: core/Participant, agent: core/Participant, scopes: Set<Scope>) -> AccessToken
     rescope: (owner: core/Participant, token: AccessToken, scopes: Set<Scope>) -> AccessToken
     revoke: (owner: core/Participant, token: AccessToken) -> AccessToken
+    authorization: (operation: core/Operation) -> OperationAuthorization?
 
     @invariant SovereignOwnerCredentials
         -- Only the instance's founding human owner issues or withdraws a
@@ -134,6 +135,17 @@ contract AgentCredentialing {
         -- Una credencial de captura no se convierte en una llave MCP ni mezcla
         -- capture con read, write o discard. Su identidad y su puerta reducida
         -- son parte de la misma garantía.
+
+    @invariant AuthorizationAndAuthorshipRemainSeparate
+        -- Cada operación admitida mediante credencial conserva un recibo de la
+        -- concesión concreta que abrió la puerta. El recibo explica por qué la
+        -- escritura pudo entrar; nunca sustituye la mano, el canal ni el linaje
+        -- autoral que explican cómo se formaron las palabras.
+
+    @invariant AuthorizationHistoryDoesNotDrift
+        -- Renombrar, reducir o revocar una credencial no reescribe sus actos
+        -- anteriores. Alias, alcances, concedente y cliente OAuth se congelan al
+        -- aplicar cada operación y permanecen legibles sin conservar el secreto.
 }
 
 ------------------------------------------------------------
@@ -147,7 +159,7 @@ contract AgentCredentialing {
 -- Discarding is separate from writing because it is the one act the graph cannot
 -- show you afterwards. Everything else leaves the previous state legible in the
 -- log; a removal leaves an absence.
-enum Scope { read | write | discard }
+enum Scope { read | write | discard | capture }
 
 enum CredentialStatus { active | revoked }
 
@@ -183,6 +195,18 @@ entity AccessToken {
     expires_at: Timestamp?
     revoked_at: Timestamp?
     last_used_at: Timestamp?
+}
+
+-- Recibo operacional, separado del registro autoral y sin material secreto.
+entity OperationAuthorization {
+    operation: core/Operation
+    credential: AccessToken
+    credential_label: String
+    scopes: Set<Scope>
+    authorized_by: core/Participant
+    oauth_grant: String?
+    oauth_client: String?
+    recorded_at: Timestamp
 }
 
 -- Whose hand produced the text a block currently holds.

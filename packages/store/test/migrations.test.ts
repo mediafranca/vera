@@ -92,6 +92,9 @@ describe('migraciones', () => {
     assert.equal(version(store.db), SCHEMA_VERSION);
     const proposalColumns = store.db.prepare('PRAGMA table_info(agent_operation_proposals)').all() as Array<{ name: string }>;
     assert.ok(proposalColumns.some((column) => column.name === 'decided_changes_json'));
+    const authorizationColumns = store.db.prepare('PRAGMA table_info(operation_authorizations)').all() as Array<{ name: string }>;
+    assert.ok(authorizationColumns.some((column) => column.name === 'credential_label'));
+    assert.ok(authorizationColumns.some((column) => column.name === 'oauth_client_name'));
     store.close();
   });
 

@@ -3754,6 +3754,25 @@ async function showHistory(
     }
     if (state.route !== null) provenance.append(` · Vía: ${state.route}`);
     line.append(provenance);
+    if (state.authorization !== null) {
+      const authorization = document.createElement('div');
+      authorization.className = 'history-authorization';
+      authorization.append(
+        `Autorización: «${state.authorization.credentialLabel}» · concedida por `,
+      );
+      const authorizer = document.createElement('a');
+      authorizer.href = participantProfilePath(state.authorization.authorizedBy);
+      authorizer.textContent = state.authorization.authorizedByName;
+      authorizer.title = `Ver el perfil de ${state.authorization.authorizedByName}`;
+      authorization.append(
+        authorizer,
+        ` · alcances ${state.authorization.scopes.join(', ')}`,
+      );
+      if (state.authorization.oauthClientName !== null) {
+        authorization.append(` · OAuth: ${state.authorization.oauthClientName}`);
+      }
+      line.append(authorization);
+    }
     const audit = document.createElement('details');
     audit.className = 'history-audit';
     const auditLabel = document.createElement('summary');

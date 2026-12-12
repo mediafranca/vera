@@ -2079,6 +2079,24 @@ const addMcpOAuth: Migration = {
   },
 };
 
+/** 58 — recibo inmutable de la autorización que permitió cada escritura. */
+const addOperationAuthorizations: Migration = {
+  version: 58,
+  name: 'procedencia de autorización operacional',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS operation_authorizations (
+      operation_id TEXT PRIMARY KEY REFERENCES operations(id) ON DELETE CASCADE,
+      credential_id TEXT NOT NULL,credential_label TEXT NOT NULL,scopes TEXT NOT NULL,
+      authorized_by TEXT NOT NULL REFERENCES participants(id),oauth_grant_id TEXT,
+      oauth_client_id TEXT,oauth_client_name TEXT,recorded_at INTEGER NOT NULL,
+      CHECK ((oauth_grant_id IS NULL) = (oauth_client_id IS NULL)),
+      CHECK ((oauth_grant_id IS NULL) = (oauth_client_name IS NULL))
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS operation_authorizations_by_credential
+      ON operation_authorizations(credential_id,recorded_at)`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2137,6 +2155,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addFederationProposalOutbox,
   bindFederatedHumanIdentity,
   addMcpOAuth,
+  addOperationAuthorizations,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

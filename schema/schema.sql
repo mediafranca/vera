@@ -945,6 +945,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS operations_origin ON operations (graph_id, ori
 -- invariant OperationSequenceIsUniqueWithinLog
 CREATE UNIQUE INDEX IF NOT EXISTS operations_sequence ON operations (graph_id, sequence);
 
+-- La autorización operacional no es autoría. Este recibo conserva qué
+-- credencial permitió una escritura, con los alcances y nombres que tenía en
+-- ese instante, aunque después se renombre, reduzca o revoque.
+CREATE TABLE IF NOT EXISTS operation_authorizations (
+    operation_id       TEXT PRIMARY KEY REFERENCES operations (id) ON DELETE CASCADE,
+    credential_id      TEXT NOT NULL,
+    credential_label   TEXT NOT NULL,
+    scopes             TEXT NOT NULL,
+    authorized_by      TEXT NOT NULL REFERENCES participants (id),
+    oauth_grant_id     TEXT,
+    oauth_client_id    TEXT,
+    oauth_client_name  TEXT,
+    recorded_at        INTEGER NOT NULL,
+    CHECK ((oauth_grant_id IS NULL) = (oauth_client_id IS NULL)),
+    CHECK ((oauth_grant_id IS NULL) = (oauth_client_name IS NULL))
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS operation_authorizations_by_credential
+    ON operation_authorizations (credential_id, recorded_at);
+
 CREATE TABLE IF NOT EXISTS revisions (
     id              TEXT PRIMARY KEY,
     operation_id    TEXT NOT NULL UNIQUE REFERENCES operations (id),
