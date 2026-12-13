@@ -1,6 +1,6 @@
 {
   "name": "vera",
-  "version": "0.10.32",
+  "version": "0.10.33",
   "private": true,
   "type": "module",
   "description": "Biblioteca soberana: corpus versionado, editable, replicable y auditable",
@@ -66,7 +66,7 @@
     "@electron/asar": "4.1.1",
     "@types/node": "^24.0.0",
     "electron": "^44.1.1",
-    "electron-builder": "27.0.0-alpha.3",
+    "electron-builder": "27.0.0-alpha.17",
     "esbuild": "^0.28.2",
     "fast-check": "^4.1.1",
     "typescript": "^5.9.0"
@@ -172,7 +172,8 @@
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
-    }
+    },
+    "electronUpdaterCompatibility": ">=6"
   },
   "dependencies": {
     "@napi-rs/canvas": "0.1.80",
