@@ -99,7 +99,7 @@ jobs:
       - name: Construir instalador y portable sin firmar
         if: steps.sign-check.outputs.signed == 'false'
         shell: pwsh
-        run: npm run pack:windows -- --publish never
+        run: npm run pack:windows -- --publish never -c.updateManifest=false
 
       - name: Verificar cierre de dependencias nativas
         run: npm run verify:desktop-package
@@ -187,7 +187,7 @@ jobs:
         if: steps.sign-check.outputs.signed == 'false'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npm run pack:mac -- --publish never -c.mac.notarize=false
+        run: npm run pack:mac -- --publish never -c.mac.notarize=false -c.updateManifest=false
 
       - name: Verificar cierre de dependencias nativas
         run: npm run verify:desktop-package
