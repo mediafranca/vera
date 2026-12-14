@@ -717,8 +717,15 @@ export function renderGraph(
       if (representation === 'node') {
         node.select<SVGTextElement>('text.node-title').attr('display', (n) => n.id === d.id ? null : 'none');
         node.select<SVGCircleElement>('circle.node-symbol')
-          .attr('stroke', (n) => n.id === d.id ? colors.hoverAccent : 'none')
-          .attr('stroke-width', (n) => n.id === d.id ? 1.6 : 0)
+          .attr('stroke', (n) => {
+            if (n.id === d.id) return colors.hoverAccent;
+            const role = relation.get(n.id);
+            if (role === 'out') return colors.linkOut;
+            if (role === 'in') return colors.linkIn;
+            if (role === 'both') return colors.hoverAccent;
+            return 'none';
+          })
+          .attr('stroke-width', (n) => connected.has(n.id) ? 1.6 : 0)
           .attr('fill', (n) => {
             let color = fills.get(n.id) ?? colors.textNormal;
             if (n.id === d.id) color = colors.hoverAccent;

@@ -1001,8 +1001,16 @@ export function renderGraph3D(
       if (d.sphere !== null) {
         d.sphere.setAttribute('r', radius.toFixed(1));
         d.sphere.setAttribute('fill', cloudFill(fill));
-        const outlined = d.node.id === hovered || d.node.id === focused;
-        d.sphere.setAttribute('stroke', outlined ? colors.accent : 'none');
+        const outlined = hovered !== null && lit.has(d.node.id);
+        const role = relation.get(d.node.id);
+        const outline = d.node.id === hovered || d.node.id === focused || role === 'both'
+          ? colors.accent
+          : role === 'out'
+            ? colors.linkOut
+            : role === 'in'
+              ? colors.linkIn
+              : 'none';
+        d.sphere.setAttribute('stroke', outlined ? outline : 'none');
         d.sphere.setAttribute('stroke-width', outlined ? '1.6' : '0');
       }
 
