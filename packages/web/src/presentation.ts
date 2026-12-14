@@ -9,6 +9,7 @@ import { renderMermaid } from './mermaid.ts';
 import {
   DEFAULT_PRESENTATION_STYLESHEET,
   presentationThemeTitle,
+  isPresentationStylesheetPage,
   scopedPresentationStylesheet,
   stylesheetSource,
   validateStylesheetSource,
@@ -94,6 +95,12 @@ async function loadStylesheet(title: string): Promise<{ css: string; warning: st
   const cacheKey = `${STYLE_CACHE_PREFIX}${title}`;
   try {
     const page = await api.page(title, 4_000);
+    if (!isPresentationStylesheetPage(page)) {
+      return {
+        css: localStorage.getItem(cacheKey) ?? '',
+        warning: `${title}: no está declarada como página especial de configuración; se conserva la última versión válida`,
+      };
+    }
     const source = stylesheetSource(page);
     const validation = validateStylesheetSource(source);
     if (!validation.valid) {

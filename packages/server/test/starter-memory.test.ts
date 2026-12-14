@@ -154,7 +154,12 @@ describe('memoria inicial distribuida', () => {
       readPropertyDeclarations(declared('VERA: Propiedades')).find((one) => one.name === 'autor')?.range,
       ['Persona'],
     );
-    assert.equal(readObjectDeclarations(declared('VERA: Objetos')).length, STARTER_OBJECT_DEFINITIONS.length);
+    const properties = readPropertyDeclarations(declared('VERA: Propiedades'));
+    const objects = readObjectDeclarations(declared('VERA: Objetos'));
+    assert.deepEqual(properties.find((one) => one.name === 'tema')?.range, []);
+    assert.equal(objects.length, STARTER_OBJECT_DEFINITIONS.length);
+    assert.equal(objects.some((one) => one.name === 'Hoja de estilo'), false,
+      'la configuración editable no pertenece a la ontología bibliotecaria');
     assert.equal(readRelationDeclarations(declared('VERA: Relaciones')).length, STARTER_RELATION_DEFINITIONS.length);
     assert.equal(
       readObjectDeclarations(declared('VERA: Objetos')).find((one) => one.name === 'Bitácora')?.role,

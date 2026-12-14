@@ -82,7 +82,7 @@ export const STARTER_PROPERTY_DEFINITIONS: readonly StarterPropertyDefinition[] 
   { id: 'service', name: 'servicio', field: 'una de', says: 'con qué servicio externo habla una página de servicio' },
   { id: 'library', name: 'biblioteca', field: 'texto', says: 'con qué biblioteca o cuenta de ese servicio' },
   { id: 'collections', name: 'colecciones', field: 'texto', many: true, says: 'qué colecciones del servicio se sincronizan' },
-  { id: 'theme', name: 'tema', field: 'enlace', range: ['Hoja de estilo'], says: 'hoja de estilo gobernada que aplica una presentación' },
+  { id: 'theme', name: 'tema', field: 'enlace', says: 'página especial de configuración que aplica una presentación' },
   { id: 'epistemic-role', name: 'rol epistémico', field: 'una de', values: ['fuente', 'testimonio', 'análisis', 'síntesis', 'pregunta', 'afirmación'], says: 'función principal que cumple una página en el conocimiento' },
   { id: 'argument-maturity', name: 'madurez argumental', field: 'una de', values: ['contexto', 'estructura', 'composición', 'validación', 'argumento'], says: 'hasta dónde ha madurado un argumento; el último valor lo declara publicable' },
 ];
@@ -102,7 +102,6 @@ export const STARTER_OBJECT_DEFINITIONS: readonly StarterObjectDefinition[] = [
   { id: 'daily-log', name: 'Bitácora', properties: ['fecha'], role: 'day', says: 'un día; su título es su identidad' },
   { id: 'special-page', name: 'Página especial', says: 'una página que Vera lee para gobernarse' },
   { id: 'service', name: 'Servicio', properties: ['servicio', 'biblioteca', 'colecciones'], says: 'una conexión con algo de fuera' },
-  { id: 'stylesheet', name: 'Hoja de estilo', properties: ['concepto', 'idioma'], says: 'una página cuyo CSS es fuente versionada y confinada de apariencia' },
   { id: 'work', name: 'Obra', properties: ['estado', 'concepto', 'url'], says: 'un horizonte duradero que reúne proyectos y otras piezas relacionadas' },
   { id: 'argument', name: 'Argumento', properties: ['tema', 'madurez argumental', 'estado'], says: 'una posición construida mediante paradas y conectivas, legible como texto y como recorrido sobre el mapa' },
 ];
