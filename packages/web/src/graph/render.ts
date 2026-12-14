@@ -67,9 +67,23 @@ const FONT_MAX = 18;
 const BLOCKS_MIN = 1;
 const BLOCKS_MAX = 100;
 
-/** Radio cuyo área representa el número de bloques, con blancos aún pulsables. */
-export function planarNodeRadius(blockCount = 1): number {
-  return Math.min(24, Math.max(5, Math.sqrt(Math.max(1, blockCount)) * 2.2));
+/** El percentil alto da contraste sin dejar que una página enorme aplaste al resto. */
+export function graphSizeReference(nodes: Pick<GraphNode, 'blockCount'>[]): number {
+  const counts = nodes.map((node) => Math.max(1, node.blockCount ?? 1)).sort((a, b) => a - b);
+  if (counts.length === 0) return 1;
+  return counts[Math.floor((counts.length - 1) * 0.9)] ?? 1;
+}
+
+/**
+ * Radio de interfaz para una página.
+ *
+ * La raíz cuadrada hace que el área visible siga al contenido. El percentil 90
+ * ocupa todo el rango y los valores mayores se saturan: una cola larga no vuelve
+ * casi idénticas a las páginas pequeñas y medianas.
+ */
+export function planarNodeRadius(blockCount = 1, reference = 100): number {
+  const ratio = Math.min(1, Math.max(0, blockCount / Math.max(1, reference)));
+  return 4 + 24 * Math.sqrt(ratio);
 }
 
 function titleFontSize(d: GraphNode): number {
@@ -389,6 +403,7 @@ export function renderGraph(
   const showEdges = settings.showEdges ?? true;
   const fontSize = settings.fontSize ?? 12;
   const representation = settings.representation ?? 'title';
+  const sizeReference = graphSizeReference(data.nodes);
 
   const g = svg.append("g");
   let placeResources = (_transform: d3.ZoomTransform): void => undefined;
@@ -570,7 +585,7 @@ export function renderGraph(
   const fills = new Map<string, string>();
 
   if (representation === 'node') {
-    renderCircularNodes(node, dims, historyMap, colors, fontFamily, fontSize, fills);
+    renderCircularNodes(node, dims, historyMap, colors, fontFamily, fontSize, fills, sizeReference);
   } else {
     renderTitleNodes(node, data, dims, historyMap, colors, fontFamily, fontSize, fills);
   }
@@ -1198,6 +1213,7 @@ function renderCircularNodes(
   fontFamily: string,
   fontSize: number,
   fills: Map<string, string>,
+  sizeReference: number,
 ): void {
   const historyFill = (d: GraphNode): string | null => {
     const index = historyMap.get(d.id.toLowerCase());
@@ -1208,15 +1224,15 @@ function renderCircularNodes(
 
   node.each(function (d) {
     const group = d3.select(this);
-    const radius = planarNodeRadius(d.blockCount);
+    const radius = planarNodeRadius(d.blockCount, sizeReference);
     const fill = historyFill(d) ?? (d.central ? colors.nodeCentral : colors.textNormal) ?? '#777';
     fills.set(d.id, fill);
     group.append('circle')
       .attr('class', 'node-symbol')
       .attr('r', radius)
       .attr('fill', fill)
-      .attr('stroke', 'var(--bg)')
-      .attr('stroke-width', 1.25);
+      .attr('fill-opacity', 0.48)
+      .attr('stroke', 'none');
 
     const lines = wrapText(d.name, MAX_LABEL_CHARS);
     const lineHeight = fontSize * 1.25;

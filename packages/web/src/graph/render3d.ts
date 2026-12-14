@@ -31,7 +31,7 @@ import { conceptGravity } from './concept-gravity.ts';
 import { proximityExplanation } from './proximity.ts';
 import { graphBalance, graphBalanceNeedsLayout, VERA_GRAPH_BALANCE } from './balance.ts';
 import type { GraphData, GraphNode, GraphResource } from "./types.ts";
-import { resourceOrbit, type RenderSettings } from "./render.ts";
+import { graphSizeReference, planarNodeRadius, resourceOrbit, type RenderSettings } from "./render.ts";
 import { type Moving, runs, spineForce, straightenableRuns } from "./spine.ts";
 import { externalResourcesForMap } from './external-resources.ts';
 import { is } from '../bindings.ts';
@@ -257,8 +257,7 @@ type Drawn = {
   group: SVGGElement;
   texts: SVGTextElement[];
   sphere: SVGCircleElement | null;
-  shine: SVGCircleElement | null;
-  radiusWorld: number;
+  radius: number;
   /** Profundidad de la última proyección, para ordenar por lejanía. */
   depth: number;
   /** Dónde y de qué tamaño quedó en pantalla, para poder saber a qué se apunta. */
@@ -268,11 +267,6 @@ type Drawn = {
   sh: number;
   sr: number;
 };
-
-/** Radio cuyo volumen representa el número de bloques. */
-export function spatialNodeRadius(blockCount = 1): number {
-  return Math.min(18, Math.max(5, Math.cbrt(Math.max(1, blockCount)) * 3.4));
-}
 
 type SpatialNode = GraphNode & Partial<Point> & {
   fx?: number | null;
@@ -295,6 +289,7 @@ export function renderGraph3D(
   const dark = settings.dark ?? false;
   const showEdges = settings.showEdges ?? true;
   const representation = settings.representation ?? 'title';
+  const sizeReference = graphSizeReference(data.nodes);
 
   const rootEl = document.getElementById("vera-root");
   const cs = rootEl === null ? null : getComputedStyle(rootEl);
@@ -536,18 +531,13 @@ export function renderGraph3D(
     group.append(title);
 
     let sphere: SVGCircleElement | null = null;
-    let shine: SVGCircleElement | null = null;
-    const radiusWorld = spatialNodeRadius(node.blockCount);
+    const radius = planarNodeRadius(node.blockCount, sizeReference);
     if (representation === 'node') {
       sphere = document.createElementNS(SVG_NS, 'circle');
       sphere.setAttribute('class', 'map3d-sphere');
-      sphere.setAttribute('stroke', 'var(--bg)');
-      sphere.setAttribute('stroke-width', '1.2');
-      shine = document.createElementNS(SVG_NS, 'circle');
-      shine.setAttribute('class', 'map3d-sphere-shine');
-      shine.setAttribute('fill', 'color-mix(in srgb, white 55%, transparent)');
-      shine.setAttribute('pointer-events', 'none');
-      group.append(sphere, shine);
+      sphere.setAttribute('stroke', 'none');
+      sphere.setAttribute('fill-opacity', '0.48');
+      group.append(sphere);
     }
 
     const texts = lines.map((line, i) => {
@@ -578,8 +568,7 @@ export function renderGraph3D(
       group,
       texts,
       sphere,
-      shine,
-      radiusWorld,
+      radius,
       depth: 0,
       sx: 0,
       sy: 0,
@@ -767,14 +756,14 @@ export function renderGraph3D(
       // de los nodos. Un nodo es su nombre, y un nombre de diez letras mide
       // treinta unidades: un grafo de un solo nodo tiene radio cero medido entre
       // centros, y encuadrar ese cero deja la cámara dentro del nombre.
-      const halfWidth = representation === 'node' ? d.radiusWorld : d.halfWidth;
-      const halfHeight = representation === 'node' ? d.radiusWorld : d.halfHeight;
+      const halfWidth = representation === 'node' ? d.radius : d.halfWidth;
+      const halfHeight = representation === 'node' ? d.radius : d.halfHeight;
       min.x = Math.min(min.x, (x as number) - halfWidth);
       max.x = Math.max(max.x, (x as number) + halfWidth);
       min.y = Math.min(min.y, (y as number) - halfHeight);
       max.y = Math.max(max.y, (y as number) + halfHeight);
-      min.z = Math.min(min.z, (z as number) - (representation === 'node' ? d.radiusWorld : 0));
-      max.z = Math.max(max.z, (z as number) + (representation === 'node' ? d.radiusWorld : 0));
+      min.z = Math.min(min.z, z as number);
+      max.z = Math.max(max.z, z as number);
       any = true;
     }
     return any ? { min, max } : null;
@@ -982,16 +971,14 @@ export function renderGraph3D(
         }
       }
 
-      const radius = Math.min(34, Math.max(5, d.radiusWorld * at.scale));
+      // El tamaño codifica contenido y no distancia. La profundidad ya se lee
+      // en el solapamiento y la opacidad; reducir además el radio volvería
+      // indistinguible una página pequeña cercana de una grande lejana.
+      const radius = d.radius;
       d.sr = radius;
       if (d.sphere !== null) {
         d.sphere.setAttribute('r', radius.toFixed(1));
         d.sphere.setAttribute('fill', fill);
-      }
-      if (d.shine !== null) {
-        d.shine.setAttribute('r', Math.max(1.4, radius * 0.24).toFixed(1));
-        d.shine.setAttribute('cx', (-radius * 0.3).toFixed(1));
-        d.shine.setAttribute('cy', (-radius * 0.3).toFixed(1));
       }
 
       // Dónde quedó el nombre en pantalla. No se dibuja nada con esto: sirve

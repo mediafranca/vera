@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { planarNodeRadius } from '../src/graph/render.ts';
-import { spatialNodeRadius } from '../src/graph/render3d.ts';
+import { graphSizeReference, planarNodeRadius } from '../src/graph/render.ts';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
@@ -27,13 +26,14 @@ describe('representación del mapa', () => {
     assert.doesNotMatch(handler, /forgetPositions|forgetCamera|refreshGraph/);
   });
 
-  it('usa área en 2D y volumen en 3D, con límites honestos', () => {
-    assert.equal(planarNodeRadius(1), 5);
-    assert.equal(planarNodeRadius(400), 24);
-    assert.equal(spatialNodeRadius(1), 5);
-    assert.equal(spatialNodeRadius(1000), 18);
-    assert.ok(Math.abs(planarNodeRadius(100) / planarNodeRadius(25) - 2) < 0.02);
-    assert.ok(Math.abs(spatialNodeRadius(125) / spatialNodeRadius(15.625) - 2) < 0.02);
+  it('usa todo el rango visible sin dejar que la cola larga aplaste las diferencias', () => {
+    const reference = graphSizeReference([0, 2, 6, 20, 54, 104, 1148].map((blockCount) => ({ blockCount })));
+    assert.equal(reference, 104);
+    assert.equal(planarNodeRadius(0, reference), 4);
+    assert.equal(planarNodeRadius(reference, reference), 28);
+    assert.equal(planarNodeRadius(1148, reference), 28);
+    assert.ok(planarNodeRadius(6, reference) < planarNodeRadius(20, reference));
+    assert.ok(planarNodeRadius(20, reference) < planarNodeRadius(54, reference));
   });
 
   it('revela el nombre y colorea conexiones por dirección al señalar', () => {

@@ -2470,7 +2470,11 @@ surface VeraWorkspace {
     @guarantee GraphNodesAreTheirNames
         -- Two and three dimensional maps offer two exclusive representations.
         -- Title makes the page name the visible node; Node makes its circle in
-        -- 2D or sphere in 3D encode page size by area or volume. Node never
+        -- 2D or sphere in 3D encode page size by visible area. Depth is encoded
+        -- separately by overlap and opacity, so distance cannot masquerade as
+        -- page size. The visible range is anchored to the neighbourhood's
+        -- ninetieth percentile so a single huge page does not flatten every
+        -- other difference. Node never
         -- carries a second permanent title: pointing, keyboard focus or a first
         -- touch reveals the name and its incoming and outgoing neighbourhood.
         -- A second touch opens it. The preference is shared by 2D and 3D and is
