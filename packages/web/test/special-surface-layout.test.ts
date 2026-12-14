@@ -164,20 +164,14 @@ describe('superficies especiales', () => {
     assert.match(graphD4, /const frameAll = \(\): void =>/);
   });
 
-  it('ofrece una lente continua con calibración visible y reorganiza sólo por petición', () => {
-    assert.match(html, /id="map-lens" type="range" min="0" max="100" step="1"/);
-    assert.match(html, /data-i18n="shell\.links"[\s\S]*data-i18n="shell\.hybrid"[\s\S]*data-i18n="shell\.concepts"/);
-    assert.match(html, /id="map-lens-value"/);
+  it('usa una geometría conceptual común en 2D y 3D y reorganiza sólo por petición', () => {
+    assert.doesNotMatch(html, /id="map-lens"|id="map-lens-value"/);
     assert.match(html, /id="map-reorganize"/);
-    assert.match(main, /map-lens-field'\)\.hidden = workspace\.graphView === 'graph_d4'/);
-    assert.match(main, /graphBalance: workspace\.graphBalance/);
-    assert.match(main, /session\.setGraphBalance\(workspace\.graphBalance\)/);
-    assert.match(main, /lens\.addEventListener\('input',[\s\S]*setGraph2DBalance\(workspace\.graphBalance\)[\s\S]*setGraph3DBalance\(workspace\.graphBalance\)/);
-    assert.doesNotMatch(main, /lens\.addEventListener\('change',[\s\S]{0,250}applyLayout\(\)/);
+    assert.doesNotMatch(main, /map-lens|graphBalance: workspace\.graphBalance|setGraphBalance/);
+    assert.match(graph2d, /graphBalance\(VERA_GRAPH_BALANCE\)/);
+    assert.match(graph3d, /graphBalance\(VERA_GRAPH_BALANCE\)/);
     assert.doesNotMatch(graph2d, /positionsByLens|positionsFor\(graphLens\)/);
     assert.doesNotMatch(graph3d, /positionsByLens|positionsFor\(graphLens\)/);
-    assert.match(graph2d, /export function setGraph2DBalance[\s\S]*governGraphBalance/);
-    assert.match(graph3d, /export function setGraph3DBalance[\s\S]*governGraphBalance/);
     assert.match(main, /forgetPositions\(\)/);
     assert.match(main, /forgetCamera\(\)/);
   });

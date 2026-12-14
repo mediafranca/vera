@@ -29,7 +29,7 @@ import type { EmbeddedMap3DCamera } from "@vera/core";
 import { forceCenter, forceLink, forceManyBody, forceSimulation } from "d3-force-3d";
 import { conceptGravity } from './concept-gravity.ts';
 import { proximityExplanation } from './proximity.ts';
-import { graphBalance, graphBalanceNeedsLayout } from './balance.ts';
+import { graphBalance, graphBalanceNeedsLayout, VERA_GRAPH_BALANCE } from './balance.ts';
 import type { GraphData, GraphNode, GraphResource } from "./types.ts";
 import { resourceOrbit, type RenderSettings } from "./render.ts";
 import { type Moving, runs, spineForce, straightenableRuns } from "./spine.ts";
@@ -277,7 +277,7 @@ export function renderGraph3D(
   onClickPage: (pageName: string) => void,
   settings: RenderSettings = {},
 ): void {
-  let balance = graphBalance(settings.graphBalance ?? 50);
+  let balance = graphBalance(VERA_GRAPH_BALANCE);
   let graphLens = balance.lens;
   governGraphBalance = null;
   cleanupGraph3D();

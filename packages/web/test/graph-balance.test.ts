@@ -5,10 +5,20 @@ import {
   graphBalance,
   graphBalanceLabel,
   graphBalanceNeedsLayout,
+  VERA_GRAPH_BALANCE,
 } from '../src/graph/balance.ts';
 import { containPlanarNodes } from '../src/graph/render.ts';
 
 describe('calibración continua del mapa', () => {
+  it('fija la geometría de Vera en noventa por ciento conceptual', () => {
+    assert.equal(VERA_GRAPH_BALANCE, 90);
+    const balance = graphBalance(VERA_GRAPH_BALANCE);
+    assert.equal(balance.value, 90);
+    assert.ok(Math.abs(balance.links - 0.4) < Number.EPSILON);
+    assert.equal(balance.concepts, 3.6);
+    assert.equal(balance.lens, 'hybrid');
+  });
+
   it('expone extremos fuertes y un centro realmente híbrido', () => {
     assert.deepEqual(graphBalance(0), { value: 0, links: 4, concepts: 0, lens: 'links' });
     assert.deepEqual(graphBalance(50), { value: 50, links: 2, concepts: 2, lens: 'hybrid' });

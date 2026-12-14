@@ -2092,22 +2092,14 @@ surface VeraWorkspace {
         -- as pages, cannot be opened and are never retained as corpus objects.
 
     @guarantee ConceptualGravityCanStepAside
-        -- The spatial-map controls offer one remembered continuous slider from
-        -- Enlaces through Híbrida to Conceptos. Its visible readout states the
-        -- two effective force multipliers so calibration is inspectable rather
-        -- than hidden in code; the centre begins with both forces at 2.0× and
-        -- either extreme reaches 4.0× while switching the other force off.
+        -- Vera owns one spatial grammar in both 2D and 3D: conceptual gravity
+        -- contributes ninety percent of the calibrated force and explicit links
+        -- retain ten percent. Concepts therefore determine the arrangement while
+        -- relationships preserve enough local tension to keep topology legible.
 
-        -- Moving the slider changes the same neighbourhood while the hand is
-        -- still dragging it: there are no hidden steps, three regimes or a
-        -- separate layout waiting at either extreme. The visible multipliers
-        -- always describe the forces currently shaping the map.
-
-        -- Repeated journeys across the slider remain bounded by the current
-        -- frame. A later journey cannot accumulate spatial drift that sends
-        -- page names beyond the viewport, and releasing the control cannot run
-        -- another hidden layout step. The current magnification remains stable
-        -- throughout; the visible map changes continuously rather than escaping
+        -- This balance is not a personal preference or a visible control. A
+        -- person can reorganize the current lens, but cannot make the same corpus
+        -- speak two incompatible spatial dialects by moving a calibration slider.
         -- and then being reframed.
 
         -- An explicit Reorganizar action discards the single accumulated

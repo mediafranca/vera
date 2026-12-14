@@ -5,7 +5,7 @@ import { is } from "../bindings.ts";
 import { type Moving, runs, spineForce, straightenableRuns } from "./spine.ts";
 import { conceptGravity } from './concept-gravity.ts';
 import { proximityExplanation } from './proximity.ts';
-import { graphBalance, graphBalanceNeedsLayout } from './balance.ts';
+import { graphBalance, graphBalanceNeedsLayout, VERA_GRAPH_BALANCE } from './balance.ts';
 import { externalResourcesForMap } from './external-resources.ts';
 
 /**
@@ -51,8 +51,6 @@ export interface RenderSettings {
   autoRotate?: boolean;
   /** Conserva hacia dónde se mira cuando una entrega progresiva amplía el mapa. */
   preserveDirection?: boolean;
-  /** Posición del deslizador entre enlaces (0) y conceptos (100). */
-  graphBalance?: number;
   /** Abre el diálogo seguro de un satélite externo. */
   openExternalResource?: (url: string) => void;
   /** Cámara declarada por una incrustación; si falta, el mapa se encuadra solo. */
@@ -354,7 +352,7 @@ export function renderGraph(
   onClickPage: (pageName: string) => void,
   settings: RenderSettings = {}
 ) {
-  let balance = graphBalance(settings.graphBalance ?? 50);
+  let balance = graphBalance(VERA_GRAPH_BALANCE);
   let graphLens = balance.lens;
   governGraphBalance = null;
   // Clean up previous listeners

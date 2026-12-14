@@ -82,7 +82,7 @@ import { sameReadablePage } from './page-validation.ts';
 import { firstReadable } from './page-delivery.ts';
 import { behind, disagreements, said, type Behind } from './behind.ts';
 import { applyResolutions, askAboutDisagreements } from './reconcile.ts';
-import { forgetPositions, graph2DCamera, renderGraph, selectNode, setGraph2DBalance, type ThreadSettings } from './graph/render.ts';
+import { forgetPositions, graph2DCamera, renderGraph, selectNode, type ThreadSettings } from './graph/render.ts';
 import { threadSettings } from './graph/thread.ts';
 import {
   renderGraph3D,
@@ -91,7 +91,6 @@ import {
   graph3DCamera,
   selectNode3D,
   setGraph3DAutoRotate,
-  setGraph3DBalance,
 } from './graph/render3d.ts';
 import { cleanupGraphD4, graphD4Camera, renderGraphD4 } from './graph/renderD4.ts';
 import { journalsInMap } from './graph/journals.ts';
@@ -117,7 +116,6 @@ import {
   type GraphViewMode,
   type WorkspaceLayout,
 } from './tokens.ts';
-import { graphBalance, graphBalanceLabel } from './graph/balance.ts';
 import { repaintMermaid } from './mermaid.ts';
 import {
   clearTrace,
@@ -172,8 +170,6 @@ interface Workspace {
   graphJournals: boolean;
   /** Si la cámara de la vista 3D orbita lentamente por sí sola. */
   graphAutoRotate: boolean;
-  /** Mezcla visible entre fuerza de enlaces y gravedad conceptual. */
-  graphBalance: number;
 }
 
 const workspace: Workspace = {
@@ -188,7 +184,6 @@ const workspace: Workspace = {
   depth: session.reach(),
   graphJournals: session.graphJournals(),
   graphAutoRotate: session.graphAutoRotate(),
-  graphBalance: session.graphBalance(),
 };
 
 /**
@@ -641,13 +636,7 @@ function applyLayout(): void {
   }
   $('#map-auto-rotate-field').hidden = workspace.graphView !== 'graph_3d';
   $('#map-reach-field').hidden = workspace.graphView === 'graph_d4';
-  $('#map-lens-field').hidden = workspace.graphView === 'graph_d4';
   $('#map-reorganize').hidden = workspace.graphView === 'graph_d4';
-  const lens = $<HTMLInputElement>('#map-lens');
-  lens.value = String(workspace.graphBalance);
-  $<HTMLOutputElement>('#map-lens-value').value = graphBalanceLabel(workspace.graphBalance, {
-    links: t('shell.links'), concepts: t('shell.concepts'),
-  });
 
   if (effective !== 'text_only') drawGraph();
   else cleanupGraph3D();
@@ -2562,7 +2551,6 @@ async function drawFederatedReplicaGraph(
   const settings = {
     dark: workspace.scheme === 'dark', history: [], showEdges: true, showTitles: true,
     autoRotate: workspace.graphAutoRotate,
-    graphBalance: workspace.graphBalance,
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() || 'system-ui, sans-serif',
   };
   try {
@@ -4001,7 +3989,6 @@ async function drawGraph(reach = 1): Promise<void> {
     showEdges: true,
     showTitles: true,
     autoRotate: workspace.graphAutoRotate,
-    graphBalance: workspace.graphBalance,
     openExternalResource: (url: string) => {
       const destination = externalDestination(url);
       if (destination !== null) openExternalLink(destination);
@@ -5005,26 +4992,9 @@ function wireTheme(): void {
   });
   showJournals();
 
-  /* La lente es una mezcla continua: el mismo mapa cambia mientras se arrastra,
-   * sin pedir otra vez el vecindario ni saltar entre tres disposiciones ocultas.
-   * Reorganizar es la única acción que descarta el lugar acumulado.
+  /* Reorganizar descarta el lugar acumulado y vuelve a aplicar la geometría
+   * propia de Vera: conceptos dominantes con una tensión topológica mínima.
    * @guarantee ConceptualGravityCanStepAside. */
-  const lens = $<HTMLInputElement>('#map-lens');
-  const lensValue = $<HTMLOutputElement>('#map-lens-value');
-  lens.addEventListener('input', () => {
-    workspace.graphBalance = graphBalance(Number(lens.value)).value;
-    lensValue.value = graphBalanceLabel(workspace.graphBalance, {
-      links: t('shell.links'), concepts: t('shell.concepts'),
-    });
-    setGraph2DBalance(workspace.graphBalance);
-    setGraph3DBalance(workspace.graphBalance);
-  });
-  lens.addEventListener('change', () => {
-    workspace.graphBalance = graphBalance(Number(lens.value)).value;
-    session.setGraphBalance(workspace.graphBalance);
-    setGraph2DBalance(workspace.graphBalance, true);
-    setGraph3DBalance(workspace.graphBalance, true);
-  });
   const reorganize = $<HTMLButtonElement>('#map-reorganize');
   reorganize.innerHTML = icon('refresh-cw');
   reorganize.addEventListener('click', () => {
@@ -5062,9 +5032,6 @@ function wireTheme(): void {
   showAutoRotate();
   document.addEventListener('vera:locale-changed', () => {
     drawPanel();
-    lensValue.value = graphBalanceLabel(workspace.graphBalance, {
-      links: t('shell.links'), concepts: t('shell.concepts'),
-    });
     showAutoRotate();
   });
 
