@@ -113,6 +113,7 @@ import {
   session,
   syncPresentation,
   type ColourScheme,
+  type GraphRepresentation,
   type GraphViewMode,
   type WorkspaceLayout,
 } from './tokens.ts';
@@ -154,6 +155,7 @@ interface Workspace {
   activePage: string | null;
   layout: WorkspaceLayout;
   graphView: GraphViewMode;
+  graphRepresentation: GraphRepresentation;
   /** Qué parte del grafo mira el dueño; no cambia quién es ni qué puede hacer. */
   mapScope: 'own_space' | 'published';
   /** Bloque en el que está enraizada la vista, o null para la página entera. */
@@ -176,6 +178,7 @@ const workspace: Workspace = {
   activePage: null,
   layout: session.layout(),
   graphView: session.graphView(),
+  graphRepresentation: session.graphRepresentation(),
   mapScope: 'own_space',
   focusRoot: null,
   scheme: session.scheme(),
@@ -634,6 +637,10 @@ function applyLayout(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
     button.setAttribute('aria-pressed', String(button.dataset['view'] === workspace.graphView));
   }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-representation]')) {
+    button.setAttribute('aria-pressed', String(button.dataset['representation'] === workspace.graphRepresentation));
+  }
+  $('#map-representation-field').hidden = workspace.graphView === 'graph_d4';
   $('#map-auto-rotate-field').hidden = workspace.graphView !== 'graph_3d';
   $('#map-reach-field').hidden = workspace.graphView === 'graph_d4';
   $('#map-reorganize').hidden = workspace.graphView === 'graph_d4';
@@ -2549,7 +2556,8 @@ async function drawFederatedReplicaGraph(
     });
   };
   const settings = {
-    dark: workspace.scheme === 'dark', history: [], showEdges: true, showTitles: true,
+    dark: workspace.scheme === 'dark', history: [], showEdges: true,
+    representation: workspace.graphRepresentation,
     autoRotate: workspace.graphAutoRotate,
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() || 'system-ui, sans-serif',
   };
@@ -3987,7 +3995,7 @@ async function drawGraph(reach = 1): Promise<void> {
     // que es más de lo que el mapa necesita y menos de lo que sabría usar.
     history: pagesOf(workspace.trace),
     showEdges: true,
-    showTitles: true,
+    representation: workspace.graphRepresentation,
     autoRotate: workspace.graphAutoRotate,
     openExternalResource: (url: string) => {
       const destination = externalDestination(url);
@@ -5544,6 +5552,16 @@ async function start(): Promise<void> {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
     button.addEventListener('click', () => {
       setGraphView(button.dataset['view'] as GraphViewMode);
+    });
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-representation]')) {
+    const representation = button.dataset['representation'] as GraphRepresentation;
+    button.innerHTML = icon(representation === 'title' ? 'letter-t' : 'circle-small');
+    button.addEventListener('click', () => {
+      if (representation === workspace.graphRepresentation) return;
+      workspace.graphRepresentation = representation;
+      session.setGraphRepresentation(representation);
+      applyLayout();
     });
   }
 

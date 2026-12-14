@@ -45,6 +45,8 @@ export interface RenderSettings {
   fontFamily?: string;
   showEdges?: boolean;
   showTitles?: boolean;
+  /** La página se representa por su título o por una magnitud circular/esférica. */
+  representation?: 'title' | 'node';
   fontSize?: number;
   thread?: ThreadSettings | null;
   /** Hace orbitar lentamente la cámara 3D alrededor del eje vertical. */
@@ -64,6 +66,11 @@ const FONT_MIN = 10;
 const FONT_MAX = 18;
 const BLOCKS_MIN = 1;
 const BLOCKS_MAX = 100;
+
+/** Radio cuyo área representa el número de bloques, con blancos aún pulsables. */
+export function planarNodeRadius(blockCount = 1): number {
+  return Math.min(24, Math.max(5, Math.sqrt(Math.max(1, blockCount)) * 2.2));
+}
 
 function titleFontSize(d: GraphNode): number {
   if (d.central) return FONT_MAX;
@@ -381,6 +388,7 @@ export function renderGraph(
 
   const showEdges = settings.showEdges ?? true;
   const fontSize = settings.fontSize ?? 12;
+  const representation = settings.representation ?? 'title';
 
   const g = svg.append("g");
   let placeResources = (_transform: d3.ZoomTransform): void => undefined;
@@ -561,10 +569,11 @@ export function renderGraph(
   /** El color que le toca a cada nombre por su historia, para poder restaurarlo. */
   const fills = new Map<string, string>();
 
-  // El nodo es su nombre. Un círculo al lado no decía nada que el nombre no
-  // dijera y gastaba el mismo sitio diciendo menos; no queda un modo alterno
-  // escondido ni un token de relleno para una figura que ya no existe.
-  renderTitleNodes(node, data, dims, historyMap, colors, fontFamily, fontSize, fills);
+  if (representation === 'node') {
+    renderCircularNodes(node, dims, historyMap, colors, fontFamily, fontSize, fills);
+  } else {
+    renderTitleNodes(node, data, dims, historyMap, colors, fontFamily, fontSize, fills);
+  }
 
   // Accessibility: make nodes focusable
   node
@@ -582,11 +591,10 @@ export function renderGraph(
 
   const draw = (): void => {
     node.classed("selected", (d) => d.id === selected);
-    node
-      .select<SVGTextElement>("text")
-      .attr("fill", (d: any) =>
-        d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal),
-      );
+    node.select<SVGTextElement>("text").attr("fill", (d: any) =>
+      d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal));
+    node.select<SVGCircleElement>("circle.node-symbol").attr("fill", (d: any) =>
+      d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal));
   };
 
   const open = (d: any): void => {
@@ -600,7 +608,19 @@ export function renderGraph(
 
   // El nombre es la página: un clic breve la abre. Si la mano supera el umbral
   // de `d3.drag`, el clic se suprime y el mismo gesto mueve el nodo.
-  node.on("click", (_event, d: any) => open(d));
+  let touchPreview: string | null = null;
+  let touchInput = false;
+  node.on('pointerdown', (event: PointerEvent) => { touchInput = event.pointerType === 'touch'; });
+  node.on("click", (event, d: any) => {
+    if (representation === 'node' && touchInput && touchPreview !== d.id) {
+      event.preventDefault();
+      touchPreview = d.id;
+      highlight(d);
+      return;
+    }
+    touchPreview = null;
+    open(d);
+  });
 
   /*
    * El nodo entero es un blanco continuo. Un texto SVG sólo recibe puntero
@@ -629,19 +649,35 @@ export function renderGraph(
     }
   });
 
-  // Hover highlight
-  node
-    .on("mouseenter", function (_event, d) {
+  const highlight = (d: GraphNode): void => {
       link.attr("stroke-opacity", 0.1);
       node.attr("opacity", 0.2);
       const connected = new Set<string>([d.id]);
+      const relation = new Map<string, 'in' | 'out' | 'both'>();
       data.links.forEach((l) => {
         const src = typeof l.source === "string" ? l.source : (l.source as any).id;
         const tgt = typeof l.target === "string" ? l.target : (l.target as any).id;
-        if (src === d.id) connected.add(tgt);
-        if (tgt === d.id) connected.add(src);
+        if (src === d.id) {
+          connected.add(tgt);
+          relation.set(tgt, relation.get(tgt) === 'in' ? 'both' : 'out');
+        }
+        if (tgt === d.id) {
+          connected.add(src);
+          relation.set(src, relation.get(src) === 'out' ? 'both' : 'in');
+        }
       });
       node.filter((n) => connected.has(n.id)).attr("opacity", 1);
+      if (representation === 'node') {
+        node.select<SVGTextElement>('text.node-title').attr('display', (n) => n.id === d.id ? null : 'none');
+        node.select<SVGCircleElement>('circle.node-symbol').attr('fill', (n) => {
+          if (n.id === d.id) return colors.hoverAccent;
+          const role = relation.get(n.id);
+          if (role === 'out') return colors.linkOut;
+          if (role === 'in') return colors.linkIn;
+          if (role === 'both') return colors.hoverAccent;
+          return fills.get(n.id) ?? colors.textNormal;
+        });
+      }
       /*
        * Cada arista encendida con el color de su dirección.
        *
@@ -662,14 +698,23 @@ export function renderGraph(
           const src = typeof l.source === "string" ? l.source : l.source.id;
           return src === d.id ? colors.linkOut : colors.linkIn;
         });
-    })
-    .on("mouseleave", function () {
+  };
+  const unhighlight = (): void => {
       link
         .attr("stroke-opacity", 1)
         .attr("stroke-width", 1)
         .attr("stroke", colors.linkStroke);
       node.attr("opacity", 1);
-    });
+      if (representation === 'node') node.select<SVGTextElement>('text.node-title').attr('display', 'none');
+      draw();
+  };
+
+  // Ratón y teclado preguntan lo mismo: cuál es este nodo y con quién se une.
+  node
+    .on("mouseenter", (_event, d) => highlight(d))
+    .on("mouseleave", () => unhighlight())
+    .on('focus', (_event, d) => highlight(d))
+    .on('blur', () => unhighlight());
 
   /*
    * Lo colocado se conserva.
@@ -1141,6 +1186,60 @@ function renderTitleNodes(
       w: bbox.width + PAD_X * 2,
       h: bbox.height + PAD_Y * 2,
     });
+  });
+}
+
+// ── Node mode ──
+function renderCircularNodes(
+  node: d3.Selection<SVGGElement, GraphNode, SVGGElement, unknown>,
+  dims: Map<string, { w: number; h: number }>,
+  historyMap: Map<string, number>,
+  colors: Record<string, string>,
+  fontFamily: string,
+  fontSize: number,
+  fills: Map<string, string>,
+): void {
+  const historyFill = (d: GraphNode): string | null => {
+    const index = historyMap.get(d.id.toLowerCase());
+    if (index === undefined) return null;
+    const strength = [1, 0.7, 0.5, 0.3, 0.15][index] ?? 0.15;
+    return `color-mix(in srgb, ${colors.visited} ${strength * 100}%, transparent)`;
+  };
+
+  node.each(function (d) {
+    const group = d3.select(this);
+    const radius = planarNodeRadius(d.blockCount);
+    const fill = historyFill(d) ?? (d.central ? colors.nodeCentral : colors.textNormal) ?? '#777';
+    fills.set(d.id, fill);
+    group.append('circle')
+      .attr('class', 'node-symbol')
+      .attr('r', radius)
+      .attr('fill', fill)
+      .attr('stroke', 'var(--bg)')
+      .attr('stroke-width', 1.25);
+
+    const lines = wrapText(d.name, MAX_LABEL_CHARS);
+    const lineHeight = fontSize * 1.25;
+    const yOffset = -((lines.length - 1) * lineHeight) / 2;
+    const label = group.append('text')
+      .attr('class', 'node-title')
+      .attr('display', 'none')
+      .attr('font-size', `${fontSize}px`)
+      .attr('font-family', fontFamily)
+      .attr('font-weight', '600')
+      .attr('text-anchor', 'middle')
+      .attr('paint-order', 'stroke')
+      .attr('stroke', 'var(--bg)')
+      .attr('stroke-width', 4)
+      .attr('stroke-linejoin', 'round')
+      .attr('fill', colors.textNormal ?? '#777');
+    lines.forEach((line, index) => {
+      label.append('tspan')
+        .attr('x', 0)
+        .attr('dy', index === 0 ? `${yOffset}px` : `${lineHeight}px`)
+        .text(line);
+    });
+    dims.set(d.id, { w: radius * 2, h: radius * 2 });
   });
 }
 

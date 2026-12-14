@@ -256,6 +256,9 @@ type Drawn = {
   fontWorld: number;
   group: SVGGElement;
   texts: SVGTextElement[];
+  sphere: SVGCircleElement | null;
+  shine: SVGCircleElement | null;
+  radiusWorld: number;
   /** Profundidad de la última proyección, para ordenar por lejanía. */
   depth: number;
   /** Dónde y de qué tamaño quedó en pantalla, para poder saber a qué se apunta. */
@@ -263,7 +266,13 @@ type Drawn = {
   sy: number;
   sw: number;
   sh: number;
+  sr: number;
 };
+
+/** Radio cuyo volumen representa el número de bloques. */
+export function spatialNodeRadius(blockCount = 1): number {
+  return Math.min(18, Math.max(5, Math.cbrt(Math.max(1, blockCount)) * 3.4));
+}
 
 type SpatialNode = GraphNode & Partial<Point> & {
   fx?: number | null;
@@ -285,7 +294,7 @@ export function renderGraph3D(
 
   const dark = settings.dark ?? false;
   const showEdges = settings.showEdges ?? true;
-  const showTitles = settings.showTitles ?? true;
+  const representation = settings.representation ?? 'title';
 
   const rootEl = document.getElementById("vera-root");
   const cs = rootEl === null ? null : getComputedStyle(rootEl);
@@ -499,7 +508,7 @@ export function renderGraph3D(
   // único que hace lento a SVG.
   // ---------------------------------------------------------------------
   const drawn: Drawn[] = nodes.map((node) => {
-    const lines = showTitles ? wrapText(node.name, MAX_LABEL_CHARS) : [];
+    const lines = wrapText(node.name, MAX_LABEL_CHARS);
     const fontWorld = node.central === true ? WORLD_FONT_CENTRAL : WORLD_FONT;
     const longest = lines.reduce((most, line) => Math.max(most, line.length), 0);
 
@@ -525,6 +534,21 @@ export function renderGraph3D(
     group.setAttribute('role', 'link');
     group.setAttribute('aria-label', reason === null ? node.name : `${node.name}. ${reason}`);
     group.append(title);
+
+    let sphere: SVGCircleElement | null = null;
+    let shine: SVGCircleElement | null = null;
+    const radiusWorld = spatialNodeRadius(node.blockCount);
+    if (representation === 'node') {
+      sphere = document.createElementNS(SVG_NS, 'circle');
+      sphere.setAttribute('class', 'map3d-sphere');
+      sphere.setAttribute('stroke', 'var(--bg)');
+      sphere.setAttribute('stroke-width', '1.2');
+      shine = document.createElementNS(SVG_NS, 'circle');
+      shine.setAttribute('class', 'map3d-sphere-shine');
+      shine.setAttribute('fill', 'color-mix(in srgb, white 55%, transparent)');
+      shine.setAttribute('pointer-events', 'none');
+      group.append(sphere, shine);
+    }
 
     const texts = lines.map((line, i) => {
       const text = document.createElementNS(SVG_NS, "text");
@@ -553,11 +577,15 @@ export function renderGraph3D(
       fontWorld,
       group,
       texts,
+      sphere,
+      shine,
+      radiusWorld,
       depth: 0,
       sx: 0,
       sy: 0,
       sw: 0,
       sh: 0,
+      sr: 0,
     };
   });
 
@@ -712,6 +740,20 @@ export function renderGraph3D(
    */
   let hovered: string | null = null;
   let lit: Set<string> = new Set();
+  let relation = new Map<string, 'in' | 'out' | 'both'>();
+  let focused: string | null = null;
+
+  const inspect = (id: string | null): void => {
+    hovered = id;
+    lit = id === null ? new Set() : new Set([id, ...(neighbours.get(id) ?? [])]);
+    relation = new Map();
+    if (id !== null) {
+      for (const link of links) {
+        if (link.source === id) relation.set(link.target, relation.get(link.target) === 'in' ? 'both' : 'out');
+        if (link.target === id) relation.set(link.source, relation.get(link.source) === 'out' ? 'both' : 'in');
+      }
+    }
+  };
 
   /** La caja que ocupa el grafo, midiendo los nombres y no sólo sus centros. */
   const graphBox = (): Box | null => {
@@ -725,12 +767,14 @@ export function renderGraph3D(
       // de los nodos. Un nodo es su nombre, y un nombre de diez letras mide
       // treinta unidades: un grafo de un solo nodo tiene radio cero medido entre
       // centros, y encuadrar ese cero deja la cámara dentro del nombre.
-      min.x = Math.min(min.x, (x as number) - d.halfWidth);
-      max.x = Math.max(max.x, (x as number) + d.halfWidth);
-      min.y = Math.min(min.y, (y as number) - d.halfHeight);
-      max.y = Math.max(max.y, (y as number) + d.halfHeight);
-      min.z = Math.min(min.z, z as number);
-      max.z = Math.max(max.z, z as number);
+      const halfWidth = representation === 'node' ? d.radiusWorld : d.halfWidth;
+      const halfHeight = representation === 'node' ? d.radiusWorld : d.halfHeight;
+      min.x = Math.min(min.x, (x as number) - halfWidth);
+      max.x = Math.max(max.x, (x as number) + halfWidth);
+      min.y = Math.min(min.y, (y as number) - halfHeight);
+      max.y = Math.max(max.y, (y as number) + halfHeight);
+      min.z = Math.min(min.z, (z as number) - (representation === 'node' ? d.radiusWorld : 0));
+      max.z = Math.max(max.z, (z as number) + (representation === 'node' ? d.radiusWorld : 0));
       any = true;
     }
     return any ? { min, max } : null;
@@ -894,6 +938,12 @@ export function renderGraph3D(
       if (isSelected) fill = colors.accent;
       else if (visited !== null) fill = visited;
       else if (central) fill = colors.nodeCentral;
+      if (representation === 'node' && hovered !== null) {
+        const role = relation.get(d.node.id);
+        if (d.node.id === hovered || role === 'both') fill = colors.accent;
+        else if (role === 'out') fill = colors.linkOut;
+        else if (role === 'in') fill = colors.linkIn;
+      }
       d.group.setAttribute("fill", fill);
       d.group.setAttribute("font-weight", central || isSelected ? "bold" : "normal");
 
@@ -923,14 +973,33 @@ export function renderGraph3D(
         const text = d.texts[i] as SVGTextElement;
         const row = Number(text.dataset["row"] ?? 0);
         text.setAttribute("y", (row * px * LINE_EM).toFixed(1));
+        text.setAttribute('display', representation === 'title' || d.node.id === hovered || d.node.id === focused ? '' : 'none');
+        if (representation === 'node') {
+          text.setAttribute('paint-order', 'stroke');
+          text.setAttribute('stroke', 'var(--bg)');
+          text.setAttribute('stroke-width', '4');
+          text.setAttribute('stroke-linejoin', 'round');
+        }
+      }
+
+      const radius = Math.min(34, Math.max(5, d.radiusWorld * at.scale));
+      d.sr = radius;
+      if (d.sphere !== null) {
+        d.sphere.setAttribute('r', radius.toFixed(1));
+        d.sphere.setAttribute('fill', fill);
+      }
+      if (d.shine !== null) {
+        d.shine.setAttribute('r', Math.max(1.4, radius * 0.24).toFixed(1));
+        d.shine.setAttribute('cx', (-radius * 0.3).toFixed(1));
+        d.shine.setAttribute('cy', (-radius * 0.3).toFixed(1));
       }
 
       // Dónde quedó el nombre en pantalla. No se dibuja nada con esto: sirve
       // para saber a qué se está apuntando cuando alguien pulsa.
       d.sx = at.x;
       d.sy = at.y;
-      d.sw = d.longest * CHAR_EM * px;
-      d.sh = d.lines.length * LINE_EM * px;
+      d.sw = representation === 'node' ? radius * 2 : d.longest * CHAR_EM * px;
+      d.sh = representation === 'node' ? radius * 2 : d.lines.length * LINE_EM * px;
     }
 
     if (focusedNode !== null) {
@@ -1275,6 +1344,8 @@ export function renderGraph3D(
    */
   let spin: { x: number; y: number; travelled: number; node: Drawn | null } | null = null;
   let pinch: { spread: number; x: number; y: number } | null = null;
+  let touchTap: Drawn | null = null;
+  let touchPreview: string | null = null;
   /** Cuanto lleva recorrido el arrastre de raton en curso. */
   let travelled = 0;
 
@@ -1296,8 +1367,7 @@ export function renderGraph3D(
     if (!Number.isFinite(held.x) || !Number.isFinite(held.y) || !Number.isFinite(held.z)) return;
     nodeDrag = { drawn, active: true };
     selected = drawn.node.id;
-    hovered = null;
-    lit = new Set();
+    inspect(null);
     claimCamera();
     heldOrbit = orbit;
 
@@ -1425,6 +1495,9 @@ export function renderGraph3D(
       pinch = measure(event.touches);
       return;
     }
+    if (event.touches.length === 0 && spin?.travelled !== undefined && spin.travelled < TAP_SLOP) {
+      touchTap = spin.node;
+    }
     pinch = null;
     endNodeDrag();
     // Levantar un dedo de un pellizco deja el otro girando, sin saltos: el gesto
@@ -1485,7 +1558,7 @@ export function renderGraph3D(
       travelled += Math.hypot(event.dx, event.dy);
       if (travelled < TAP_SLOP) return;
       // Girando no se senala: lo encendido se apaga, y vuelve al soltar.
-      if (hovered !== null) { hovered = null; lit = new Set(); }
+      if (hovered !== null) inspect(null);
       if (nodeDrag !== null) {
         const hit = nodeDrag.drawn;
         if (!nodeDrag.active) beginNodeDrag(hit);
@@ -1584,6 +1657,16 @@ export function renderGraph3D(
     let bestAim = Infinity;
 
     for (const d of drawn) {
+      if (representation === 'node') {
+        const distance = Math.hypot(x - d.sx, y - d.sy);
+        const aim = distance / Math.max(d.sr, 7);
+        if (aim > AIM_SLACK) continue;
+        if (aim < bestAim || (aim === bestAim && best !== null && d.depth < best.depth)) {
+          bestAim = aim;
+          best = d;
+        }
+        continue;
+      }
       // Media caja, nunca menor que unos pocos píxeles: un nombre lejano se
       // dibuja diminuto y aun así hay que poder señalarlo.
       const halfW = Math.max(d.sw / 2, 6);
@@ -1606,6 +1689,16 @@ export function renderGraph3D(
   };
 
   for (const d of drawn) {
+    d.group.addEventListener('focus', () => {
+      focused = d.node.id;
+      inspect(d.node.id);
+      paint();
+    });
+    d.group.addEventListener('blur', () => {
+      if (focused === d.node.id) focused = null;
+      inspect(null);
+      paint();
+    });
     d.group.addEventListener('keydown', (event) => {
       if (!is('open-node', event)) return;
       event.preventDefault();
@@ -1618,6 +1711,17 @@ export function renderGraph3D(
   const onClick = (event: MouseEvent): void => {
     const d = pick(event.clientX, event.clientY);
     if (d === null) return;
+    if (representation === 'node' && touchTap === d) {
+      touchTap = null;
+      if (touchPreview !== d.node.id) {
+        touchPreview = d.node.id;
+        inspect(d.node.id);
+        paint();
+        return;
+      }
+    }
+    touchTap = null;
+    touchPreview = null;
     selected = d.node.id;
     orbitAround(d);
     onClickPage(d.node.name);
@@ -1643,16 +1747,14 @@ export function renderGraph3D(
     const d = pick(event.clientX, event.clientY);
     const id = d?.node.id ?? null;
     if (id === hovered) return;
-    hovered = id;
-    lit = id === null ? new Set() : new Set([id, ...(neighbours.get(id) ?? [])]);
+    inspect(id);
     svg.style.cursor = id === null ? "grab" : "pointer";
     paint();
   };
 
   const onLeave = (): void => {
     if (hovered === null) return;
-    hovered = null;
-    lit = new Set();
+    inspect(focused);
     svg.style.cursor = "grab";
     paint();
   };

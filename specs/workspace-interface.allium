@@ -2468,11 +2468,15 @@ surface VeraWorkspace {
         -- participant's mistake.
 
     @guarantee GraphNodesAreTheirNames
-        -- A node in the map is the text of what it names, not a circle beside
-        -- it. The name is the thing a reader is looking for, and a mark that
-        -- carries no name spends the same space saying less. In two dimensions
-        -- names must not overlap each other: two names on top of one another is
-        -- neither of them.
+        -- Two and three dimensional maps offer two exclusive representations.
+        -- Title makes the page name the visible node; Node makes its circle in
+        -- 2D or sphere in 3D encode page size by area or volume. Node never
+        -- carries a second permanent title: pointing, keyboard focus or a first
+        -- touch reveals the name and its incoming and outgoing neighbourhood.
+        -- A second touch opens it. The preference is shared by 2D and 3D and is
+        -- absent from D4, whose connective grammar is not a node projection.
+        -- In Title, names must not overlap each other: two names on top of one
+        -- another is neither of them.
 
     @guarantee TheMapArrivesFramed
         -- A map that is drawn is a map that can be seen whole. When the map is
@@ -2481,8 +2485,8 @@ surface VeraWorkspace {
         --
         -- What is framed is what is drawn, and not where it is drawn. This is
         -- the distinction the guarantee exists to hold, because it is the one
-        -- that has been lost repeatedly: since GraphNodesAreTheirNames makes a
-        -- node its name, a node occupies the space of a word and not of a point.
+        -- that has been lost repeatedly: in Title a node occupies the space of
+        -- a word and not of a point; in Node it occupies the visible sphere.
         -- A framing computed from node coordinates measures a graph of one node
         -- as having no size at all, and puts the camera inside the word — which
         -- shows as an empty map, or as a single letter filling the panel. In

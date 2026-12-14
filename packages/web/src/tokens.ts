@@ -416,6 +416,7 @@ const FRONT_MATTER_KEY = 'vera.frontMatterOpen';
 const DIVIDER_KEY = 'vera.divider';
 const LAYOUT_KEY = 'vera.layout';
 const VIEW_KEY = 'vera.graphView';
+const REPRESENTATION_KEY = 'vera.graphRepresentation';
 const REACH_KEY = 'vera.graphReach';
 const JOURNALS_KEY = 'vera.graphJournals';
 const AUTO_ROTATE_KEY = 'vera.graphAutoRotate';
@@ -426,6 +427,7 @@ const GRAPH_BALANCE_KEY = 'vera.graphBalance';
 export type ColourScheme = 'light' | 'dark';
 export type WorkspaceLayout = 'text_only' | 'graph_only' | 'split';
 export type GraphViewMode = 'graph_2d' | 'graph_3d' | 'graph_d4';
+export type GraphRepresentation = 'title' | 'node';
 
 /**
  * D4 siempre entra por el anillo inmediato.
@@ -896,5 +898,10 @@ export const session = {
   setGraphView: (view: GraphViewMode) => {
     localStorage.setItem(VIEW_KEY, view);
     void push({ graphView: view });
+  },
+  graphRepresentation: (): GraphRepresentation =>
+    (localStorage.getItem(REPRESENTATION_KEY) as GraphRepresentation | null) ?? 'title',
+  setGraphRepresentation: (representation: GraphRepresentation) => {
+    localStorage.setItem(REPRESENTATION_KEY, representation);
   },
 };
