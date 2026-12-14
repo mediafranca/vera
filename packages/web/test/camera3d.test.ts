@@ -17,6 +17,7 @@ import {
   fits,
   frameAround,
   frameBox,
+  moveOnViewPlane,
   panBy,
   project,
   zoomBy,
@@ -335,6 +336,41 @@ describe("mover con dos dedos", () => {
     const lejos = project({ x: 10, y: 0, z: 0 }, orbit, PANEL);
     const cerca = project({ x: 10, y: 0, z: 0 }, zoomBy(orbit, 0.5), PANEL);
     assert.ok(cerca.scale > lejos.scale);
+  });
+});
+
+describe("mover un nodo en el plano de la vista", () => {
+  test("el nodo sigue exactamente a la mano sin cambiar su profundidad", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -250, max: 250, noNaN: true }),
+        fc.double({ min: -250, max: 250, noNaN: true }),
+        fc.double({ min: -6.3, max: 6.3, noNaN: true }),
+        fc.double({ min: -1.4, max: 1.4, noNaN: true }),
+        (dx, dy, azimuth, elevation) => {
+          const orbit: Orbit = {
+            centre: { x: 10, y: -20, z: 5 },
+            distance: 320,
+            azimuth,
+            elevation,
+          };
+          const point = { x: 35, y: 12, z: -18 };
+          const before = project(point, orbit, PANEL);
+          const moved = moveOnViewPlane(point, dx, dy, orbit, PANEL);
+          const after = project(moved, orbit, PANEL);
+          near(after.x - before.x, dx, 1e-6);
+          near(after.y - before.y, dy, 1e-6);
+          near(after.depth, before.depth, 1e-9);
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+
+  test("un desplazamiento inválido deja el punto intacto", () => {
+    const orbit: Orbit = { centre: { x: 0, y: 0, z: 0 }, distance: 200, azimuth: 0, elevation: 0 };
+    const point = { x: 4, y: 5, z: 6 };
+    assert.deepEqual(moveOnViewPlane(point, Number.NaN, 2, orbit, PANEL), point);
   });
 });
 

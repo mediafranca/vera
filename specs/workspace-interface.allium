@@ -2059,6 +2059,18 @@ surface VeraWorkspace {
         -- picture rather than a place. Recognising a region by its shape is the
         -- whole reason for drawing it.
 
+    @guarantee MapGesturesManipulateWhatTheyBeginOn
+        -- In 2D and 3D a short activation on a page name opens that page; it
+        -- needs neither a double activation nor a separate opening glyph.
+        -- Dragging from a page moves that page and lets the force layout settle
+        -- around it, while dragging from empty 3D space orbits the camera. The
+        -- ordinary movement threshold distinguishes a click from a drag and a
+        -- completed drag never opens the page underneath its release point.
+
+        -- The resulting arrangement remains personal view state rather than a
+        -- graph assertion. Keyboard focus exposes each page as a link and the
+        -- configured open-node command performs the same opening action.
+
     @guarantee ConceptsShapeSpaceWithoutInventingConnections
         -- In the 2D and 3D maps, pages that answer `concepto` with the same
         -- value are gently drawn towards a common conceptual centre. This

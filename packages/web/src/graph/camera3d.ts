@@ -234,6 +234,35 @@ export function project(point: Point, orbit: Orbit, lens: Lens): Screen {
   };
 }
 
+/**
+ * Mueve un punto tantos píxeles como se movió la mano, sobre el plano de vista
+ * que pasa por ese punto.
+ *
+ * El plano conserva su profundidad: arrastrar un nombre no lo acerca ni lo
+ * aleja de la cámara. La perspectiva decide cuántas unidades del mundo vale un
+ * píxel a esa profundidad, por lo que un nodo lejano y uno cercano siguen a la
+ * mano con la misma fidelidad visible.
+ */
+export function moveOnViewPlane(
+  point: Point,
+  dx: number,
+  dy: number,
+  orbit: Orbit,
+  lens: Lens,
+): Point {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { ...point };
+  const at = project(point, orbit, lens);
+  const { right, up } = basisOf(orbit);
+  const horizontal = dx / at.scale;
+  // En SVG Y crece hacia abajo, mientras `up` apunta hacia arriba en el mundo.
+  const vertical = -dy / at.scale;
+  return {
+    x: point.x + right.x * horizontal + up.x * vertical,
+    y: point.y + right.y * horizontal + up.y * vertical,
+    z: point.z + right.z * horizontal + up.z * vertical,
+  };
+}
+
 /** Las ocho esquinas de una caja. */
 export function cornersOf(box: Box): Point[] {
   const out: Point[] = [];
