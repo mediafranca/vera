@@ -2,12 +2,10 @@ import * as d3 from "d3";
 import type { EmbeddedMapCamera, EmbeddedMapPlanarCamera } from "@vera/core";
 import type { GraphData, GraphLink, GraphNode, GraphResource } from "./types.ts";
 import { is } from "../bindings.ts";
-import { icon } from "../icons.ts";
 import { type Moving, runs, spineForce, straightenableRuns } from "./spine.ts";
 import { conceptGravity } from './concept-gravity.ts';
 import { proximityExplanation } from './proximity.ts';
-import { graphBalance, graphBalanceNeedsLayout } from './balance.ts';
-import { inlineOpenGlyph } from './open-glyph.ts';
+import { graphBalance, graphBalanceNeedsLayout, VERA_GRAPH_BALANCE } from './balance.ts';
 import { externalResourcesForMap } from './external-resources.ts';
 
 /**
@@ -53,8 +51,6 @@ export interface RenderSettings {
   autoRotate?: boolean;
   /** Conserva hacia dónde se mira cuando una entrega progresiva amplía el mapa. */
   preserveDirection?: boolean;
-  /** Posición del deslizador entre enlaces (0) y conceptos (100). */
-  graphBalance?: number;
   /** Abre el diálogo seguro de un satélite externo. */
   openExternalResource?: (url: string) => void;
   /** Cámara declarada por una incrustación; si falta, el mapa se encuadra solo. */
@@ -356,7 +352,7 @@ export function renderGraph(
   onClickPage: (pageName: string) => void,
   settings: RenderSettings = {}
 ) {
-  let balance = graphBalance(settings.graphBalance ?? 50);
+  let balance = graphBalance(VERA_GRAPH_BALANCE);
   let graphLens = balance.lens;
   governGraphBalance = null;
   // Clean up previous listeners
@@ -584,19 +580,6 @@ export function renderGraph(
     return focus === undefined ? d.name : (proximityExplanation(d, focus, data.links, graphLens) ?? d.name);
   });
 
-  /*
-   * Un clic señala; dos abren.
-   *
-   * Es la convención de cualquier mapa y de cualquier escritorio: mirar algo no
-   * es entrar en ello. Señalar deja ver de qué se trata sin perder la página que
-   * se está leyendo, y sólo el segundo clic la cambia.
-   *
-   * En un teléfono no hay segundo clic, así que ahí un toque hace las dos cosas:
-   * exigir un doble toque en una pantalla táctil sería pedir un gesto que el
-   * aparato no enseña.
-   */
-  const touch = window.matchMedia("(hover: none)").matches;
-
   const draw = (): void => {
     node.classed("selected", (d) => d.id === selected);
     node
@@ -615,144 +598,25 @@ export function renderGraph(
     onClickPage(d.name);
   };
 
-  node.on("click", (_event, d: any) => {
-    if (touch) {
-      open(d);
-      return;
-    }
-    selected = d.id;
-    draw();
-  });
-  node.on("dblclick", (event, d: any) => {
-    // Sin esto el doble clic también dispara el zoom por defecto de d3.
-    (event as Event).stopPropagation();
-    open(d);
-  });
+  // El nombre es la página: un clic breve la abre. Si la mano supera el umbral
+  // de `d3.drag`, el clic se suprime y el mismo gesto mueve el nodo.
+  node.on("click", (_event, d: any) => open(d));
+
   /*
-   * La flecha que abre, dentro del nombre y como un carácter más.
-   *
-   * El doble clic seguía siendo la única puerta, y una puerta que no se ve no
-   * existe: nada en el mapa decía que un nodo se pudiera abrir, y menos aún con
-   * qué gesto. La flecha aparece al señalar —no antes, porque cincuenta flechas
-   * quietas serían ruido— y dice las dos cosas a la vez: que ahí hay una página
-   * y que se entra pulsando.
-   *
-   * Va pegada al final de la última línea y del alto de una versal, no aparte y
-   * flotando a un lado. Separada, entre el nombre y la flecha quedaba un hueco
-   * sin nada pintado: el puntero lo cruzaba, el nodo dejaba de estar señalado y
-   * la flecha se apagaba justo cuando se iba a pulsar. Una puerta que se cierra
-   * al acercarse no es una puerta. Como carácter no hay hueco que cruzar, y
-   * además se lee por lo que es: la última letra del nombre es la que lleva
-   * fuera.
-   *
-   * Se pone después de medir: el tamaño del nodo lo fija su nombre, y sumarle la
-   * flecha lo engordaría para siempre por algo que sólo se ve un instante.
+   * El nodo entero es un blanco continuo. Un texto SVG sólo recibe puntero
+   * sobre la tinta; la caja transparente incluye espacios y hombros de letras
+   * sin añadir otro control ni otra semántica.
    */
   node.each(function (d: any) {
     const box = dims.get(d.id);
     if (box === undefined) return;
     const g = d3.select(this);
-
-    /*
-     * El nodo entero, hoverable.
-     *
-     * Un texto sólo se señala por la tinta de sus letras: entre dos palabras,
-     * entre dos líneas y en el hombro de una letra no hay nada pintado, así que
-     * el puntero entra y sale del nodo mientras se mueve por encima de él y la
-     * flecha parpadea. Un rectángulo transparente del tamaño ya medido lo vuelve
-     * una sola superficie. No se sale de su caja: la colisión garantiza que las
-     * cajas no se solapan, así que no le roba el hover a nadie.
-     */
     g.insert("rect", ":first-child")
       .attr("x", -box.w / 2)
       .attr("y", -box.h / 2)
       .attr("width", box.w)
       .attr("height", box.h)
       .attr("fill", "transparent");
-
-    /*
-     * Dónde termina el nombre. Con `text-anchor: middle` y varias líneas no
-     * basta el ancho de la caja: la última línea puede ser la más corta, y la
-     * flecha tiene que ir donde acaba ella, no donde acaba la más larga.
-     */
-    const text = (this as SVGGElement).querySelector("text");
-    const spans = text?.querySelectorAll("tspan");
-    const last = spans !== undefined && spans.length > 0 ? spans[spans.length - 1] : null;
-    const fs = Number((text?.getAttribute("font-size") ?? "").replace("px", "")) || fontSize;
-    let endX = box.w / 2;
-    let baseline = fs * 0.35;
-    if (last instanceof SVGTextContentElement && last.getNumberOfChars() > 0) {
-      const start = last.getStartPositionOfChar(0);
-      endX = start.x + last.getComputedTextLength();
-      baseline = start.y;
-    }
-
-    const glyph = inlineOpenGlyph(fs, endX, baseline);
-
-    const opener = g
-      .append("g")
-      .attr("class", "node-open")
-      .attr("cursor", "pointer")
-      .attr("opacity", 0)
-      .style("pointer-events", "none")
-      .style("transition", "opacity 0.15s");
-    opener.html(icon("arrow-up-right"));
-    opener
-      .select("svg")
-      .attr("class", "node-open-arrow")
-      .attr("width", glyph.size)
-      .attr("height", glyph.size)
-      .attr("x", glyph.x)
-      .attr("y", glyph.y)
-      .attr("stroke", colors.hoverAccent);
-
-    /*
-     * El marco, encendido sólo cuando el puntero está sobre la flecha misma.
-     *
-     * Señalar el nombre enciende la flecha; señalar la flecha tiene que decir
-     * otra cosa, porque es otro gesto con otra consecuencia —el nombre sólo
-     * selecciona, la flecha abre—. Sin esto, entre estar a punto de seleccionar
-     * y estar a punto de irse de la página no había ninguna diferencia visible,
-     * y la única manera de saber cuál de las dos iba a pasar era pulsar.
-     *
-     * Va detrás del dibujo y con las esquinas apenas curvadas: lo que se
-     * enciende es el sitio donde se va a pulsar, no un botón nuevo.
-     */
-    const side = glyph.size;
-    const frame = opener
-      .insert("rect", ":first-child")
-      .attr("class", "node-open-frame")
-      .attr("x", glyph.frameX)
-      .attr("y", glyph.frameY)
-      .attr("width", side)
-      .attr("height", side)
-      .attr("rx", side * 0.22)
-      .attr("fill", "none")
-      .attr("stroke", colors.hoverAccent)
-      .attr("stroke-width", Math.max(fs * 0.06, 0.6))
-      .attr("opacity", 0)
-      .style("transition", "opacity 0.12s");
-
-    // Y encima, el blanco al que se apunta: el trazo es una línea de dos
-    // píxeles, y pedir puntería sobre una línea es pedir que no se use. Empieza
-    // dentro de la última letra para que no haya ni un píxel muerto entre el
-    // nombre y la flecha.
-    opener
-      .append("rect")
-      .attr("x", glyph.hitX)
-      .attr("y", glyph.hitY)
-      .attr("width", glyph.hitWidth)
-      .attr("height", glyph.hitHeight)
-      .attr("fill", "transparent");
-    opener
-      .on("mouseenter", () => frame.attr("opacity", 1))
-      .on("mouseleave", () => frame.attr("opacity", 0));
-    opener.on("click", (event: Event) => {
-      // Sin esto el clic también llega al nodo, que sólo señala, y el `select`
-      // posterior pisaría lo que la flecha acaba de abrir.
-      event.stopPropagation();
-      open(d);
-    });
   });
 
   node.on("keydown", (_event, d: any) => {
@@ -798,12 +662,6 @@ export function renderGraph(
           const src = typeof l.source === "string" ? l.source : l.source.id;
           return src === d.id ? colors.linkOut : colors.linkIn;
         });
-      // Y la flecha, sólo la del nodo señalado: es la puerta de éste y no la de
-      // sus vecinos, que están encendidos por vecindad y no por estar mirándose.
-      d3.select(this)
-        .select<SVGGElement>("g.node-open")
-        .attr("opacity", 1)
-        .style("pointer-events", "auto");
     })
     .on("mouseleave", function () {
       link
@@ -811,12 +669,6 @@ export function renderGraph(
         .attr("stroke-width", 1)
         .attr("stroke", colors.linkStroke);
       node.attr("opacity", 1);
-      const opener = d3.select(this).select<SVGGElement>("g.node-open");
-      opener.attr("opacity", 0).style("pointer-events", "none");
-      // Y su marco con ella: si el puntero salta fuera del nodo de un tirón, el
-      // `mouseleave` de la flecha puede no llegar, y el marco se quedaría
-      // encendido en un nodo que ya nadie está señalando.
-      opener.select(".node-open-frame").attr("opacity", 0);
     });
 
   /*
@@ -1361,6 +1213,7 @@ function drag(
 ) {
   return d3
     .drag<SVGGElement, GraphNode>()
+    .clickDistance(8)
     .on("start", (event, d: any) => {
       // Una mano encima manda más que el hilo acomodándose: si el recorrido se
       // estaba enderezando, deja de hacerlo aquí.

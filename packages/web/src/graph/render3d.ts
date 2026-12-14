@@ -29,18 +29,18 @@ import type { EmbeddedMap3DCamera } from "@vera/core";
 import { forceCenter, forceLink, forceManyBody, forceSimulation } from "d3-force-3d";
 import { conceptGravity } from './concept-gravity.ts';
 import { proximityExplanation } from './proximity.ts';
-import { graphBalance, graphBalanceNeedsLayout } from './balance.ts';
+import { graphBalance, graphBalanceNeedsLayout, VERA_GRAPH_BALANCE } from './balance.ts';
 import type { GraphData, GraphNode, GraphResource } from "./types.ts";
 import { resourceOrbit, type RenderSettings } from "./render.ts";
 import { type Moving, runs, spineForce, straightenableRuns } from "./spine.ts";
-import { icon } from "../icons.ts";
-import { inlineOpenGlyph } from './open-glyph.ts';
 import { externalResourcesForMap } from './external-resources.ts';
+import { is } from '../bindings.ts';
 import {
   advanceAutoRotation,
   clampElevation,
   frameAround,
   frameBox,
+  moveOnViewPlane,
   panBy,
   project,
   zoomBy,
@@ -256,8 +256,6 @@ type Drawn = {
   fontWorld: number;
   group: SVGGElement;
   texts: SVGTextElement[];
-  /** La flecha que abre, al final del nombre. Null si el nodo no lleva nombre. */
-  open: SVGGElement | null;
   /** Profundidad de la última proyección, para ordenar por lejanía. */
   depth: number;
   /** Dónde y de qué tamaño quedó en pantalla, para poder saber a qué se apunta. */
@@ -267,13 +265,19 @@ type Drawn = {
   sh: number;
 };
 
+type SpatialNode = GraphNode & Partial<Point> & {
+  fx?: number | null;
+  fy?: number | null;
+  fz?: number | null;
+};
+
 export function renderGraph3D(
   container: HTMLElement,
   data: GraphData,
   onClickPage: (pageName: string) => void,
   settings: RenderSettings = {},
 ): void {
-  let balance = graphBalance(settings.graphBalance ?? 50);
+  let balance = graphBalance(VERA_GRAPH_BALANCE);
   let graphLens = balance.lens;
   governGraphBalance = null;
   cleanupGraph3D();
@@ -443,8 +447,7 @@ export function renderGraph3D(
   svg.style.display = "block";
   svg.style.touchAction = "none";
   svg.style.cursor = "grab";
-  // Sin esto, el segundo pulso de un doble clic selecciona el nombre como si
-  // fuera texto de un documento y lo deja resaltado en azul.
+  // Arrastrar un nombre manipula el mapa; no selecciona texto del documento.
   svg.style.userSelect = "none";
 
   const edgeLayer = document.createElementNS(SVG_NS, "g");
@@ -518,6 +521,9 @@ export function renderGraph3D(
     const reason = focused === undefined ? null : proximityExplanation(node, focused, data.links, graphLens);
     const title = document.createElementNS(SVG_NS, 'title');
     title.textContent = reason ?? node.name;
+    group.setAttribute('tabindex', '0');
+    group.setAttribute('role', 'link');
+    group.setAttribute('aria-label', reason === null ? node.name : `${node.name}. ${reason}`);
     group.append(title);
 
     const texts = lines.map((line, i) => {
@@ -528,62 +534,6 @@ export function renderGraph3D(
       group.append(text);
       return text;
     });
-
-    /*
-     * La flecha que abre, como un carácter más al final del nombre.
-     *
-     * Existe desde el principio y se enseña sólo al señalar: crearla en ese
-     * momento obligaría a tocar el DOM en mitad de un gesto, que es justo lo que
-     * este dibujo evita en todas partes. Escondida no cuesta nada.
-     */
-    const open = lines.length > 0 ? document.createElementNS(SVG_NS, "g") : null;
-    if (open !== null) {
-      open.setAttribute("class", "map3d-open");
-      open.setAttribute("display", "none");
-      /*
-       * La única excepción a la capa sorda de arriba, y por la razón que la hizo
-       * sorda: lo que estorbaba era que ochenta rectángulos transparentes se
-       * taparan unos a otros y el de delante se quedara con los clics de los de
-       * detrás. Aquí no hay ochenta: hay uno, el del nombre señalado, y los
-       * demás están en `display:none`, que no recibe nada. Con un solo blanco en
-       * pie el navegador acierta mejor que ninguna cuenta.
-       */
-      open.setAttribute("pointer-events", "auto");
-      open.innerHTML = icon("arrow-up-right");
-      const glyph = open.firstElementChild;
-      if (glyph !== null) {
-        glyph.setAttribute("class", "map3d-open-arrow");
-        glyph.setAttribute("stroke", colors.accent);
-      }
-
-      /*
-       * El marco, encendido sólo con el puntero sobre la flecha misma.
-       *
-       * Señalar el nombre enciende la flecha; señalar la flecha tiene que decir
-       * otra cosa, porque es otro gesto con otra consecuencia —el nombre sólo
-       * selecciona, la flecha abre—. Sin esto, entre estar a punto de
-       * seleccionar y estar a punto de irse de la página no había ninguna
-       * diferencia visible, y la única forma de saber cuál de las dos iba a
-       * pasar era pulsar.
-       */
-      const frame = document.createElementNS(SVG_NS, "rect");
-      frame.setAttribute("class", "map3d-open-frame");
-      frame.setAttribute("fill", "none");
-      frame.setAttribute("stroke", colors.accent);
-      frame.setAttribute("opacity", "0");
-      frame.style.transition = "opacity 0.12s";
-      open.insertBefore(frame, open.firstChild);
-
-      // El blanco al que se apunta: el trazo es una línea de dos píxeles, y
-      // pedir puntería sobre una línea es pedir que no se use.
-      const target = document.createElementNS(SVG_NS, "rect");
-      target.setAttribute("fill", "transparent");
-      open.append(target);
-
-      open.addEventListener("mouseenter", () => frame.setAttribute("opacity", "1"));
-      open.addEventListener("mouseleave", () => frame.setAttribute("opacity", "0"));
-      group.append(open);
-    }
 
     // El halo de las páginas por las que se acaba de pasar. Va detrás del texto
     // y con el mismo texto, engordado: en SVG un contorno es un `stroke` bajo el
@@ -603,7 +553,6 @@ export function renderGraph3D(
       fontWorld,
       group,
       texts,
-      open,
       depth: 0,
       sx: 0,
       sy: 0,
@@ -976,61 +925,6 @@ export function renderGraph3D(
         text.setAttribute("y", (row * px * LINE_EM).toFixed(1));
       }
 
-      /*
-       * Y la flecha, pegada al final de la última línea del nombre.
-       *
-       * Sólo la del nombre señalado: cincuenta flechas quietas serían ruido, y
-       * lo que se está preguntando al señalar es por una página, no por todas.
-       * Va al final de la última línea y no al borde de la caja porque la última
-       * puede ser la más corta, y una flecha flotando lejos del texto no se lee
-       * como parte de él.
-       *
-       * Como en dos dimensiones, mide 1em y usa la anchura real de la última
-       * línea. La longitud del título deja de estimarse por cantidad de letras:
-       * una i y una m ya no desplazan el icono como si midieran lo mismo.
-       */
-      if (d.open !== null) {
-        if (hovered === d.node.id) {
-          const last = d.lines[d.lines.length - 1] ?? '';
-          const lastText = d.texts[d.texts.length - 1];
-          const measured = lastText?.getComputedTextLength() ?? 0;
-          const width = measured > 0 ? measured : last.length * CHAR_EM * px;
-          const baseline = ((d.lines.length - 1) / 2) * px * LINE_EM;
-          const glyph = inlineOpenGlyph(px, width / 2, baseline);
-          const art = d.open.querySelector(".map3d-open-arrow");
-          if (art !== null) {
-            art.setAttribute("x", glyph.x.toFixed(1));
-            art.setAttribute("y", glyph.y.toFixed(1));
-            art.setAttribute("width", glyph.size.toFixed(1));
-            art.setAttribute("height", glyph.size.toFixed(1));
-          }
-          const frame = d.open.querySelector(".map3d-open-frame");
-          if (frame !== null) {
-            const side = glyph.size;
-            frame.setAttribute("x", glyph.frameX.toFixed(1));
-            frame.setAttribute("y", glyph.frameY.toFixed(1));
-            frame.setAttribute("width", side.toFixed(1));
-            frame.setAttribute("height", side.toFixed(1));
-            frame.setAttribute("rx", (side * 0.22).toFixed(1));
-            frame.setAttribute("stroke-width", Math.max(px * 0.06, 0.6).toFixed(2));
-          }
-          const target = d.open.lastElementChild;
-          if (target !== null) {
-            target.setAttribute("x", glyph.hitX.toFixed(1));
-            target.setAttribute("y", glyph.hitY.toFixed(1));
-            target.setAttribute("width", glyph.hitWidth.toFixed(1));
-            target.setAttribute("height", glyph.hitHeight.toFixed(1));
-          }
-          d.open.removeAttribute("display");
-        } else if (!d.open.hasAttribute("display")) {
-          d.open.setAttribute("display", "none");
-          // Y su marco con ella: si el puntero salta de un nombre a otro de un
-          // tirón, el `mouseleave` de la flecha puede no llegar, y el marco se
-          // quedaría encendido en un nodo que ya nadie está señalando.
-          d.open.querySelector(".map3d-open-frame")?.setAttribute("opacity", "0");
-        }
-      }
-
       // Dónde quedó el nombre en pantalla. No se dibuja nada con esto: sirve
       // para saber a qué se está apuntando cuando alguien pulsa.
       d.sx = at.x;
@@ -1292,6 +1186,15 @@ export function renderGraph3D(
   });
   sim.on("end", () => {
     rememberPlaces();
+    // El reparto asentado vuelve a quedar quieto. Durante una manipulación se
+    // liberan los nodos para que respondan a los elásticos; al terminar, fijar
+    // el resultado evita que una entrega o repintado posterior lo siga moviendo.
+    for (const node of nodes as SpatialNode[]) {
+      if (!Number.isFinite(node.x) || !Number.isFinite(node.y) || !Number.isFinite(node.z)) continue;
+      node.fx = node.x as number;
+      node.fy = node.y as number;
+      node.fz = node.z as number;
+    }
     fit();
     paint();
     sortByDepth();
@@ -1370,7 +1273,7 @@ export function renderGraph3D(
    * modo que el mapa giraba mientras se acercaba, que es un revoltijo del que no
    * se sale.
    */
-  let spin: { x: number; y: number; travelled: number } | null = null;
+  let spin: { x: number; y: number; travelled: number; node: Drawn | null } | null = null;
   let pinch: { spread: number; x: number; y: number } | null = null;
   /** Cuanto lleva recorrido el arrastre de raton en curso. */
   let travelled = 0;
@@ -1384,6 +1287,53 @@ export function renderGraph3D(
    * con el dedo: se puede girar y no se puede abrir nada.
    */
   const TAP_SLOP = 8;
+
+  /** El nodo que recibió el gesto y si la mano ya superó el umbral de clic. */
+  let nodeDrag: { drawn: Drawn; active: boolean } | null = null;
+
+  const beginNodeDrag = (drawn: Drawn): void => {
+    const held = drawn.node as SpatialNode;
+    if (!Number.isFinite(held.x) || !Number.isFinite(held.y) || !Number.isFinite(held.z)) return;
+    nodeDrag = { drawn, active: true };
+    selected = drawn.node.id;
+    hovered = null;
+    lit = new Set();
+    claimCamera();
+    heldOrbit = orbit;
+
+    // La mano fija un nodo; el resto vuelve a obedecer los resortes. Así el
+    // gesto recompone la trama y no arrastra una etiqueta aislada sobre una
+    // imagen congelada.
+    for (const node of nodes as SpatialNode[]) {
+      node.fx = null;
+      node.fy = null;
+      node.fz = null;
+    }
+    held.fx = held.x as number;
+    held.fy = held.y as number;
+    held.fz = held.z as number;
+    sim.alphaTarget(0.18).restart();
+    paint();
+  };
+
+  const moveDraggedNode = (dx: number, dy: number): void => {
+    if (nodeDrag?.active !== true) return;
+    const node = nodeDrag.drawn.node as SpatialNode;
+    const point = { x: node.x ?? 0, y: node.y ?? 0, z: node.z ?? 0 };
+    const next = moveOnViewPlane(point, dx, dy, orbit, lensNow());
+    Object.assign(node, next, { fx: next.x, fy: next.y, fz: next.z });
+    positions.set(node.id, next);
+    paint();
+    sortByDepth();
+  };
+
+  const endNodeDrag = (): void => {
+    if (nodeDrag?.active === true) {
+      sim.alphaTarget(0);
+      rememberPlaces();
+    }
+    nodeDrag = null;
+  };
 
   /** La separacion entre dos dedos y el punto medio entre ellos. */
   const measure = (touches: TouchList): { spread: number; x: number; y: number } => {
@@ -1412,13 +1362,19 @@ export function renderGraph3D(
       // Dos dedos no son un toque: aqui si se corta, y de paso no queda un giro
       // a medias por debajo.
       event.preventDefault();
+      endNodeDrag();
       pinch = measure(event.touches);
       spin = null;
       claimCamera();
       return;
     }
     const finger = event.touches[0] as Touch;
-    spin = { x: finger.clientX, y: finger.clientY, travelled: 0 };
+    spin = {
+      x: finger.clientX,
+      y: finger.clientY,
+      travelled: 0,
+      node: pick(finger.clientX, finger.clientY),
+    };
     // Sin `preventDefault`: todavia puede ser un toque, y un toque tiene que
     // llegar como `click`.
   };
@@ -1451,11 +1407,17 @@ export function renderGraph3D(
     spin.travelled += Math.hypot(dx, dy);
     // Pasado el temblor esto ya es un arrastre: se corta el desplazamiento de la
     // pagina, y con el, el `click` que ya no toca.
-    if (spin.travelled >= TAP_SLOP) event.preventDefault();
-    claimCamera();
-    turn(dx, dy);
-    paint();
-    sortByDepth();
+    if (spin.travelled < TAP_SLOP) return;
+    event.preventDefault();
+    if (spin.node !== null) {
+      if (nodeDrag?.active !== true) beginNodeDrag(spin.node);
+      moveDraggedNode(dx, dy);
+    } else {
+      claimCamera();
+      turn(dx, dy);
+      paint();
+      sortByDepth();
+    }
   };
 
   const onTouchEnd = (event: TouchEvent): void => {
@@ -1464,6 +1426,7 @@ export function renderGraph3D(
       return;
     }
     pinch = null;
+    endNodeDrag();
     // Levantar un dedo de un pellizco deja el otro girando, sin saltos: el gesto
     // continua desde donde esta ese dedo y no desde donde empezo el pellizco.
     spin =
@@ -1472,6 +1435,7 @@ export function renderGraph3D(
             x: (event.touches[0] as Touch).clientX,
             y: (event.touches[0] as Touch).clientY,
             travelled: TAP_SLOP,
+            node: null,
           }
         : null;
   };
@@ -1497,10 +1461,17 @@ export function renderGraph3D(
      * arrastre y el clic no llegaba nunca. Por eso pulsar un nombre no hacía
      * nada. Seis píxeles es el margen de una mano.
      */
-    .clickDistance(6)
-    .on("start", () => {
+    .clickDistance(TAP_SLOP)
+    .on("start", (event: { sourceEvent: MouseEvent }) => {
       svg.style.cursor = "grabbing";
       travelled = 0;
+      const source = event.sourceEvent;
+      // Shift y el botón central conservan su significado de desplazar la
+      // cámara incluso si el gesto empezó encima de un nombre.
+      const hit = source.button === 0 && !source.shiftKey
+        ? pick(source.clientX, source.clientY)
+        : null;
+      nodeDrag = hit === null ? null : { drawn: hit, active: false };
     })
     .on("drag", (event: { dx: number; dy: number; sourceEvent: MouseEvent }) => {
       /*
@@ -1515,6 +1486,12 @@ export function renderGraph3D(
       if (travelled < TAP_SLOP) return;
       // Girando no se senala: lo encendido se apaga, y vuelve al soltar.
       if (hovered !== null) { hovered = null; lit = new Set(); }
+      if (nodeDrag !== null) {
+        const hit = nodeDrag.drawn;
+        if (!nodeDrag.active) beginNodeDrag(hit);
+        moveDraggedNode(event.dx, event.dy);
+        return;
+      }
       claimCamera();
       /*
        * Con Shift, o con el botón de en medio, arrastrar corre el mapa en vez de
@@ -1537,7 +1514,8 @@ export function renderGraph3D(
       sortByDepth();
     })
     .on("end", () => {
-      svg.style.cursor = "grab";
+      endNodeDrag();
+      svg.style.cursor = hovered === null ? "grab" : "pointer";
     });
   d3.select(svg).call(drag);
 
@@ -1575,7 +1553,7 @@ export function renderGraph3D(
   svg.addEventListener("wheel", onWheel, { passive: false });
 
   // ---------------------------------------------------------------------
-  // Pulsar. Uno señala, dos abren. Igual que en 2D: mirar algo no es entrar.
+  // Pulsar abre; arrastrar el nodo lo mueve; arrastrar el fondo gira.
   // ---------------------------------------------------------------------
   /**
    * A qué nombre se está apuntando.
@@ -1627,19 +1605,9 @@ export function renderGraph3D(
     glideTo({ x: n.x ?? 0, y: n.y ?? 0, z: n.z ?? 0 });
   };
 
-  /*
-   * Pulsar la flecha abre, y de una sola vez.
-   *
-   * El doble clic sigue estando y sigue valiendo sobre el nombre entero; lo que
-   * faltaba era que algo dijera que el nodo se puede abrir y con qué gesto. Va
-   * en el elemento y no en la geometría como el resto de los aciertos de este
-   * dibujo, porque aquí el blanco es un rectángulo que ya está en el DOM: el
-   * navegador acierta mejor que una cuenta, y `stopPropagation` impide que el
-   * mismo clic llegue además al lienzo, donde sólo señalaría.
-   */
   for (const d of drawn) {
-    d.open?.addEventListener("click", (event) => {
-      event.stopPropagation();
+    d.group.addEventListener('keydown', (event) => {
+      if (!is('open-node', event)) return;
       event.preventDefault();
       selected = d.node.id;
       orbitAround(d);
@@ -1651,36 +1619,6 @@ export function renderGraph3D(
     const d = pick(event.clientX, event.clientY);
     if (d === null) return;
     selected = d.node.id;
-
-    /*
-     * En una pantalla táctil un toque hace las dos cosas, porque no hay segundo
-     * toque que enseñar. Con ratón, uno señala y dos abren.
-     */
-    if (window.matchMedia("(hover: none)").matches) {
-      orbitAround(d);
-      onClickPage(d.node.name);
-      return;
-    }
-    paint();
-  };
-
-  /*
-   * Abrir cuelga de `dblclick` y no de contar dos `click` seguidos.
-   *
-   * Contarlos era frágil por partida doble: exigía que las dos pulsaciones
-   * resolvieran al mismo nodo —y con los nombres solapados podían resolver a dos
-   * distintos, con lo cual no se abría nunca— y exigía además que el reloj
-   * cuadrara. El navegador ya sabe qué es un doble clic, incluida la
-   * preferencia de quien lo configuró en su sistema.
-   */
-  const onDoubleClick = (event: MouseEvent): void => {
-    const d = pick(event.clientX, event.clientY);
-    if (d === null) return;
-    event.preventDefault();
-    selected = d.node.id;
-    // El nodo pasa a ser el centro de la órbita: no sólo se mira hacia él, se
-    // gira en torno a él. Se conserva la distancia y el ángulo, porque acercarse
-    // es decisión de quien mira y saltar de página no lo es.
     orbitAround(d);
     onClickPage(d.node.name);
   };
@@ -1722,7 +1660,6 @@ export function renderGraph3D(
   svg.addEventListener("mousemove", onMove);
   svg.addEventListener("mouseleave", onLeave);
   svg.addEventListener("click", onClick);
-  svg.addEventListener("dblclick", onDoubleClick);
 
   // ---------------------------------------------------------------------
   // Los controles de fuera: acercar, alejar, centrar.
@@ -1781,7 +1718,6 @@ export function renderGraph3D(
     window.removeEventListener("resize", onResize);
     svg.removeEventListener("wheel", onWheel);
     svg.removeEventListener("click", onClick);
-    svg.removeEventListener("dblclick", onDoubleClick);
     svg.removeEventListener("mousemove", onMove);
     svg.removeEventListener("mouseleave", onLeave);
     svg.removeEventListener("touchstart", onTouchStart);

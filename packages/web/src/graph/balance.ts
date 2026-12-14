@@ -8,6 +8,12 @@ export interface GraphBalance {
 }
 
 /**
+ * La geometría propia de Vera: los conceptos ordenan el espacio y los enlaces
+ * conservan una tensión mínima para que la topología siga siendo legible.
+ */
+export const VERA_GRAPH_BALANCE = 90;
+
+/**
  * Traduce el deslizador en multiplicadores visibles de la física.
  *
  * El centro conserva ambas fuerzas; los extremos apagan una y llevan la otra
