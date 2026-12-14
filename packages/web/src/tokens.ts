@@ -2,7 +2,8 @@
 //
 // @guarantee EditableDesignSystem: los tokens se editan desde dentro de Vera y
 // siguen siendo fuente legible, no estado opaco de la aplicación. Las hojas CSS
-// gobernadas viven en páginas del corpus; ver governed-stylesheet.allium.
+// gobernadas viven en páginas especiales de configuración del corpus; ver
+// governed-stylesheet.allium.
 //
 // @invariant DualColourScheme: cada token declara su valor claro y su oscuro.
 

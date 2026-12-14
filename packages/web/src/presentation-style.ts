@@ -1,9 +1,23 @@
 import type { PageView } from './api.ts';
 
 export const DEFAULT_PRESENTATION_STYLESHEET = 'VERA: Presentaciones.css';
+export const PRESENTATION_STYLESHEET_KIND = 'presentation-stylesheet';
 
 const normal = (value: string): string =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+/**
+ * Una hoja gobernada es configuración editable de Vera, no un tipo de objeto
+ * de la biblioteca. Ambas declaraciones son explícitas para que una página de
+ * contenido con un bloque CSS no adquiera autoridad por accidente.
+ */
+export function isPresentationStylesheetPage(
+  page: Pick<PageView, 'properties'>,
+): boolean {
+  const properties = new Map(page.properties.map((one) => [normal(one.key), normal(one.value)]));
+  return properties.get('tipo') === 'pagina especial' &&
+    properties.get('special-kind') === PRESENTATION_STYLESHEET_KIND;
+}
 
 /** La página enlazada por `tema`, si la presentación escogió una propia. */
 export function presentationThemeTitle(

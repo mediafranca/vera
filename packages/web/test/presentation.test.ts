@@ -9,11 +9,25 @@ import {
 } from '../src/presentation.ts';
 import {
   presentationThemeTitle,
+  isPresentationStylesheetPage,
   scopedPresentationStylesheet,
   validateStylesheetSource,
 } from '../src/presentation-style.ts';
 
 describe('páginas que se pueden presentar', () => {
+  it('reconoce la hoja como página especial de configuración, no como objeto bibliotecario', () => {
+    const configured = {
+      properties: [
+        { key: 'tipo', value: 'Página especial' },
+        { key: 'special-kind', value: 'presentation-stylesheet' },
+      ],
+    };
+    assert.equal(isPresentationStylesheetPage(configured as never), true);
+    assert.equal(isPresentationStylesheetPage({
+      properties: [{ key: 'tipo', value: 'Hoja de estilo' }],
+    } as never), false);
+  });
+
   it('ofrece presentar cualquier página desde su menú y no desde el encabezado', () => {
     const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
     const icons = readFileSync(new URL('../src/icons.ts', import.meta.url), 'utf8');
