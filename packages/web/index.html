@@ -160,6 +160,14 @@
           ></button>
 
           <div id="map-panel" role="group" aria-label="Controles del mapa" data-i18n-aria="shell.mapControls" hidden>
+            <div class="map-field" id="map-representation-field">
+              <span class="map-field-name" id="map-representation-name">representación</span>
+              <span class="map-choice map-representation" role="group" aria-labelledby="map-representation-name">
+                <button type="button" data-representation="title" aria-label="Título" title="Título"></button>
+                <button type="button" data-representation="node" aria-label="Nodo" title="Nodo"></button>
+              </span>
+            </div>
+
             <label class="map-field">
               <span class="map-field-name" data-i18n="shell.dimension">dimensión</span>
               <span class="map-choice">

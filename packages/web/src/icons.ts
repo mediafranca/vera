@@ -13,6 +13,9 @@
 
 /** El interior de cada icono, tal como viene en `feather-icons@4.29.2`. */
 const SHAPES = {
+  // Tabler `letter-t` y `circle-small`: las dos representaciones del mapa.
+  'letter-t': '<path d="M6 4h12"/><path d="M12 4v16"/>',
+  'circle-small': '<circle cx="12" cy="12" r="4"/>',
   // La marca de VERA: tres nodos y los vínculos entre ellos. Girado, una V.
   'share-2':
     '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/>' +

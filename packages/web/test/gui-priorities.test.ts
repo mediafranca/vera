@@ -108,12 +108,12 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(styles, /\.administration-breadcrumb \[aria-current='page'\]/);
   });
 
-  it('sitúa una muestra compacta antes de los colores y representa el mapa con texto', () => {
+  it('sitúa una muestra compacta antes de los colores y no superpone título y nodo', () => {
     assert.match(settings, /advanced\.append\(advancedSummary, appearancePreview\(\), advancedList\)/);
     assert.match(settings, /TOKEN_LABELS/);
     assert.match(settings, /<text class="central"/);
     assert.doesNotMatch(settings, /<circle class="central"/);
-    assert.doesNotMatch(graph, /renderCircularNodes|nodeStyle/);
+    assert.match(graph, /if \(representation === 'node'\) \{[\s\S]*?renderCircularNodes[\s\S]*?\} else \{[\s\S]*?renderTitleNodes/);
     assert.match(styles, /\.appearance-preview-map text\s*\{[^}]*fill:\s*var\(--node-text\)/s);
     assert.match(styles, /\.appearance-preview-map line\s*\{[^}]*stroke:\s*var\(--link-stroke\)/s);
     assert.match(styles, /\.appearance-preview > article\s*\{[^}]*min-height:\s*6rem/s);

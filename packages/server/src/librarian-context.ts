@@ -398,15 +398,30 @@ const contradictionsOf = (history: TemporalHistory[]): TemporalContradiction[] =
   return found.slice(0, 48);
 };
 
-const provenance = (graph: VeraGraph, subject: { page?: PageId; block?: BlockId }): Provenance => {
-  const revision = graph.revisions().filter((one) => subject.block === undefined
-    ? one.page === subject.page
-    : one.block === subject.block).at(-1);
-  const hand = subject.block === undefined ? undefined : graph.authorship(subject.block);
-  return {
-    revision: revision?.operation ?? null,
-    authoredBy: hand?.participant ?? revision?.authoredBy ?? null,
-    channel: hand?.channel ?? revision?.channel ?? null,
+/**
+ * Resuelve procedencia en O(revisiones + sujetos), no O(revisiones × sujetos).
+ *
+ * Un recibo puede incluir cientos de páginas y bloques. Recorrer el historial
+ * completo por cada uno hacía que una solicitud sobre VERA —más de 120 mil
+ * operaciones— bloqueara el servidor durante minutos antes de poder guardarse.
+ */
+const provenanceResolver = (graph: VeraGraph): ((subject: { page?: PageId; block?: BlockId }) => Provenance) => {
+  const latestPage = new Map<PageId, ReturnType<VeraGraph['revisions']>[number]>();
+  const latestBlock = new Map<BlockId, ReturnType<VeraGraph['revisions']>[number]>();
+  for (const revision of graph.revisions()) {
+    if (revision.page !== null) latestPage.set(revision.page, revision);
+    if (revision.block !== null) latestBlock.set(revision.block, revision);
+  }
+  return (subject) => {
+    const revision = subject.block === undefined
+      ? subject.page === undefined ? undefined : latestPage.get(subject.page)
+      : latestBlock.get(subject.block);
+    const hand = subject.block === undefined ? undefined : graph.authorship(subject.block);
+    return {
+      revision: revision?.operation ?? null,
+      authoredBy: hand?.participant ?? revision?.authoredBy ?? null,
+      channel: hand?.channel ?? revision?.channel ?? null,
+    };
   };
 };
 
@@ -439,7 +454,15 @@ export function composeLibrarianContextReceipt(input: {
 }): LibrarianContextReceipt {
   const page = input.graph.page(input.page);
   if (page === undefined) throw new Error('la página de contexto no existe');
-  const canRead = input.canRead ?? (() => true);
+  const mayRead = input.canRead ?? (() => true);
+  const readable = new Map<PageId, boolean>();
+  const canRead = (candidate: PageId): boolean => {
+    const held = readable.get(candidate);
+    if (held !== undefined) return held;
+    const result = mayRead(candidate);
+    readable.set(candidate, result);
+    return result;
+  };
   if (!canRead(page.id)) throw new Error('la página de contexto queda fuera del territorio legible');
   const allowedRelations = [...new Set((input.policy.allowedRelations ?? ['link'])
     .map((one) => one.trim()).filter((one) => one !== ''))];
@@ -447,7 +470,8 @@ export function composeLibrarianContextReceipt(input: {
   const sequence = input.graph.operations().at(-1)?.sequence ?? 0;
   const currentSequence = input.currentSequence ?? sequence;
   const temporalActive = input.asOfSequence !== undefined && input.asOfSequence !== null || asksAboutTime(input.request);
-  const pageProvenance = provenance(input.graph, { page: page.id });
+  const provenance = provenanceResolver(input.graph);
+  const pageProvenance = provenance({ page: page.id });
   const fingerprint = digest({
     participant: input.participant,
     page: page.id,
@@ -498,7 +522,7 @@ export function composeLibrarianContextReceipt(input: {
     return {
       id: candidate.block.stableId, page: page.id, parent: candidate.block.parent,
       position: candidate.block.position, content: candidate.block.content, reason, found_by: [foundBy],
-      ...provenance(input.graph, { block: candidate.block.stableId }),
+      ...provenance({ block: candidate.block.stableId }),
     };
   };
 
@@ -538,7 +562,7 @@ export function composeLibrarianContextReceipt(input: {
         content: block.content,
         block: block.stableId,
         field: 'identity_profile',
-        ...provenance(input.graph, { block: block.stableId }),
+        ...provenance({ block: block.stableId }),
       })),
     });
   }
@@ -601,7 +625,7 @@ export function composeLibrarianContextReceipt(input: {
         if (!entry.excerpts.some((one) => one.content === completeContent && one.block === hit.block)) {
           entry.excerpts.push({
             content: completeContent, block: hit.block, field: hit.field,
-            ...provenance(input.graph, hit.block === null ? { page: hit.page } : { block: hit.block }),
+            ...provenance(hit.block === null ? { page: hit.page } : { block: hit.block }),
           });
         }
         const previousText = entry.signals.findIndex((signal) => signal.kind === 'text_relevance');
@@ -621,7 +645,7 @@ export function composeLibrarianContextReceipt(input: {
   const macroCandidates: ContextPage[] = [...macro.values()].sort((a, b) =>
     b.score - a.score || (a.distance ?? 99) - (b.distance ?? 99) ||
     a.title.localeCompare(b.title) || a.id.localeCompare(b.id)).map((entry) => ({
-      ...entry, ...provenance(input.graph, { page: entry.id }),
+      ...entry, ...provenance({ page: entry.id }),
       properties: input.graph.propertiesOf(entry.id).map((one) => ({ key: one.key, value: one.value })),
       excerpts: entry.excerpts.slice(0, entry.found_by.includes('principal_identity') ? 6 : 3),
     }));
@@ -629,7 +653,7 @@ export function composeLibrarianContextReceipt(input: {
   const selectionDigest = digest({
     blocks: scored.map((candidate) => [
       candidate.block.stableId,
-      provenance(input.graph, { block: candidate.block.stableId }).revision,
+      provenance({ block: candidate.block.stableId }).revision,
     ]),
     pages: macroCandidates.map((candidate) => [candidate.id, candidate.revision, candidate.score]),
   });

@@ -370,6 +370,47 @@ describe('neighbourhood traversal', () => {
       step.source !== hidden && step.target !== hidden)));
   });
 
+  it('memoizes territorial authorization for repeated edge endpoints', () => {
+    const graph = inhabitedGraph();
+    const source = makePage(graph, 'Fuente');
+    const target = makePage(graph, 'Destino');
+    makeBlock(graph, source, '[[Destino]] y otra vez [[Destino]]');
+    makeBlock(graph, target, 'de vuelta [[Fuente]]');
+    const checks = new Map<string, number>();
+
+    graph.neighbourhood({
+      centre: source, depth: 1, participant: OWNER,
+      allowedRelations: ['link'],
+      canRead: (page) => {
+        checks.set(page, (checks.get(page) ?? 0) + 1);
+        return true;
+      },
+    });
+
+    assert.deepEqual([...checks.entries()].sort(), [[source, 1], [target, 1]].sort());
+  });
+
+  it('does not evaluate dynamic query links when only authored links are allowed', () => {
+    const graph = inhabitedGraph();
+    const source = makePage(graph, 'Fuente');
+    const target = makePage(graph, 'Destino');
+    makeBlock(graph, source, 'ver [[Destino]]');
+    const original = graph.links.bind(graph);
+    graph.links = (() => {
+      throw new Error('query links should not be evaluated');
+    }) as typeof graph.links;
+
+    try {
+      const hood = graph.neighbourhood({
+        centre: source, depth: 1, participant: OWNER,
+        allowedRelations: ['link'],
+      });
+      assert.deepEqual(hood.nodes.map((node) => node.page), [source, target]);
+    } finally {
+      graph.links = original;
+    }
+  });
+
   it('caps each expansion frontier and reports omitted authorised edges', () => {
     const graph = inhabitedGraph();
     const source = makePage(graph, 'Fuente');

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import { graphSizeReference, planarNodeRadius } from '../src/graph/render.ts';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const graph2d = readFileSync(new URL('../src/graph/render.ts', import.meta.url), 'utf8');
+const graph3d = readFileSync(new URL('../src/graph/render3d.ts', import.meta.url), 'utf8');
+
+describe('representación del mapa', () => {
+  it('pone Título y Nodo primero en el menú del ojo y los retira de D4', () => {
+    const representation = html.indexOf('id="map-representation-field"');
+    const dimension = html.indexOf('data-i18n="shell.dimension"');
+    assert.ok(representation >= 0 && representation < dimension);
+    assert.match(html, /data-representation="title"[^>]+aria-label="Título"/);
+    assert.match(html, /data-representation="node"[^>]+aria-label="Nodo"/);
+    assert.match(main, /icon\(representation === 'title' \? 'letter-t' : 'circle-small'\)/);
+    assert.match(main, /map-representation-field'\)\.hidden = workspace\.graphView === 'graph_d4'/);
+  });
+
+  it('recuerda una preferencia compartida sin cambiar posiciones ni cámara', () => {
+    assert.match(main, /session\.setGraphRepresentation\(representation\)/);
+    const handler = main.match(/button\.addEventListener\('click', \(\) => \{[\s\S]*?setGraphRepresentation[\s\S]*?\n    \}\);/)?.[0] ?? '';
+    assert.match(handler, /applyLayout\(\)/);
+    assert.doesNotMatch(handler, /forgetPositions|forgetCamera|refreshGraph/);
+  });
+
+  it('usa todo el rango visible sin dejar que la cola larga aplaste las diferencias', () => {
+    const reference = graphSizeReference([0, 2, 6, 20, 54, 104, 1148].map((blockCount) => ({ blockCount })));
+    assert.equal(reference, 104);
+    assert.equal(planarNodeRadius(0, reference), 4);
+    assert.equal(planarNodeRadius(reference, reference), 28);
+    assert.equal(planarNodeRadius(1148, reference), 28);
+    assert.ok(planarNodeRadius(6, reference) < planarNodeRadius(20, reference));
+    assert.ok(planarNodeRadius(20, reference) < planarNodeRadius(54, reference));
+  });
+
+  it('revela el nombre y colorea conexiones por dirección al señalar', () => {
+    assert.match(graph2d, /text\.node-title/);
+    assert.match(graph2d, /role === 'out'[^\n]+colors\.linkOut/);
+    assert.match(graph2d, /role === 'in'[^\n]+colors\.linkIn/);
+    assert.match(graph2d, /\.on\('focus',[\s\S]*?highlight\(d\)/);
+    assert.match(graph3d, /d\.node\.id === hovered \|\| d\.node\.id === focused/);
+    assert.match(graph3d, /role === 'out'[^\n]+colors\.linkOut/);
+    assert.match(graph3d, /role === 'in'[^\n]+colors\.linkIn/);
+    assert.match(graph3d, /touchPreview !== d\.node\.id/);
+  });
+
+  it('difumina la nube sin filtros y define el foco y su vecindario', () => {
+    assert.match(graph2d, /append\('radialGradient'\)/);
+    assert.match(graph3d, /createElementNS\(SVG_NS, 'radialGradient'\)/);
+    assert.doesNotMatch(graph2d, /attr\('filter'|style\('filter'|feGaussianBlur/);
+    assert.doesNotMatch(graph3d, /setAttribute\('filter'|feGaussianBlur/);
+    assert.match(graph2d, /stroke-width', \(n\) => connected\.has\(n\.id\) \? 1\.6 : 0/);
+    assert.match(graph2d, /role === 'out'\) return colors\.linkOut/);
+    assert.match(graph3d, /const outlined = isSelected \|\| \(hovered !== null && lit\.has\(d\.node\.id\)\)/);
+    assert.match(graph3d, /role === 'in'[\s\S]*?colors\.linkIn/);
+    assert.match(graph3d, /outlined \? fill : cloudFill\(fill\)/);
+    assert.match(graph2d, /connected\.has\(n\.id\) \? color : cloudFill\(color\)/);
+  });
+
+  it('usa para la etiqueta emergente la misma escala del modo Título', () => {
+    assert.match(graph2d, /const fs = scaledTitleFontSize\(d, fontSize\)/);
+    assert.match(graph2d, /const labelSize = scaledTitleFontSize\(d, fontSize\)/);
+  });
+});

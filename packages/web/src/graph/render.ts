@@ -45,6 +45,8 @@ export interface RenderSettings {
   fontFamily?: string;
   showEdges?: boolean;
   showTitles?: boolean;
+  /** La página se representa por su título o por una magnitud circular/esférica. */
+  representation?: 'title' | 'node';
   fontSize?: number;
   thread?: ThreadSettings | null;
   /** Hace orbitar lentamente la cámara 3D alrededor del eje vertical. */
@@ -64,12 +66,39 @@ const FONT_MIN = 10;
 const FONT_MAX = 18;
 const BLOCKS_MIN = 1;
 const BLOCKS_MAX = 100;
+let cloudSerial = 0;
+
+/** El percentil alto da contraste sin dejar que una página enorme aplaste al resto. */
+export function graphSizeReference(nodes: Pick<GraphNode, 'blockCount'>[]): number {
+  const counts = nodes.map((node) => Math.max(1, node.blockCount ?? 1)).sort((a, b) => a - b);
+  if (counts.length === 0) return 1;
+  return counts[Math.floor((counts.length - 1) * 0.9)] ?? 1;
+}
+
+/**
+ * Radio de interfaz para una página.
+ *
+ * La raíz cuadrada hace que el área visible siga al contenido. El percentil 90
+ * ocupa todo el rango y los valores mayores se saturan: una cola larga no vuelve
+ * casi idénticas a las páginas pequeñas y medianas.
+ */
+export function planarNodeRadius(blockCount = 1, reference = 100): number {
+  const ratio = Math.min(1, Math.max(0, blockCount / Math.max(1, reference)));
+  return 4 + 24 * Math.sqrt(ratio);
+}
 
 function titleFontSize(d: GraphNode): number {
   if (d.central) return FONT_MAX;
   const count = d.blockCount ?? BLOCKS_MIN;
   const t = Math.min(1, Math.max(0, (count - BLOCKS_MIN) / (BLOCKS_MAX - BLOCKS_MIN)));
   return FONT_MIN + (FONT_MAX - FONT_MIN) * Math.sqrt(t);
+}
+
+function scaledTitleFontSize(d: GraphNode, base: number): number {
+  if (d.central) return base + 8;
+  const count = d.blockCount ?? BLOCKS_MIN;
+  const t = Math.min(1, Math.max(0, (count - BLOCKS_MIN) / (BLOCKS_MAX - BLOCKS_MIN)));
+  return base + 8 * Math.sqrt(t);
 }
 
 // ── Max label width before wrapping ──
@@ -381,6 +410,8 @@ export function renderGraph(
 
   const showEdges = settings.showEdges ?? true;
   const fontSize = settings.fontSize ?? 12;
+  const representation = settings.representation ?? 'title';
+  const sizeReference = graphSizeReference(data.nodes);
 
   const g = svg.append("g");
   let placeResources = (_transform: d3.ZoomTransform): void => undefined;
@@ -432,6 +463,30 @@ export function renderGraph(
     // leyendo lo reconoce aquí sin que nadie se lo explique.
     linkIn: cssVar("--link-in", dark ? "#6fa8d0" : "#045591"),
     linkOut: cssVar("--link-out", dark ? "#ee895d" : "#a84a0b"),
+  };
+
+  /*
+   * Un borde de nube sin desenfocar cientos de superficies por cuadro.
+   *
+   * `filter: blur()` obliga a rasterizar y filtrar cada nodo mientras la cámara
+   * o la simulación se mueven. Un gradiente radial hace la misma caída de alfa
+   * durante el relleno normal de SVG y se comparte entre todos los nodos del
+   * mismo color.
+   */
+  const cloudDefs = svg.append('defs');
+  const cloudPrefix = `vera-cloud-${++cloudSerial}`;
+  const cloudFills = new Map<string, string>();
+  const cloudFill = (color: string): string => {
+    const held = cloudFills.get(color);
+    if (held !== undefined) return held;
+    const id = `${cloudPrefix}-${cloudFills.size}`;
+    const gradient = cloudDefs.append('radialGradient').attr('id', id);
+    gradient.append('stop').attr('offset', '0%').attr('stop-color', color).attr('stop-opacity', 0.62);
+    gradient.append('stop').attr('offset', '66%').attr('stop-color', color).attr('stop-opacity', 0.4);
+    gradient.append('stop').attr('offset', '100%').attr('stop-color', color).attr('stop-opacity', 0);
+    const value = `url(#${id})`;
+    cloudFills.set(color, value);
+    return value;
   };
 
   // History lookup
@@ -561,10 +616,11 @@ export function renderGraph(
   /** El color que le toca a cada nombre por su historia, para poder restaurarlo. */
   const fills = new Map<string, string>();
 
-  // El nodo es su nombre. Un círculo al lado no decía nada que el nombre no
-  // dijera y gastaba el mismo sitio diciendo menos; no queda un modo alterno
-  // escondido ni un token de relleno para una figura que ya no existe.
-  renderTitleNodes(node, data, dims, historyMap, colors, fontFamily, fontSize, fills);
+  if (representation === 'node') {
+    renderCircularNodes(node, dims, historyMap, colors, fontFamily, fontSize, fills, sizeReference, cloudFill);
+  } else {
+    renderTitleNodes(node, data, dims, historyMap, colors, fontFamily, fontSize, fills);
+  }
 
   // Accessibility: make nodes focusable
   node
@@ -582,11 +638,15 @@ export function renderGraph(
 
   const draw = (): void => {
     node.classed("selected", (d) => d.id === selected);
-    node
-      .select<SVGTextElement>("text")
-      .attr("fill", (d: any) =>
-        d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal),
-      );
+    node.select<SVGTextElement>("text").attr("fill", (d: any) =>
+      d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal));
+    node.select<SVGCircleElement>("circle.node-symbol")
+      .attr("fill", (d: any) => d.id === selected
+        ? colors.hoverAccent
+        : cloudFill(fills.get(d.id) ?? colors.textNormal))
+      .attr('fill-opacity', (d: any) => d.id === selected ? 0.62 : 1)
+      .attr('stroke', (d: any) => d.id === selected ? colors.hoverAccent : 'none')
+      .attr('stroke-width', (d: any) => d.id === selected ? 1.6 : 0);
   };
 
   const open = (d: any): void => {
@@ -600,7 +660,19 @@ export function renderGraph(
 
   // El nombre es la página: un clic breve la abre. Si la mano supera el umbral
   // de `d3.drag`, el clic se suprime y el mismo gesto mueve el nodo.
-  node.on("click", (_event, d: any) => open(d));
+  let touchPreview: string | null = null;
+  let touchInput = false;
+  node.on('pointerdown', (event: PointerEvent) => { touchInput = event.pointerType === 'touch'; });
+  node.on("click", (event, d: any) => {
+    if (representation === 'node' && touchInput && touchPreview !== d.id) {
+      event.preventDefault();
+      touchPreview = d.id;
+      highlight(d);
+      return;
+    }
+    touchPreview = null;
+    open(d);
+  });
 
   /*
    * El nodo entero es un blanco continuo. Un texto SVG sólo recibe puntero
@@ -629,19 +701,49 @@ export function renderGraph(
     }
   });
 
-  // Hover highlight
-  node
-    .on("mouseenter", function (_event, d) {
+  const highlight = (d: GraphNode): void => {
       link.attr("stroke-opacity", 0.1);
       node.attr("opacity", 0.2);
       const connected = new Set<string>([d.id]);
+      const relation = new Map<string, 'in' | 'out' | 'both'>();
       data.links.forEach((l) => {
         const src = typeof l.source === "string" ? l.source : (l.source as any).id;
         const tgt = typeof l.target === "string" ? l.target : (l.target as any).id;
-        if (src === d.id) connected.add(tgt);
-        if (tgt === d.id) connected.add(src);
+        if (src === d.id) {
+          connected.add(tgt);
+          relation.set(tgt, relation.get(tgt) === 'in' ? 'both' : 'out');
+        }
+        if (tgt === d.id) {
+          connected.add(src);
+          relation.set(src, relation.get(src) === 'out' ? 'both' : 'in');
+        }
       });
       node.filter((n) => connected.has(n.id)).attr("opacity", 1);
+      if (representation === 'node') {
+        node.select<SVGTextElement>('text.node-title').attr('display', (n) => n.id === d.id ? null : 'none');
+        node.select<SVGCircleElement>('circle.node-symbol')
+          .attr('stroke', (n) => {
+            if (n.id === d.id) return colors.hoverAccent;
+            const role = relation.get(n.id);
+            if (role === 'out') return colors.linkOut;
+            if (role === 'in') return colors.linkIn;
+            if (role === 'both') return colors.hoverAccent;
+            return 'none';
+          })
+          .attr('stroke-width', (n) => connected.has(n.id) ? 1.6 : 0)
+          .attr('fill', (n) => {
+            let color = fills.get(n.id) ?? colors.textNormal;
+            if (n.id === d.id) color = colors.hoverAccent;
+            else {
+              const role = relation.get(n.id);
+              if (role === 'out') color = colors.linkOut;
+              else if (role === 'in') color = colors.linkIn;
+              else if (role === 'both') color = colors.hoverAccent;
+            }
+            return connected.has(n.id) ? color : cloudFill(color);
+          })
+          .attr('fill-opacity', (n) => connected.has(n.id) ? 0.62 : 1);
+      }
       /*
        * Cada arista encendida con el color de su dirección.
        *
@@ -662,14 +764,25 @@ export function renderGraph(
           const src = typeof l.source === "string" ? l.source : l.source.id;
           return src === d.id ? colors.linkOut : colors.linkIn;
         });
-    })
-    .on("mouseleave", function () {
+  };
+  const unhighlight = (): void => {
       link
         .attr("stroke-opacity", 1)
         .attr("stroke-width", 1)
         .attr("stroke", colors.linkStroke);
       node.attr("opacity", 1);
-    });
+      if (representation === 'node') {
+        node.select<SVGTextElement>('text.node-title').attr('display', 'none');
+      }
+      draw();
+  };
+
+  // Ratón y teclado preguntan lo mismo: cuál es este nodo y con quién se une.
+  node
+    .on("mouseenter", (_event, d) => highlight(d))
+    .on("mouseleave", () => unhighlight())
+    .on('focus', (_event, d) => highlight(d))
+    .on('blur', () => unhighlight());
 
   /*
    * Lo colocado se conserva.
@@ -1100,21 +1213,10 @@ function renderTitleNodes(
     return `color-mix(in srgb, ${colors.visited} ${(opacities[idx] ?? 0.15) * 100}%, transparent)`;
   };
 
-  // Font size range based on user's fontSize setting
-  const fMin = fontSize;
-  const fMax = fontSize + 8;
-
-  function scaledTitleFontSize(d: GraphNode): number {
-    if (d.central) return fMax;
-    const count = d.blockCount ?? BLOCKS_MIN;
-    const t = Math.min(1, Math.max(0, (count - BLOCKS_MIN) / (BLOCKS_MAX - BLOCKS_MIN)));
-    return fMin + (fMax - fMin) * Math.sqrt(t);
-  }
-
   // Text labels with word wrap — the only visible element per node
   node.each(function (d) {
     const g = d3.select(this);
-    const fs = scaledTitleFontSize(d);
+    const fs = scaledTitleFontSize(d, fontSize);
     const lines = wrapText(d.name, MAX_LABEL_CHARS);
     const lineHeight = fs * 1.25;
     const yOffset = -((lines.length - 1) * lineHeight) / 2;
@@ -1141,6 +1243,62 @@ function renderTitleNodes(
       w: bbox.width + PAD_X * 2,
       h: bbox.height + PAD_Y * 2,
     });
+  });
+}
+
+// ── Node mode ──
+function renderCircularNodes(
+  node: d3.Selection<SVGGElement, GraphNode, SVGGElement, unknown>,
+  dims: Map<string, { w: number; h: number }>,
+  historyMap: Map<string, number>,
+  colors: Record<string, string>,
+  fontFamily: string,
+  fontSize: number,
+  fills: Map<string, string>,
+  sizeReference: number,
+  cloudFill: (color: string) => string,
+): void {
+  const historyFill = (d: GraphNode): string | null => {
+    const index = historyMap.get(d.id.toLowerCase());
+    if (index === undefined) return null;
+    const strength = [1, 0.7, 0.5, 0.3, 0.15][index] ?? 0.15;
+    return `color-mix(in srgb, ${colors.visited} ${strength * 100}%, transparent)`;
+  };
+
+  node.each(function (d) {
+    const group = d3.select(this);
+    const radius = planarNodeRadius(d.blockCount, sizeReference);
+    const fill = historyFill(d) ?? (d.central ? colors.nodeCentral : colors.textNormal) ?? '#777';
+    fills.set(d.id, fill);
+    group.append('circle')
+      .attr('class', 'node-symbol')
+      .attr('r', radius)
+      .attr('fill', cloudFill(fill))
+      .attr('stroke', 'none');
+
+    const lines = wrapText(d.name, MAX_LABEL_CHARS);
+    const labelSize = scaledTitleFontSize(d, fontSize);
+    const lineHeight = labelSize * 1.25;
+    const yOffset = -((lines.length - 1) * lineHeight) / 2;
+    const label = group.append('text')
+      .attr('class', 'node-title')
+      .attr('display', 'none')
+      .attr('font-size', `${labelSize}px`)
+      .attr('font-family', fontFamily)
+      .attr('font-weight', '600')
+      .attr('text-anchor', 'middle')
+      .attr('paint-order', 'stroke')
+      .attr('stroke', 'var(--bg)')
+      .attr('stroke-width', 4)
+      .attr('stroke-linejoin', 'round')
+      .attr('fill', colors.textNormal ?? '#777');
+    lines.forEach((line, index) => {
+      label.append('tspan')
+        .attr('x', 0)
+        .attr('dy', index === 0 ? `${yOffset}px` : `${lineHeight}px`)
+        .text(line);
+    });
+    dims.set(d.id, { w: radius * 2, h: radius * 2 });
   });
 }
 

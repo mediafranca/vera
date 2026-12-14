@@ -173,6 +173,42 @@ describe('frontera formativa de la dialéctica', () => {
     }
   });
 
+  it('indexa el historial una sola vez al componer la procedencia', () => {
+    const graph = VeraGraph.create({ name: 'Vera con historial' });
+    graph.addParticipant({ id: 'participant:owner', name: 'Dueña', kind: 'human' });
+    graph.addParticipant({ id: 'participant:agent', name: 'Agente', kind: 'agent' });
+    graph.admit('participant:owner'); graph.admit('participant:agent');
+    for (let index = 0; index < 12; index += 1) {
+      assert.notEqual(graph.submitOperation({
+        originId: `page:${index}`, participant: 'participant:owner',
+        change: {
+          kind: 'create_page', stableId: `page:${index}`, title: `Página ${index}`,
+          visibility: 'private',
+        },
+      }).status, 'rejected');
+      assert.notEqual(graph.submitOperation({
+        originId: `block:${index}`, participant: 'participant:owner',
+        change: {
+          kind: 'create_block', stableId: `block:${index}`, page: `page:${index}`,
+          parent: null, position: 0, content: `Pasaje común ${index}`,
+        },
+      }).status, 'rejected');
+    }
+    const original = graph.revisions.bind(graph);
+    let scans = 0;
+    graph.revisions = (() => {
+      scans += 1;
+      return original();
+    }) as typeof graph.revisions;
+
+    composeLibrarianContext({
+      graph, participant: 'participant:agent', page: 'page:0', request: 'Pasaje común',
+      policy: { budgetCharacters: 12_000, neighbourDepth: 0, searchLimit: 12 },
+    });
+
+    assert.equal(scans, 1, 'la procedencia debe resolverse con un único recorrido del historial');
+  });
+
   it('compone dos saltos autorizados con allowlist, grado y camino verificable', () => {
     const graph = VeraGraph.create({ name: 'Vera relacional' });
     graph.addParticipant({ id: 'participant:owner', name: 'Dueña', kind: 'human' });

@@ -7,7 +7,8 @@ const spatial = readFileSync(new URL('../src/graph/render3d.ts', import.meta.url
 
 describe('manipulación directa del mapa', () => {
   it('abre una página con un clic breve en 2D y conserva el arrastre del nodo', () => {
-    assert.match(planar, /node\.on\("click", \(_event, d: any\) => open\(d\)\)/);
+    assert.match(planar, /node\.on\("click", \(event, d: any\) => \{[\s\S]*?open\(d\);[\s\S]*?\}\)/);
+    assert.match(planar, /representation === 'node' && touchInput[\s\S]*?touchPreview !== d\.id/);
     assert.match(planar, /\.clickDistance\(8\)[\s\S]*?\.on\("drag"/);
     assert.doesNotMatch(planar, /node\.on\("dblclick"|node-open|arrow-up-right/);
   });
