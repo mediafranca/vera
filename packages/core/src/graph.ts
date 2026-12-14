@@ -2080,7 +2080,15 @@ export class VeraGraph {
     }
     if (!this.#pages.has(input.centre)) throw new Error('no such page');
     if (input.depth < 0) throw new Error('depth cannot be negative');
-    const canRead = input.canRead ?? (() => true);
+    const mayRead = input.canRead ?? (() => true);
+    const readable = new Map<PageId, boolean>();
+    const canRead = (page: PageId): boolean => {
+      const held = readable.get(page);
+      if (held !== undefined) return held;
+      const result = mayRead(page);
+      readable.set(page, result);
+      return result;
+    };
     if (!canRead(input.centre)) throw new Error('no such page');
     const requestedRelations = input.allowedRelations ?? ['link', 'query_result', 'property_reference'];
     const allowedRelations = new Set(requestedRelations.map(titleKey).filter((one) => one !== ''));
@@ -2102,14 +2110,17 @@ export class VeraGraph {
     }
     const candidates = new Map<string, NeighbourhoodEdge>();
     const add = (edge: NeighbourhoodEdge): void => {
-      if (edge.source === edge.target || !canRead(edge.source) || !canRead(edge.target)) return;
       if (!allowedRelations.has(titleKey(edge.evidence.relation))) return;
+      if (edge.source === edge.target || !canRead(edge.source) || !canRead(edge.target)) return;
       const pair = [edge.source, edge.target].sort().join('||');
       const key = `${pair}||${edge.evidence.kind}||${titleKey(edge.evidence.relation)}`;
       const held = candidates.get(key);
       if (held === undefined || edge.evidence.block < held.evidence.block) candidates.set(key, edge);
     };
-    for (const link of this.links()) {
+    const navigableLinks = allowedRelations.has(titleKey('query_result'))
+      ? this.links()
+      : this.#writtenLinks();
+    for (const link of navigableLinks) {
       if (link.target === null) continue;
       const block = this.#blocks.get(link.sourceBlock);
       if (block === undefined) continue;
@@ -2126,21 +2137,26 @@ export class VeraGraph {
         },
       });
     }
-    for (const crossing of this.crossings()) {
-      if (crossing.toPage === null) continue;
-      const block = crossing.blocks[0]?.stableId ?? crossing.stableId;
-      if (!this.#blocks.has(block)) continue;
-      add({
-        source: crossing.fromPage,
-        target: crossing.toPage,
-        evidence: {
-          kind: 'explained_relation',
-          relation: crossing.term?.trim() || 'relación no declarada',
-          block,
-          phrase: crossing.said,
-          revision: revisionsByCrossing.get(crossing.stableId) ?? revisionsByBlock.get(block) ?? null,
-        },
-      });
+    const structuralRequested = [...allowedRelations].some((relation) =>
+      relation !== titleKey('link') && relation !== titleKey('query_result') &&
+      relation !== titleKey('property_reference'));
+    if (structuralRequested) {
+      for (const crossing of this.crossings()) {
+        if (crossing.toPage === null) continue;
+        const block = crossing.blocks[0]?.stableId ?? crossing.stableId;
+        if (!this.#blocks.has(block)) continue;
+        add({
+          source: crossing.fromPage,
+          target: crossing.toPage,
+          evidence: {
+            kind: 'explained_relation',
+            relation: crossing.term?.trim() || 'relación no declarada',
+            block,
+            phrase: crossing.said,
+            revision: revisionsByCrossing.get(crossing.stableId) ?? revisionsByBlock.get(block) ?? null,
+          },
+        });
+      }
     }
     for (const edge of input.additionalEdges ?? []) add(edge);
     const edgesByKey = [...candidates.entries()].sort((a, b) => a[0].localeCompare(b[0]));

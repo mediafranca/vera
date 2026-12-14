@@ -47,15 +47,17 @@ describe('representación del mapa', () => {
     assert.match(graph3d, /touchPreview !== d\.node\.id/);
   });
 
-  it('difumina la nube sin un filtro por nodo y define sólo el señalado', () => {
+  it('difumina la nube sin filtros y define el foco y su vecindario', () => {
     assert.match(graph2d, /append\('radialGradient'\)/);
     assert.match(graph3d, /createElementNS\(SVG_NS, 'radialGradient'\)/);
     assert.doesNotMatch(graph2d, /attr\('filter'|style\('filter'|feGaussianBlur/);
     assert.doesNotMatch(graph3d, /setAttribute\('filter'|feGaussianBlur/);
     assert.match(graph2d, /stroke-width', \(n\) => connected\.has\(n\.id\) \? 1\.6 : 0/);
     assert.match(graph2d, /role === 'out'\) return colors\.linkOut/);
-    assert.match(graph3d, /const outlined = hovered !== null && lit\.has\(d\.node\.id\)/);
+    assert.match(graph3d, /const outlined = isSelected \|\| \(hovered !== null && lit\.has\(d\.node\.id\)\)/);
     assert.match(graph3d, /role === 'in'[\s\S]*?colors\.linkIn/);
+    assert.match(graph3d, /outlined \? fill : cloudFill\(fill\)/);
+    assert.match(graph2d, /connected\.has\(n\.id\) \? color : cloudFill\(color\)/);
   });
 
   it('usa para la etiqueta emergente la misma escala del modo Título', () => {

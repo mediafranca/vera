@@ -464,7 +464,7 @@ export function renderGraph3D(
     const id = `${cloudPrefix}-${cloudFills.size}`;
     const gradient = document.createElementNS(SVG_NS, 'radialGradient');
     gradient.setAttribute('id', id);
-    for (const [offset, opacity] of [['0%', '0.68'], ['66%', '0.48'], ['100%', '0']] as const) {
+    for (const [offset, opacity] of [['0%', '0.62'], ['66%', '0.4'], ['100%', '0']] as const) {
       const stop = document.createElementNS(SVG_NS, 'stop');
       stop.setAttribute('offset', offset);
       stop.setAttribute('stop-color', color);
@@ -1000,16 +1000,17 @@ export function renderGraph3D(
       d.sr = radius;
       if (d.sphere !== null) {
         d.sphere.setAttribute('r', radius.toFixed(1));
-        d.sphere.setAttribute('fill', cloudFill(fill));
-        const outlined = hovered !== null && lit.has(d.node.id);
+        const outlined = isSelected || (hovered !== null && lit.has(d.node.id));
         const role = relation.get(d.node.id);
-        const outline = d.node.id === hovered || d.node.id === focused || role === 'both'
+        const outline = isSelected || d.node.id === hovered || d.node.id === focused || role === 'both'
           ? colors.accent
           : role === 'out'
             ? colors.linkOut
             : role === 'in'
               ? colors.linkIn
               : 'none';
+        d.sphere.setAttribute('fill', outlined ? fill : cloudFill(fill));
+        d.sphere.setAttribute('fill-opacity', outlined ? '0.62' : '1');
         d.sphere.setAttribute('stroke', outlined ? outline : 'none');
         d.sphere.setAttribute('stroke-width', outlined ? '1.6' : '0');
       }

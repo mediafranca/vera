@@ -481,8 +481,8 @@ export function renderGraph(
     if (held !== undefined) return held;
     const id = `${cloudPrefix}-${cloudFills.size}`;
     const gradient = cloudDefs.append('radialGradient').attr('id', id);
-    gradient.append('stop').attr('offset', '0%').attr('stop-color', color).attr('stop-opacity', 0.68);
-    gradient.append('stop').attr('offset', '66%').attr('stop-color', color).attr('stop-opacity', 0.48);
+    gradient.append('stop').attr('offset', '0%').attr('stop-color', color).attr('stop-opacity', 0.62);
+    gradient.append('stop').attr('offset', '66%').attr('stop-color', color).attr('stop-opacity', 0.4);
     gradient.append('stop').attr('offset', '100%').attr('stop-color', color).attr('stop-opacity', 0);
     const value = `url(#${id})`;
     cloudFills.set(color, value);
@@ -640,8 +640,13 @@ export function renderGraph(
     node.classed("selected", (d) => d.id === selected);
     node.select<SVGTextElement>("text").attr("fill", (d: any) =>
       d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal));
-    node.select<SVGCircleElement>("circle.node-symbol").attr("fill", (d: any) =>
-      cloudFill(d.id === selected ? colors.hoverAccent : (fills.get(d.id) ?? colors.textNormal)));
+    node.select<SVGCircleElement>("circle.node-symbol")
+      .attr("fill", (d: any) => d.id === selected
+        ? colors.hoverAccent
+        : cloudFill(fills.get(d.id) ?? colors.textNormal))
+      .attr('fill-opacity', (d: any) => d.id === selected ? 0.62 : 1)
+      .attr('stroke', (d: any) => d.id === selected ? colors.hoverAccent : 'none')
+      .attr('stroke-width', (d: any) => d.id === selected ? 1.6 : 0);
   };
 
   const open = (d: any): void => {
@@ -735,8 +740,9 @@ export function renderGraph(
               else if (role === 'in') color = colors.linkIn;
               else if (role === 'both') color = colors.hoverAccent;
             }
-            return cloudFill(color);
-          });
+            return connected.has(n.id) ? color : cloudFill(color);
+          })
+          .attr('fill-opacity', (n) => connected.has(n.id) ? 0.62 : 1);
       }
       /*
        * Cada arista encendida con el color de su dirección.
@@ -767,7 +773,6 @@ export function renderGraph(
       node.attr("opacity", 1);
       if (representation === 'node') {
         node.select<SVGTextElement>('text.node-title').attr('display', 'none');
-        node.select<SVGCircleElement>('circle.node-symbol').attr('stroke', 'none').attr('stroke-width', 0);
       }
       draw();
   };
