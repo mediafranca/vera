@@ -52,6 +52,7 @@ import {
 
 /** El espacio de nombres de SVG, que `createElement` no adivina. */
 const SVG_NS = "http://www.w3.org/2000/svg";
+let cloudSerial = 0;
 
 /**
  * Cuánto mide un nombre corriente en unidades del grafo.
@@ -454,6 +455,28 @@ export function renderGraph3D(
   // Arrastrar un nombre manipula el mapa; no selecciona texto del documento.
   svg.style.userSelect = "none";
 
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const cloudPrefix = `vera-cloud-3d-${++cloudSerial}`;
+  const cloudFills = new Map<string, string>();
+  const cloudFill = (color: string): string => {
+    const held = cloudFills.get(color);
+    if (held !== undefined) return held;
+    const id = `${cloudPrefix}-${cloudFills.size}`;
+    const gradient = document.createElementNS(SVG_NS, 'radialGradient');
+    gradient.setAttribute('id', id);
+    for (const [offset, opacity] of [['0%', '0.68'], ['66%', '0.48'], ['100%', '0']] as const) {
+      const stop = document.createElementNS(SVG_NS, 'stop');
+      stop.setAttribute('offset', offset);
+      stop.setAttribute('stop-color', color);
+      stop.setAttribute('stop-opacity', opacity);
+      gradient.append(stop);
+    }
+    defs.append(gradient);
+    const value = `url(#${id})`;
+    cloudFills.set(color, value);
+    return value;
+  };
+
   const edgeLayer = document.createElementNS(SVG_NS, "g");
   edgeLayer.setAttribute("class", "map3d-edges");
   edgeLayer.setAttribute("stroke", colors.linkStroke);
@@ -494,7 +517,7 @@ export function renderGraph3D(
    */
   nodeLayer.setAttribute("pointer-events", "none");
 
-  svg.append(edgeLayer, threadLayer, resourceLayer, nodeLayer);
+  svg.append(defs, edgeLayer, threadLayer, resourceLayer, nodeLayer);
   container.append(svg);
 
   // ---------------------------------------------------------------------
@@ -536,7 +559,6 @@ export function renderGraph3D(
       sphere = document.createElementNS(SVG_NS, 'circle');
       sphere.setAttribute('class', 'map3d-sphere');
       sphere.setAttribute('stroke', 'none');
-      sphere.setAttribute('fill-opacity', '0.48');
       group.append(sphere);
     }
 
@@ -978,7 +1000,10 @@ export function renderGraph3D(
       d.sr = radius;
       if (d.sphere !== null) {
         d.sphere.setAttribute('r', radius.toFixed(1));
-        d.sphere.setAttribute('fill', fill);
+        d.sphere.setAttribute('fill', cloudFill(fill));
+        const outlined = d.node.id === hovered || d.node.id === focused;
+        d.sphere.setAttribute('stroke', outlined ? colors.accent : 'none');
+        d.sphere.setAttribute('stroke-width', outlined ? '1.6' : '0');
       }
 
       // Dónde quedó el nombre en pantalla. No se dibuja nada con esto: sirve

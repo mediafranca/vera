@@ -46,4 +46,18 @@ describe('representación del mapa', () => {
     assert.match(graph3d, /role === 'in'[^\n]+colors\.linkIn/);
     assert.match(graph3d, /touchPreview !== d\.node\.id/);
   });
+
+  it('difumina la nube sin un filtro por nodo y define sólo el señalado', () => {
+    assert.match(graph2d, /append\('radialGradient'\)/);
+    assert.match(graph3d, /createElementNS\(SVG_NS, 'radialGradient'\)/);
+    assert.doesNotMatch(graph2d, /attr\('filter'|style\('filter'|feGaussianBlur/);
+    assert.doesNotMatch(graph3d, /setAttribute\('filter'|feGaussianBlur/);
+    assert.match(graph2d, /n\.id === d\.id \? colors\.hoverAccent : 'none'/);
+    assert.match(graph3d, /const outlined = d\.node\.id === hovered \|\| d\.node\.id === focused/);
+  });
+
+  it('usa para la etiqueta emergente la misma escala del modo Título', () => {
+    assert.match(graph2d, /const fs = scaledTitleFontSize\(d, fontSize\)/);
+    assert.match(graph2d, /const labelSize = scaledTitleFontSize\(d, fontSize\)/);
+  });
 });
