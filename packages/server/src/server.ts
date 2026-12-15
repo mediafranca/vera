@@ -2506,19 +2506,39 @@ export function createVeraServer(options: ServerOptions): VeraServer {
 
   const propertyReferenceEdges = (canRead: (page: string) => boolean): NeighbourhoodEdge[] => {
     const definitions = declaredProperties();
-    return graph.pages().flatMap((page) => propertyReferencesOf(page.id, canRead, definitions).flatMap((reference) =>
-      reference.targetPage === null || reference.expectedTypes.length === 0 ? [] : [{
-        source: page.id,
-        target: reference.targetPage,
-        evidence: {
-          kind: 'property_reference' as const,
-          relation: 'property_reference',
-          block: `property-reference:${page.id}:${reference.definition}`,
-          phrase: `${reference.property}:: ${reference.targetTitle}`,
-          revision: null,
-        },
-      }],
-    ));
+    /*
+     * El mapa necesita sólo los extremos y la frase que origina la arista.
+     *
+     * Pasar por `propertyReferencesOf` calculaba además compatibilidad de tipos
+     * para cada referencia. Esa lectura vuelve a resolver el vocabulario rector
+     * y sirve en la ficha de la página, pero el mapa no la muestra ni la usa.
+     * En un corpus grande convertía cada apertura del mapa en cientos de lecturas
+     * repetidas de Objetos y Propiedades. Proyectar aquí únicamente el contrato
+     * de la arista conserva la autorización y el rango declarado sin pagar una
+     * vista que se descarta inmediatamente.
+     */
+    return graph.pages().flatMap((page) => graph.propertiesOf(page.id).flatMap((property) => {
+      const definition = propertyDeclarationForKey(definitions, property.key);
+      if (definition?.field !== 'enlace' || definition.range.length === 0) return [];
+      const values = definition.many
+        ? answersIn(property.value)
+        : [property.value.trim()].filter(Boolean);
+      return values.flatMap((targetTitle) => {
+        const target = graph.pageTitled(targetTitle);
+        if (target === undefined || !canRead(target.id)) return [];
+        return [{
+          source: page.id,
+          target: target.id,
+          evidence: {
+            kind: 'property_reference' as const,
+            relation: 'property_reference',
+            block: `property-reference:${page.id}:${definition.block}`,
+            phrase: `${property.key}:: ${targetTitle}`,
+            revision: null,
+          },
+        }];
+      });
+    }));
   };
 
   /**

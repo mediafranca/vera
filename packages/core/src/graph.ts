@@ -207,6 +207,17 @@ export class VeraGraph {
 
   #operations: Operation[] = [];
   #revisions: Revision[] = [];
+  /*
+   * El mapa pide la revisión que sostiene cada arista, no la historia entera.
+   *
+   * Reconstruir estos dos índices dentro de `neighbourhood` recorría todas las
+   * revisiones canónicas en cada anillo del mapa. En el corpus vivo son más de
+   * cien mil, de modo que abrir una página pagaba la historia completa una vez
+   * por alcance. Mantener la última revisión al inscribirla conserva exactamente
+   * la misma respuesta y vuelve proporcional la lectura al vecindario pedido.
+   */
+  #latestRevisionByBlock = new Map<BlockId, OperationId>();
+  #latestRevisionByCrossing = new Map<CrossingId, OperationId>();
   #origins = new Map<string, Operation>();
   #lastSequence = 0;
   #counter = 0;
@@ -784,6 +795,8 @@ export class VeraGraph {
       originIsCanonical:
         submission.channel === 'authenticated_voice' && submission.evidence !== undefined,
     });
+    if (block !== null) this.#latestRevisionByBlock.set(block, operation);
+    if (crossing !== null) this.#latestRevisionByCrossing.set(crossing, operation);
   }
 
   #validateLineage(participant: ParticipantId, lineage: ContributionLineage): string | null {
@@ -2102,12 +2115,6 @@ export class VeraGraph {
      * adyacencia. Una página oculta no puede consumir el grado de otra ni
      * cambiar el camino elegido entre dos páginas visibles.
      */
-    const revisionsByBlock = new Map<BlockId, OperationId>();
-    const revisionsByCrossing = new Map<CrossingId, OperationId>();
-    for (const revision of this.#revisions) {
-      if (revision.block !== null) revisionsByBlock.set(revision.block, revision.operation);
-      if (revision.crossing !== null) revisionsByCrossing.set(revision.crossing, revision.operation);
-    }
     const candidates = new Map<string, NeighbourhoodEdge>();
     const add = (edge: NeighbourhoodEdge): void => {
       if (!allowedRelations.has(titleKey(edge.evidence.relation))) return;
@@ -2133,7 +2140,7 @@ export class VeraGraph {
           relation: queryResult ? 'query_result' : 'link',
           block: link.sourceBlock,
           phrase: block.content,
-          revision: revisionsByBlock.get(link.sourceBlock) ?? null,
+          revision: this.#latestRevisionByBlock.get(link.sourceBlock) ?? null,
         },
       });
     }
@@ -2153,7 +2160,8 @@ export class VeraGraph {
             relation: crossing.term?.trim() || 'relación no declarada',
             block,
             phrase: crossing.said,
-            revision: revisionsByCrossing.get(crossing.stableId) ?? revisionsByBlock.get(block) ?? null,
+            revision: this.#latestRevisionByCrossing.get(crossing.stableId) ??
+              this.#latestRevisionByBlock.get(block) ?? null,
           },
         });
       }
