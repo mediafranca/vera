@@ -3,6 +3,52 @@ import type { PageView } from './api.ts';
 export const DEFAULT_PRESENTATION_STYLESHEET = 'VERA: Presentaciones.css';
 export const PRESENTATION_STYLESHEET_KIND = 'presentation-stylesheet';
 
+/** Reserva recuperable de la hoja gobernada que trae Vera. */
+export const DEFAULT_PRESENTATION_SOURCE = `.reveal {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--presentation-font-size, 1.45rem);
+  line-height: var(--presentation-line-height, 1.67);
+}
+
+.reveal h1,
+.reveal h2,
+.reveal h3 {
+  color: var(--text);
+  font-family: var(--font-body);
+  font-weight: var(--presentation-heading-weight, 650);
+  letter-spacing: var(--presentation-heading-spacing, -0.02em);
+  text-transform: none;
+}
+
+.reveal p { margin-block: 0.45em; }
+.reveal a { color: var(--accent); }
+.reveal .progress { color: var(--accent); }
+.reveal .controls { color: var(--accent); }
+.reveal .slides section { padding-inline: var(--presentation-slide-inline, clamp(2rem, 6vw, 5rem)); }
+
+.presentation-block { max-width: var(--presentation-content-width, min(48em, 88vw)); }
+.presentation-children { margin-top: var(--presentation-children-gap, 0.8rem); }
+
+.body img,
+.body iframe,
+.body video,
+.body svg {
+  max-height: var(--presentation-media-max-height, 58vh);
+}
+.body iframe { width: 100%; }
+
+/* Una dirección es contenido de la lámina, no pie de medio. */
+.linked-resource figcaption,
+.linked-resource a { font: inherit; }
+.linked-resource figcaption > span {
+  font-size: var(--presentation-caption-scale, 0.5em);
+  line-height: 1.3;
+}`;
+
+export const DEFAULT_PRESENTATION_BLOCK = `\`\`\`css\n${DEFAULT_PRESENTATION_SOURCE}\n\`\`\``;
+
 const normal = (value: string): string =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 

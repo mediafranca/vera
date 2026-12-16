@@ -20,9 +20,9 @@ comunica eso: cada decisión visual es una declaración de gobernanza.
 
 ## Tokens de diseño
 
-Archivo canónico: `packages/web/src/tokens.ts` (842 líneas).
+Archivo canónico: `packages/web/src/tokens.ts`.
 
-23 tokens con valor dual (claro/oscuro), runtime-editable, almacenados en
+Los tokens tienen valor dual (claro/oscuro), son editables en ejecución y se almacenan en
 `localStorage` como `DesignLibrary` y sincronizados al servidor.
 
 ### Color
@@ -63,6 +63,44 @@ Archivo canónico: `packages/web/src/tokens.ts` (842 líneas).
 | `--content-width` | `45em` / `40em` | Ancho de columna |
 | `--indent` | `1.25rem` | Sangría por nivel |
 | `--phone-scale` | `1.35` | Escala en teléfono |
+
+### Presentaciones
+
+La sección **Apariencia → Presentaciones** gobierna las medidas comunes de las
+láminas. `VERA: Presentaciones.css` sigue siendo la fuente canónica, editable y
+versionada; consume estos tokens y puede añadir reglas confinadas al escenario.
+
+| Token | Reserva | Uso |
+|-------|---------|-----|
+| `--presentation-font-size` | `1.45rem` | Escala de la prosa |
+| `--presentation-line-height` | `1.67` | Ritmo vertical |
+| `--presentation-heading-weight` | `650` | Peso de títulos (acotado entre 500 y 900) |
+| `--presentation-heading-spacing` | `-0.02em` | Espaciado de títulos |
+| `--presentation-slide-inline` | `clamp(2rem, 6vw, 5rem)` | Márgenes laterales |
+| `--presentation-content-width` | `min(48em, 88vw)` | Ancho de lectura |
+| `--presentation-children-gap` | `0.8rem` | Separación entre niveles |
+| `--presentation-media-max-height` | `58vh` | Alto máximo de medios ordinarios |
+| `--presentation-caption-scale` | `0.5em` | Escala de procedencia |
+
+**Restituir presentación** repone sólo estos tokens y registra una nueva
+revisión de la CSS predeterminada. La versión anterior permanece en la historia.
+
+### Mapa
+
+Los colores de nodos y aristas siguen perteneciendo al tema. **Apariencia →
+Mapa** añade control fino común a 2D y 3D sobre la geometría del dibujo:
+
+| Token | Reserva | Uso |
+|-------|---------|-----|
+| `--map-cloud-core-opacity` | `0.62` | Opacidad central del gradiente |
+| `--map-cloud-middle-offset` | `66%` | Extensión del núcleo |
+| `--map-cloud-middle-opacity` | `0.4` | Opacidad intermedia |
+| `--map-edge-width` | `1` | Grosor de aristas neutras |
+| `--map-focused-edge-width` | `1.5` | Grosor al señalar una relación |
+| `--map-node-outline-width` | `1.6` | Contorno del nodo señalado |
+
+Los renderizadores acotan los valores numéricos antes de dibujar. **Restituir
+mapa** repone este grupo sin tocar el tema, la lectura ni Presentación.
 
 ### Encabezados (en `styles.css`, no editables)
 

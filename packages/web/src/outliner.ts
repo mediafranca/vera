@@ -5266,6 +5266,7 @@ export function renderOutliner(
 
   const day = isDay(page.title);
   const concept = page.concept !== undefined && page.concept !== null;
+  const propertyValue = page.propertyValue !== undefined && page.propertyValue !== null;
 
   /*
    * El título es contenido y se edita como contenido — salvo el de un día.
@@ -5278,10 +5279,12 @@ export function renderOutliner(
    * mintiendo sobre cuándo pasaron las cosas.
    */
   const title = document.createElement('h1');
-  title.className = `page-title${day ? ' day' : ''}${concept ? ' concept' : ''}`;
+  title.className = `page-title${day ? ' day' : ''}${concept ? ' concept' : ''}${propertyValue ? ' property-value-page' : ''}`;
   title.textContent = page.title;
   if (concept) {
     title.title = 'concepto del corpus';
+  } else if (propertyValue) {
+    title.title = `valor de ${page.propertyValue!.properties.map((one) => one.key).join(', ')}`;
   } else if (!day && !readOnly) {
     title.tabIndex = 0;
     title.title = 'renombrar la página';
@@ -8504,6 +8507,72 @@ export function renderOutliner(
     draw();
     whole.append(heading, search, results);
     container.append(whole);
+  }
+
+  /*
+   * Las páginas que contestan propiedades recuperan aquí su significado.
+   * Una misma palabra puede contestar preguntas distintas; cada propiedad
+   * conserva por eso su propio conjunto y su propio buscador.
+   */
+  if (page.propertyValue !== undefined && page.propertyValue !== null) {
+    const topic = corpusNames().topic;
+    const memberships = page.propertyValue.properties.filter((one) =>
+      page.concept === null || page.concept === undefined || titleKey(one.key) !== titleKey(topic));
+    if (memberships.length > 0) {
+      const whole = document.createElement('section');
+      whole.className = 'property-value-members';
+      const heading = document.createElement('h2');
+      heading.textContent = memberships.length === 1
+        ? `Valor de ${memberships[0]!.key}`
+        : 'Valor de propiedades';
+      whole.append(heading);
+
+      for (const membership of memberships) {
+        const group = document.createElement('section');
+        group.className = 'property-value-membership';
+        if (memberships.length > 1) {
+          const subheading = document.createElement('h3');
+          subheading.textContent = membership.key;
+          group.append(subheading);
+        }
+        const status = document.createElement('p');
+        status.className = 'property-value-status';
+        status.textContent = membership.declared
+          ? `Valor declarado de ${membership.key} · ${membership.members.length} páginas`
+          : `Valor observado de ${membership.key} · ${membership.members.length} páginas`;
+        const search = document.createElement('input');
+        search.type = 'search';
+        search.placeholder = `Buscar páginas con ${membership.key} = ${page.title}`;
+        search.setAttribute('aria-label', `buscar páginas cuyo valor de ${membership.key} es ${page.title}`);
+        const results = document.createElement('ul');
+        const draw = (): void => {
+          const query = search.value.trim().toLocaleLowerCase();
+          results.replaceChildren();
+          for (const member of membership.members.filter((one) =>
+            query === '' || `${one.title} ${one.excerpt}`.toLocaleLowerCase().includes(query))) {
+            const row = document.createElement('li');
+            const link = document.createElement('button');
+            link.type = 'button';
+            link.textContent = member.title;
+            link.addEventListener('click', () => callbacks.onOpen(member.page, 'followed_reference'));
+            row.append(link);
+            if (member.excerpt !== '') {
+              const said = document.createElement('div');
+              said.className = 'markdown-preview';
+              renderPreview(said, member.excerpt);
+              row.append(said);
+            }
+            results.append(row);
+          }
+          decorateExternalLinks(results);
+        };
+        search.addEventListener('input', draw);
+        draw();
+        group.append(status, search, results);
+        whole.append(group);
+      }
+      container.append(whole);
+    }
   }
 
   /*

@@ -34,11 +34,13 @@ import {
 import { toDataURL } from 'qrcode';
 import {
   clearTokenImportBackup,
+  MAP_TOKEN_NAMES,
   FONT_STACKS,
   kindOf,
   loadTokenImportBackup,
   parseDesignTokenPackage,
   planDesignTokenImport,
+  PRESENTATION_TOKEN_NAMES,
   saveTokenImportBackup,
   serialiseDesignTokenPackage,
   TOKEN_LABELS,
@@ -71,6 +73,8 @@ export interface SettingsHandlers {
   onDesignRenamed(name: string): void;
   onDesignRemoved(): void;
   onReset(): void;
+  onTokenGroupReset(names: readonly string[]): void;
+  onPresentationStylesheetReset(): Promise<boolean>;
   onClose(): void;
   onSectionChange(section: Section): void;
   onOpenPage(title: string): void;
@@ -3321,6 +3325,39 @@ function drawAppearance(
   const advancedList = document.createElement('div');
   advancedList.className = 'tokens appearance-color-grid';
 
+  const presentation = document.createElement('details');
+  presentation.className = 'appearance-group appearance-surface appearance-presentations';
+  const presentationSummary = document.createElement('summary');
+  const presentationHeading = document.createElement('strong');
+  presentationHeading.textContent = 'Presentaciones';
+  const presentationState = document.createElement('span');
+  presentationState.textContent = 'CSS gobernada y medidas';
+  presentationSummary.append(presentationHeading, presentationState);
+  const presentationNote = document.createElement('p');
+  presentationNote.className = 'settings-note';
+  presentationNote.textContent =
+    'Estos tokens controlan la escala y la geometría de las láminas. La hoja CSS completa permanece en su página especial, con historia y procedencia.';
+  const presentationList = document.createElement('div');
+  presentationList.className = 'tokens appearance-surface-list';
+
+  const map = document.createElement('details');
+  map.className = 'appearance-group appearance-surface appearance-map';
+  const mapSummary = document.createElement('summary');
+  const mapHeading = document.createElement('strong');
+  mapHeading.textContent = 'Mapa';
+  const mapState = document.createElement('span');
+  mapState.textContent = 'nodos, gradiente y aristas';
+  mapSummary.append(mapHeading, mapState);
+  const mapNote = document.createElement('p');
+  mapNote.className = 'settings-note';
+  mapNote.textContent =
+    'Ajustes comunes a 2D y 3D. Los colores permanecen en el tema; aquí se gobiernan gradiente, opacidades, contornos y grosores.';
+  const mapList = document.createElement('div');
+  mapList.className = 'tokens appearance-surface-list';
+
+  const presentationNames = new Set<string>(PRESENTATION_TOKEN_NAMES);
+  const mapNames = new Set<string>(MAP_TOKEN_NAMES);
+
   for (const token of tokens) {
     const row = document.createElement('label');
     row.className = 'token';
@@ -3455,7 +3492,14 @@ function drawAppearance(
     }
 
     row.append(name, control);
-    (kind === 'color' ? advancedList : list).append(row);
+    const target = presentationNames.has(token.name)
+      ? presentationList
+      : mapNames.has(token.name)
+        ? mapList
+        : kind === 'color'
+          ? advancedList
+          : list;
+    target.append(row);
   }
 
   // La muestra es parte de la paleta: permanece plegada con ella y aparece
@@ -3471,7 +3515,45 @@ function drawAppearance(
   reset.addEventListener('click', () => handlers.onReset());
   designs.append(reset);
 
-  host.append(language, common, designs);
+  const presentationActions = document.createElement('div');
+  presentationActions.className = 'settings-actions appearance-surface-actions';
+  const openPresentation = document.createElement('button');
+  openPresentation.type = 'button';
+  openPresentation.className = 'settings-action';
+  openPresentation.textContent = 'Abrir CSS gobernada';
+  openPresentation.addEventListener('click', () => handlers.onOpenPage('VERA: Presentaciones.css'));
+  const resetPresentation = document.createElement('button');
+  resetPresentation.type = 'button';
+  resetPresentation.className = 'settings-reset';
+  resetPresentation.textContent = 'Restituir presentación';
+  resetPresentation.addEventListener('click', () => void (async () => {
+    if (!await veraConfirm(
+      'Se restituirán los tokens de Presentación y la CSS gobernada predeterminada. La historia de la página conservará la versión anterior.',
+    )) return;
+    if (!await handlers.onPresentationStylesheetReset()) {
+      await veraAlert('No se pudo restituir la página CSS; los tokens permanecen intactos.');
+      return;
+    }
+    handlers.onTokenGroupReset(PRESENTATION_TOKEN_NAMES);
+    renderSettings(host, tokens, 'apariencia', handlers);
+  })());
+  presentationActions.append(openPresentation, resetPresentation);
+  presentation.append(presentationSummary, presentationNote, presentationList, presentationActions);
+
+  const mapActions = document.createElement('div');
+  mapActions.className = 'settings-actions appearance-surface-actions';
+  const resetMap = document.createElement('button');
+  resetMap.type = 'button';
+  resetMap.className = 'settings-reset';
+  resetMap.textContent = 'Restituir mapa';
+  resetMap.addEventListener('click', () => {
+    handlers.onTokenGroupReset(MAP_TOKEN_NAMES);
+    renderSettings(host, tokens, 'apariencia', handlers);
+  });
+  mapActions.append(resetMap);
+  map.append(mapSummary, mapNote, mapList, mapActions);
+
+  host.append(language, common, designs, presentation, map);
 }
 
 function appearancePreview(): HTMLElement {

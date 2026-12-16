@@ -28,6 +28,13 @@ contract GovernedStylesheetApplication {
         -- of the library's `tipo` ontology beyond `Página especial`, and Vera
         -- stores no second opaque CSS copy as the authored source.
 
+    @invariant FineControlsRemainTokensOfTheCanonicalSource
+        -- Apariencia may expose the default presentation's common measures as
+        -- semantic custom properties, but the page stylesheet remains the
+        -- canonical cascade and consumes those tokens explicitly. Restoring
+        -- the shipped source is a recorded revision of that page, not an
+        -- invisible local replacement.
+
     @invariant ConfigurationDoesNotBecomeALibraryObjectType
         -- A page declares `tipo = Página especial` and
         -- `special-kind = presentation-stylesheet`. The technical role that

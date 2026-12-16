@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   DEFAULT_TOKENS,
+  MAP_TOKEN_NAMES,
+  PRESENTATION_TOKEN_NAMES,
   TOKEN_LABELS,
   applyTokens,
   createDesign,
@@ -15,6 +17,7 @@ import {
   parseDesignTokenPackage,
   planDesignTokenImport,
   reachForGraphViewChange,
+  resetTokenGroup,
   removeActiveDesign,
   renameActiveDesign,
   saveTokenImportBackup,
@@ -203,6 +206,21 @@ describe('superficies del sistema de diseño', () => {
     assert.deepEqual(defaults.get('--node-text'), {
       name: '--node-text', light: '#393a3c', dark: '#acc8af',
     });
+  });
+
+  it('restituye mapa o presentación sin tocar los demás tokens', () => {
+    const changed = DEFAULT_TOKENS.map((token) => ({
+      ...token,
+      light: token.name === '--map-edge-width' || token.name === '--presentation-font-size'
+        ? 'roto'
+        : token.light,
+    }));
+    const map = resetTokenGroup(changed, MAP_TOKEN_NAMES);
+    assert.equal(map.find((one) => one.name === '--map-edge-width')?.light, '1');
+    assert.equal(map.find((one) => one.name === '--presentation-font-size')?.light, 'roto');
+    const presentation = resetTokenGroup(map, PRESENTATION_TOKEN_NAMES);
+    assert.equal(presentation.find((one) => one.name === '--presentation-font-size')?.light, '1.45rem');
+    assert.equal(presentation.find((one) => one.name === '--bg')?.light, '#e6ebe9');
   });
 
   it('mantiene visibles las aristas canónicas contra ambos fondos', () => {

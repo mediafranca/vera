@@ -322,6 +322,17 @@ export function renderGraph3D(
     linkIn: cssVar("--link-in", dark ? "#6fa8d0" : "#045591"),
     linkOut: cssVar("--link-out", dark ? "#ee895d" : "#a84a0b"),
   };
+  const cssNumber = (name: string, fallback: number, min: number, max: number): number => {
+    const parsed = Number.parseFloat(cssVar(name, String(fallback)));
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  const mapStyle = {
+    cloudCoreOpacity: cssNumber('--map-cloud-core-opacity', 0.62, 0, 1),
+    cloudMiddleOffset: cssNumber('--map-cloud-middle-offset', 66, 0, 100),
+    cloudMiddleOpacity: cssNumber('--map-cloud-middle-opacity', 0.4, 0, 1),
+    edgeWidth: cssNumber('--map-edge-width', 1, 0.1, 12),
+    nodeOutlineWidth: cssNumber('--map-node-outline-width', 1.6, 0.1, 16),
+  };
 
   /**
    * Por dónde se ha pasado, desvaneciéndose con la distancia en el rastro.
@@ -464,7 +475,11 @@ export function renderGraph3D(
     const id = `${cloudPrefix}-${cloudFills.size}`;
     const gradient = document.createElementNS(SVG_NS, 'radialGradient');
     gradient.setAttribute('id', id);
-    for (const [offset, opacity] of [['0%', '0.62'], ['66%', '0.4'], ['100%', '0']] as const) {
+    for (const [offset, opacity] of [
+      ['0%', String(mapStyle.cloudCoreOpacity)],
+      [`${mapStyle.cloudMiddleOffset}%`, String(mapStyle.cloudMiddleOpacity)],
+      ['100%', '0'],
+    ] as const) {
       const stop = document.createElementNS(SVG_NS, 'stop');
       stop.setAttribute('offset', offset);
       stop.setAttribute('stop-color', color);
@@ -480,7 +495,7 @@ export function renderGraph3D(
   const edgeLayer = document.createElementNS(SVG_NS, "g");
   edgeLayer.setAttribute("class", "map3d-edges");
   edgeLayer.setAttribute("stroke", colors.linkStroke);
-  edgeLayer.setAttribute("stroke-width", "1");
+  edgeLayer.setAttribute("stroke-width", String(mapStyle.edgeWidth));
   edgeLayer.setAttribute("fill", "none");
   if (!showEdges) edgeLayer.style.display = "none";
 
@@ -1012,7 +1027,7 @@ export function renderGraph3D(
         d.sphere.setAttribute('fill', outlined ? fill : cloudFill(fill));
         d.sphere.setAttribute('fill-opacity', outlined ? '0.62' : '1');
         d.sphere.setAttribute('stroke', outlined ? outline : 'none');
-        d.sphere.setAttribute('stroke-width', outlined ? '1.6' : '0');
+        d.sphere.setAttribute('stroke-width', outlined ? String(mapStyle.nodeOutlineWidth) : '0');
       }
 
       // Dónde quedó el nombre en pantalla. No se dibuja nada con esto: sirve

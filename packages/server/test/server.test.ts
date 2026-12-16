@@ -1731,6 +1731,29 @@ describe('lecturas', () => {
     );
   });
 
+  it('una página valor conserva la propiedad que contesta y reúne sus usos', async () => {
+    const language = await write({
+      kind: 'create_block', page: 'page:test-properties-governing', parent: null, position: 20, content: 'idioma',
+    });
+    await write({ kind: 'set_property', block: language, propertyKey: 'campo', propertyValue: 'una de' });
+    await write({ kind: 'set_property', block: language, propertyKey: 'valores', propertyValue: 'es, en' });
+
+    const value = await write({ kind: 'create_page', title: 'es', visibility: 'private' });
+    const first = await write({ kind: 'create_page', title: 'Página castellana de valor', visibility: 'private' });
+    await write({ kind: 'set_property', page: first, propertyKey: 'idioma', propertyValue: 'es' });
+    const several = await write({ kind: 'create_page', title: 'Página bilingüe de valor', visibility: 'private' });
+    await write({ kind: 'set_property', page: several, propertyKey: 'idioma', propertyValue: 'en, es' });
+
+    const detail = (await get(`/pages/${encodeURIComponent(value)}`)) as {
+      propertyValue: { properties: {
+        key: string; declared: boolean; members: { page: string }[];
+      }[] };
+    };
+    const membership = detail.propertyValue.properties.find((one) => one.key === 'idioma');
+    assert.equal(membership?.declared, true);
+    assert.deepEqual(membership?.members.map((one) => one.page).sort(), [first, several].sort());
+  });
+
   it('entrega el grafo en la forma que consume constel', async () => {
     const a = await write({ kind: 'create_page', title: 'NodoA', visibility: 'private' });
     await write({ kind: 'set_property', page: a, propertyKey: 'tipo', propertyValue: 'argumento' });

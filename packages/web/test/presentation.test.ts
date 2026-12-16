@@ -8,6 +8,8 @@ import {
   presentationRevision,
 } from '../src/presentation.ts';
 import {
+  DEFAULT_PRESENTATION_BLOCK,
+  DEFAULT_PRESENTATION_SOURCE,
   presentationThemeTitle,
   isPresentationStylesheetPage,
   scopedPresentationStylesheet,
@@ -26,6 +28,18 @@ describe('páginas que se pueden presentar', () => {
     assert.equal(isPresentationStylesheetPage({
       properties: [{ key: 'tipo', value: 'Hoja de estilo' }],
     } as never), false);
+  });
+
+  it('la reserva gobernada consume los tokens finos de Apariencia', () => {
+    for (const token of [
+      '--presentation-font-size',
+      '--presentation-line-height',
+      '--presentation-heading-weight',
+      '--presentation-slide-inline',
+      '--presentation-content-width',
+      '--presentation-media-max-height',
+    ]) assert.match(DEFAULT_PRESENTATION_SOURCE, new RegExp(token));
+    assert.match(DEFAULT_PRESENTATION_BLOCK, /^```css\n[\s\S]+\n```$/);
   });
 
   it('ofrece presentar cualquier página desde su menú y no desde el encabezado', () => {
@@ -84,11 +98,11 @@ describe('páginas que se pueden presentar', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(source, /width: '100%',\s*\n\s*height: '100%',\s*\n\s*margin: 0,/);
     assert.match(styles, /\.vera-presentation \.reveal \{[^}]*--content-width: min\(44em, 100%\);/);
-    assert.match(styles, /max-height: calc\(100dvh - clamp\(5\.5rem, 11vh, 7\.5rem\)\);/);
+    assert.match(styles, /max-height: var\(--presentation-media-max-height, calc\(100dvh - clamp\(5\.5rem, 11vh, 7\.5rem\)\)\);/);
     assert.doesNotMatch(styles, /\.vera-presentation \.body svg \{[^}]*max-height: 64vh;/);
     assert.match(source, /classifySpatialSlides\(slides\)/);
     assert.match(styles, /section\.presentation-spatial \{[\s\S]*?overflow: hidden;/);
-    assert.match(styles, /width: calc\(100vw - var\(--presentation-slide-inline\) - var\(--presentation-slide-inline\)\) !important;/);
+    assert.match(styles, /width: calc\(100vw - var\(--presentation-slide-inline-effective\) - var\(--presentation-slide-inline-effective\)\) !important;/);
     assert.match(styles, /height: calc\(100dvh - var\(--presentation-slide-top\) - var\(--presentation-slide-bottom\)\) !important;/);
     assert.match(styles, /--presentation-slide-top: clamp\(4rem, 7vh, 5\.5rem\);/);
     assert.match(styles, /--presentation-slide-bottom: clamp\(4rem, 7vh, 5\.5rem\);/);
@@ -203,7 +217,7 @@ describe('páginas que se pueden presentar', () => {
     );
     assert.match(
       styles,
-      /\.vera-presentation \.body \.linked-resource figcaption > span \{[^}]*font-size: 0\.5em;/,
+      /\.vera-presentation \.body \.linked-resource figcaption > span \{[^}]*font-size: var\(--presentation-caption-scale, 0\.5em\);/,
     );
   });
 
@@ -264,7 +278,7 @@ describe('hojas gobernadas de presentación', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(
       styles,
-      /@layer vera-presentation-base \{[\s\S]*?\.vera-presentation \.reveal h1,[\s\S]*?\.reveal h6 \{[\s\S]*?font-size: max\(1em, var\(--presentation-heading-size, 1em\)\) !important;[\s\S]*?font-weight: 650 !important;/,
+      /@layer vera-presentation-base \{[\s\S]*?\.vera-presentation \.reveal h1,[\s\S]*?\.reveal h6 \{[\s\S]*?font-size: max\(1em, var\(--presentation-heading-size, 1em\)\) !important;[\s\S]*?font-weight: clamp\(500, var\(--presentation-heading-weight, 650\), 900\) !important;/,
     );
     assert.match(styles, /\.vera-presentation \.reveal :is\(h1, h2\) \{\s*--presentation-heading-size: 1\.45em;/);
     assert.match(styles, /\.vera-presentation \.reveal h3 \{\s*--presentation-heading-size: 1\.25em;/);

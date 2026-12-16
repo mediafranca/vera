@@ -52,7 +52,43 @@ export const TOKEN_LABELS: Record<string, string> = {
   '--font-body': 'texto de lectura',
   '--font-ui': 'interfaz',
   '--font-mono': 'Markdown y código',
+  '--presentation-font-size': 'tamaño del texto',
+  '--presentation-line-height': 'interlínea',
+  '--presentation-heading-weight': 'peso de los títulos',
+  '--presentation-heading-spacing': 'espaciado de los títulos',
+  '--presentation-slide-inline': 'margen lateral de la lámina',
+  '--presentation-content-width': 'ancho del contenido',
+  '--presentation-children-gap': 'separación entre niveles',
+  '--presentation-media-max-height': 'alto máximo de medios',
+  '--presentation-caption-scale': 'escala de la procedencia',
+  '--map-cloud-core-opacity': 'opacidad del centro del nodo',
+  '--map-cloud-middle-offset': 'extensión del núcleo',
+  '--map-cloud-middle-opacity': 'opacidad media del nodo',
+  '--map-edge-width': 'grosor de aristas',
+  '--map-focused-edge-width': 'grosor de aristas señaladas',
+  '--map-node-outline-width': 'grosor del contorno señalado',
 };
+
+export const PRESENTATION_TOKEN_NAMES = [
+  '--presentation-font-size',
+  '--presentation-line-height',
+  '--presentation-heading-weight',
+  '--presentation-heading-spacing',
+  '--presentation-slide-inline',
+  '--presentation-content-width',
+  '--presentation-children-gap',
+  '--presentation-media-max-height',
+  '--presentation-caption-scale',
+] as const;
+
+export const MAP_TOKEN_NAMES = [
+  '--map-cloud-core-opacity',
+  '--map-cloud-middle-offset',
+  '--map-cloud-middle-opacity',
+  '--map-edge-width',
+  '--map-focused-edge-width',
+  '--map-node-outline-width',
+] as const;
 
 export const DESIGN_LIBRARY_FORMAT = 'vera.designs';
 export const DESIGN_LIBRARY_VERSION = 3;
@@ -235,7 +271,34 @@ export const DEFAULT_TOKENS: DesignToken[] = [
   { name: '--font-body', light: PLEX_SANS, dark: PLEX_SANS },
   { name: '--font-ui', light: 'system-ui, sans-serif', dark: PLEX_SANS },
   { name: '--font-mono', light: PLEX_MONO, dark: 'ui-monospace, "SF Mono", Menlo, monospace' },
+  // Presentación y mapa comparten el mismo sistema de tokens, pero viven en
+  // secciones propias de Apariencia: son geometría de una superficie, no tema.
+  { name: '--presentation-font-size', light: '1.45rem', dark: '1.45rem' },
+  { name: '--presentation-line-height', light: '1.67', dark: '1.67' },
+  { name: '--presentation-heading-weight', light: '650', dark: '650' },
+  { name: '--presentation-heading-spacing', light: '-0.02em', dark: '-0.02em' },
+  { name: '--presentation-slide-inline', light: 'clamp(2rem, 6vw, 5rem)', dark: 'clamp(2rem, 6vw, 5rem)' },
+  { name: '--presentation-content-width', light: 'min(48em, 88vw)', dark: 'min(48em, 88vw)' },
+  { name: '--presentation-children-gap', light: '0.8rem', dark: '0.8rem' },
+  { name: '--presentation-media-max-height', light: '58vh', dark: '58vh' },
+  { name: '--presentation-caption-scale', light: '0.5em', dark: '0.5em' },
+  { name: '--map-cloud-core-opacity', light: '0.62', dark: '0.62' },
+  { name: '--map-cloud-middle-offset', light: '66%', dark: '66%' },
+  { name: '--map-cloud-middle-opacity', light: '0.4', dark: '0.4' },
+  { name: '--map-edge-width', light: '1', dark: '1' },
+  { name: '--map-focused-edge-width', light: '1.5', dark: '1.5' },
+  { name: '--map-node-outline-width', light: '1.6', dark: '1.6' },
 ];
+
+/** Restituye un subconjunto sin tocar los demás ajustes de la persona. */
+export function resetTokenGroup(tokens: DesignToken[], names: readonly string[]): DesignToken[] {
+  const wanted = new Set(names);
+  const defaults = new Map(DEFAULT_TOKENS.map((token) => [token.name, token]));
+  return tokens.map((token) => {
+    const original = defaults.get(token.name);
+    return wanted.has(token.name) && original !== undefined ? { ...original } : { ...token };
+  });
+}
 
 /** El segundo tema que acompaña cada instalación nueva de Vera. */
 export const LUCIENNE_TOKENS: DesignToken[] = [

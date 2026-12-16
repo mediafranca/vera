@@ -119,6 +119,9 @@ describe('la casilla no depende del aspecto nativo del navegador', () => {
   it('neutraliza la apariencia de botón de cada plataforma', () => {
     assert.match(rule, /appearance: none/);
     assert.match(rule, /-webkit-appearance: none/);
+    assert.match(rule, /min-inline-size:\s*0\.82em/);
+    assert.match(rule, /min-block-size:\s*0\.82em/);
+    assert.match(rule, /aspect-ratio:\s*1/);
   });
 
   it('cada estado alcanza sólo la casilla de ese bloque y no sus hijas', () => {

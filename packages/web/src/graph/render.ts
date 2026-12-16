@@ -464,6 +464,18 @@ export function renderGraph(
     linkIn: cssVar("--link-in", dark ? "#6fa8d0" : "#045591"),
     linkOut: cssVar("--link-out", dark ? "#ee895d" : "#a84a0b"),
   };
+  const cssNumber = (name: string, fallback: number, min: number, max: number): number => {
+    const parsed = Number.parseFloat(cssVar(name, String(fallback)));
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  const mapStyle = {
+    cloudCoreOpacity: cssNumber('--map-cloud-core-opacity', 0.62, 0, 1),
+    cloudMiddleOffset: cssNumber('--map-cloud-middle-offset', 66, 0, 100),
+    cloudMiddleOpacity: cssNumber('--map-cloud-middle-opacity', 0.4, 0, 1),
+    edgeWidth: cssNumber('--map-edge-width', 1, 0.1, 12),
+    focusedEdgeWidth: cssNumber('--map-focused-edge-width', 1.5, 0.1, 16),
+    nodeOutlineWidth: cssNumber('--map-node-outline-width', 1.6, 0.1, 16),
+  };
 
   /*
    * Un borde de nube sin desenfocar cientos de superficies por cuadro.
@@ -481,8 +493,8 @@ export function renderGraph(
     if (held !== undefined) return held;
     const id = `${cloudPrefix}-${cloudFills.size}`;
     const gradient = cloudDefs.append('radialGradient').attr('id', id);
-    gradient.append('stop').attr('offset', '0%').attr('stop-color', color).attr('stop-opacity', 0.62);
-    gradient.append('stop').attr('offset', '66%').attr('stop-color', color).attr('stop-opacity', 0.4);
+    gradient.append('stop').attr('offset', '0%').attr('stop-color', color).attr('stop-opacity', mapStyle.cloudCoreOpacity);
+    gradient.append('stop').attr('offset', `${mapStyle.cloudMiddleOffset}%`).attr('stop-color', color).attr('stop-opacity', mapStyle.cloudMiddleOpacity);
     gradient.append('stop').attr('offset', '100%').attr('stop-color', color).attr('stop-opacity', 0);
     const value = `url(#${id})`;
     cloudFills.set(color, value);
@@ -507,7 +519,7 @@ export function renderGraph(
     .selectAll<SVGLineElement, GraphLink>("line")
     .data(showEdges ? data.links : [])
     .join("line")
-    .attr("stroke-width", 1);
+    .attr("stroke-width", mapStyle.edgeWidth);
   link.style("transition", "stroke-opacity 0.2s, stroke 0.2s");
 
   // Los destinos web de la página en foco son satélites, no nodos del grafo.
@@ -646,7 +658,7 @@ export function renderGraph(
         : cloudFill(fills.get(d.id) ?? colors.textNormal))
       .attr('fill-opacity', (d: any) => d.id === selected ? 0.62 : 1)
       .attr('stroke', (d: any) => d.id === selected ? colors.hoverAccent : 'none')
-      .attr('stroke-width', (d: any) => d.id === selected ? 1.6 : 0);
+      .attr('stroke-width', (d: any) => d.id === selected ? mapStyle.nodeOutlineWidth : 0);
   };
 
   const open = (d: any): void => {
@@ -730,7 +742,7 @@ export function renderGraph(
             if (role === 'both') return colors.hoverAccent;
             return 'none';
           })
-          .attr('stroke-width', (n) => connected.has(n.id) ? 1.6 : 0)
+          .attr('stroke-width', (n) => connected.has(n.id) ? mapStyle.nodeOutlineWidth : 0)
           .attr('fill', (n) => {
             let color = fills.get(n.id) ?? colors.textNormal;
             if (n.id === d.id) color = colors.hoverAccent;
@@ -759,7 +771,7 @@ export function renderGraph(
           return src === d.id || tgt === d.id;
         })
         .attr("stroke-opacity", 1)
-        .attr("stroke-width", 1.5)
+        .attr("stroke-width", mapStyle.focusedEdgeWidth)
         .attr("stroke", (l: any) => {
           const src = typeof l.source === "string" ? l.source : l.source.id;
           return src === d.id ? colors.linkOut : colors.linkIn;
@@ -768,7 +780,7 @@ export function renderGraph(
   const unhighlight = (): void => {
       link
         .attr("stroke-opacity", 1)
-        .attr("stroke-width", 1)
+        .attr("stroke-width", mapStyle.edgeWidth)
         .attr("stroke", colors.linkStroke);
       node.attr("opacity", 1);
       if (representation === 'node') {
