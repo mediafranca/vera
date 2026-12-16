@@ -52,9 +52,10 @@ contract NeighbourhoodTraversal {
         -- edges from the centre.
 
     @invariant PageRedirectionsResolveAcyclically
-        -- A page that declares the governed same-as-page property reaches one
-        -- existing canonical page. It never redirects to itself, through a
-        -- missing page or around a cycle.
+        -- A page whose governed same-as-page property has a value reaches one
+        -- existing canonical page. An empty property is only the unfinished
+        -- editing step and asserts no redirect. A redirect never points to
+        -- itself, through a missing page or around a cycle.
 
     @invariant PublicRedirectsStayPublic
         -- A public historical address never exposes or depends on a private
@@ -455,6 +456,12 @@ surface GraphNavigation {
         -- Following the historical title opens the canonical page and names the
         -- route that was followed. A deliberate no-redirect route opens the
         -- historical page itself so its property and history remain editable.
+
+    @guarantee EquivalentPagesShareQueryIdentity
+        -- Assertions authored on either a historical page or its canonical
+        -- destination select the same canonical identity. Thus a bridge typed
+        -- as a concept and its destination typed as an organisation answer both
+        -- type queries without copying either assertion.
 
     @guarantee DegreeCountsIncidentEdges
         -- A node's degree is the number of distinct edges touching it within the

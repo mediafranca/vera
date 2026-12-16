@@ -12,6 +12,7 @@ export interface StarterPropertyDefinition {
   readonly name: string;
   readonly subject?: 'página' | 'bloque';
   readonly field?: 'texto' | 'número' | 'fecha' | 'enlace' | 'participante' | 'url' | 'sí/no' | 'una de' | 'posición geográfica';
+  readonly input?: 'selector' | 'texto autocomplete' | 'lugar';
   readonly many?: boolean;
   readonly range?: readonly string[];
   readonly role?: string;
@@ -51,7 +52,7 @@ export const STARTER_PROPERTY_DEFINITIONS: readonly StarterPropertyDefinition[] 
   { id: 'visible', name: 'público', field: 'sí/no', role: 'visible', says: 'si la página está publicada; se deriva de su estado de publicación' },
   { id: 'publication-barrier', name: 'publicación prohibida', field: 'sí/no', role: 'publication_barrier', says: 'impide publicar una página y aquello que pertenece a su ámbito' },
   { id: 'status', name: 'estado', field: 'una de', says: 'en qué punto está lo que la página nombra' },
-  { id: 'language', name: 'idioma', field: 'una de', says: 'en qué lengua está escrita; usa un código BCP 47' },
+  { id: 'language', name: 'idioma', field: 'una de', input: 'selector', values: ['es', 'en'], says: 'en qué lengua está escrita; usa un código BCP 47' },
   { id: 'date', name: 'fecha', field: 'fecha', says: 'la fecha de la cosa, cuando tiene una propia' },
   { id: 'url', name: 'url', field: 'url', says: 'dónde vive eso fuera de Vera' },
   { id: 'geographic-position', name: 'Posición', field: 'posición geográfica', says: 'en qué punto del mundo está' },

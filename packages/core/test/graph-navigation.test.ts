@@ -167,6 +167,36 @@ describe('backlinks', () => {
 });
 
 describe('canonical page redirections', () => {
+  it('allows the empty editing step and applies assertions from either equivalent page', () => {
+    const graph = inhabitedGraph();
+    const bridge = makePage(graph, 'PUCV');
+    const canonical = makePage(graph, 'Pontificia Universidad Católica de Valparaíso');
+
+    applied(submit(graph, {
+      kind: 'set_property', page: bridge, propertyKey: 'tipo', propertyValue: 'concepto',
+    }));
+    applied(submit(graph, {
+      kind: 'set_property', page: canonical, propertyKey: 'tipo', propertyValue: 'organización',
+    }));
+    applied(submit(graph, {
+      kind: 'set_property', page: bridge, propertyKey: 'es lo mismo que', propertyValue: '',
+    }));
+
+    assert.equal(graph.pageResolution(bridge)?.status, 'canonical');
+    assert.equal(graph.propertiesOf(bridge).find((one) => one.key === 'es lo mismo que')?.value, '');
+
+    applied(submit(graph, {
+      kind: 'set_property', page: bridge, propertyKey: 'es lo mismo que',
+      propertyValue: 'Pontificia Universidad Católica de Valparaíso',
+    }));
+
+    for (const value of ['concepto', 'organización']) {
+      assert.deepEqual(graph.query({
+        expression: { kind: 'PropertyTerm', key: 'tipo', value }, participant: OWNER,
+      }).matchingPages, [canonical]);
+    }
+  });
+
   it('keeps the historical page but resolves a redirect chain to one identity', () => {
     const graph = inhabitedGraph();
     const old = makePage(graph, 'Nombre antiguo');

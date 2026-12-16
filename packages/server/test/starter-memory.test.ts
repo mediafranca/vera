@@ -157,6 +157,10 @@ describe('memoria inicial distribuida', () => {
     const properties = readPropertyDeclarations(declared('VERA: Propiedades'));
     const objects = readObjectDeclarations(declared('VERA: Objetos'));
     assert.deepEqual(properties.find((one) => one.name === 'tema')?.range, []);
+    const language = properties.find((one) => one.name === 'idioma');
+    assert.equal(language?.field, 'una de');
+    assert.equal(language?.input, 'selector');
+    assert.deepEqual(language?.values, ['es', 'en']);
     assert.equal(objects.length, STARTER_OBJECT_DEFINITIONS.length);
     assert.equal(objects.some((one) => one.name === 'Hoja de estilo'), false,
       'la configuración editable no pertenece a la ontología bibliotecaria');
