@@ -6,6 +6,7 @@ import { pageRemovalPlan } from '../src/remove-page.ts';
 import type { BlockView } from '../src/api.ts';
 
 const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+const confirmation = readFileSync(new URL('../src/confirm-dialog.ts', import.meta.url), 'utf8');
 
 const block = (stableId: string, parent: string | null): BlockView => ({
   stableId,
@@ -61,5 +62,11 @@ describe('pageRemovalPlan', () => {
     assert.match(deletion, /api\.submitCanonicalBatch\([\s\S]*plan\.ifRevisions/);
     assert.doesNotMatch(deletion, /for \(const block/);
     assert.match(deletion, /sin conexión con el servidor; no se eliminó nada/);
+  });
+
+  it('la confirmación destructiva decide por el botón pulsado sin depender de returnValue', () => {
+    assert.match(confirmation, /ok\.addEventListener\('click', \(\) => finish\(true\)\)/);
+    assert.match(confirmation, /cancel\.addEventListener\('click', \(\) => finish\(false\)\)/);
+    assert.doesNotMatch(confirmation, /dialog\.returnValue/);
   });
 });

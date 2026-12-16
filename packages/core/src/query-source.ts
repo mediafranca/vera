@@ -25,7 +25,7 @@
 
 import type { QueryExpression } from './query.ts';
 
-export type QueryView = 'list' | 'table' | 'blocks' | 'blocks-by-page';
+export type QueryView = 'list' | 'table' | 'blocks' | 'blocks-by-page' | 'kanban';
 
 export interface QuerySource {
   expression: QueryExpression;
@@ -71,6 +71,7 @@ const VIEWS: Record<string, QueryView> = {
   'bloques por página': 'blocks-by-page',
   'bloques por pagina': 'blocks-by-page',
   'blocks by page': 'blocks-by-page',
+  kanban: 'kanban',
 };
 
 interface Cursor {
@@ -244,6 +245,35 @@ function readAtom(cursor: Cursor): QueryExpression {
     return inside;
   }
 
+  /*
+   * Las tareas se preguntan con las mismas marcas que se escriben.
+   * `[*]` significa cualquier estado y evita introducir una palabra reservada
+   * que cambiaría con el idioma del corpus.
+   */
+  const taskMarks = [
+    ['[ ]', 'por hacer'],
+    ['[/]', 'haciendo'],
+    ['[x]', 'hecho'],
+    ['[X]', 'hecho'],
+    ['[*]', null],
+  ] as const;
+  for (const [mark, state] of taskMarks) {
+    if (cursor.text.startsWith(mark, cursor.at)) {
+      cursor.at += mark.length;
+      return { kind: 'TaskTerm', state };
+    }
+  }
+
+  /* `^` nombra la página que contiene las tareas; `^.` es la página abierta. */
+  if (cursor.text.startsWith('^.', cursor.at)) {
+    cursor.at += 2;
+    return { kind: 'CurrentPageTerm' };
+  }
+  if (peek(cursor) === '^') {
+    cursor.at += 1;
+    return { kind: 'PageTerm', title: readTitle(cursor) };
+  }
+
   if (cursor.text.startsWith('->', cursor.at)) {
     cursor.at += 2;
     return { kind: 'LinksToTerm', targetTitle: readTitle(cursor) };
@@ -390,15 +420,16 @@ function readValue(cursor: Cursor): string {
  * Es lo que permitirá que un constructor toque una consulta escrita a mano sin
  * cambiar lo que preguntaba.
  *
- * Tres términos del lenguaje no tienen signo todavía —título, etiqueta y tipo
- * semántico—. Escribir uno de ellos no puede fingirse: se dice que no se sabe, en
- * vez de devolver un texto que al leerse diría otra cosa.
+ * La coincidencia textual de título, la etiqueta y el tipo semántico no tienen
+ * signo todavía. La página exacta sí: `^[[Título]]`. Escribir los otros no puede
+ * fingirse; se dice que no se sabe antes que devolver otra pregunta.
  */
 export function writeQuery(expression: QueryExpression, view: QueryView = 'list'): string {
   const said = write(expression, null);
   if (view === 'table') return `? ${said} ; tabla`;
   if (view === 'blocks') return `? ${said} ; bloques`;
   if (view === 'blocks-by-page') return `? ${said} ; bloques por página`;
+  if (view === 'kanban') return `? ${said} ; kanban`;
   return `? ${said}`;
 }
 
@@ -406,6 +437,18 @@ function write(expression: QueryExpression, within: string | null): string {
   switch (expression.kind) {
     case 'PropertyTerm':
       return `${expression.key}=${expression.value === null ? '' : quote(expression.value)}`;
+    case 'PageTerm':
+      return `^[[${expression.title}]]`;
+    case 'CurrentPageTerm':
+      return '^.';
+    case 'TaskTerm':
+      return expression.state === null
+        ? '[*]'
+        : expression.state === 'por hacer'
+          ? '[ ]'
+          : expression.state === 'haciendo'
+            ? '[/]'
+            : '[x]';
     case 'ContentTerm':
       return `~${quote(expression.text)}`;
     case 'LinksToTerm':

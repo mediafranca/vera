@@ -6,6 +6,8 @@
 // ninguno tiene una puerta trasera.
 
 import { answersIn } from './vocabulary.ts';
+import { readTask } from './task.ts';
+import type { TaskState } from './task.ts';
 import { normaliseCanonicalDomain, normalisePublicPath } from './site.ts';
 import { looksLikeQuery, readQuery } from './query-source.ts';
 import {
@@ -451,7 +453,7 @@ export class VeraGraph {
       if (block === undefined) continue;
       const read = readQuery(block.content);
       if ('error' in read) continue;
-      for (const target of this.#select(read.expression)) {
+      for (const target of this.#select(read.expression, null, block.page)) {
         const page = this.#pages.get(target);
         if (page === undefined) continue;
         links.push({
@@ -1820,12 +1822,14 @@ export class VeraGraph {
     participant: ParticipantId;
     /** Universo visible para esta lectura; sin él rige el grafo entero. */
     within?: readonly PageId[];
+    /** Página que aloja una consulta guardada; permite que `^.` sea estable. */
+    contextPage?: PageId;
   }): { graph: GraphId; matchingPages: PageId[]; matchingBlocks: BlockId[] } {
     if (!this.#isActive(input.participant)) {
       throw new Error(`${input.participant} has no active membership in this graph`);
     }
     const scope = input.within === undefined ? null : new Set(input.within);
-    const selected = this.#select(input.expression, scope);
+    const selected = this.#select(input.expression, scope, input.contextPage);
     const pages = this.pages().filter((p) => selected.has(p.id) && (scope === null || scope.has(p.id)));
     return {
       graph: this.id,
@@ -1852,6 +1856,7 @@ export class VeraGraph {
   #evidence(expression: QueryExpression, pages: Page[]): BlockId[] {
     const texts: string[] = [];
     const tags: string[] = [];
+    const taskStates: Array<TaskState | null> = [];
     const walk = (node: QueryExpression, negated: boolean): void => {
       switch (node.kind) {
         case 'ContentTerm':
@@ -1859,6 +1864,9 @@ export class VeraGraph {
           return;
         case 'TagTerm':
           if (!negated) tags.push(node.tag);
+          return;
+        case 'TaskTerm':
+          if (!negated) taskStates.push(node.state);
           return;
         case 'NotTerm':
           walk(node.operand, !negated);
@@ -1872,24 +1880,45 @@ export class VeraGraph {
       }
     };
     walk(expression, false);
-    if (texts.length === 0 && tags.length === 0) return [];
+    if (texts.length === 0 && tags.length === 0 && taskStates.length === 0) return [];
 
     const found: BlockId[] = [];
     for (const page of pages) {
       for (const block of this.blocksOf(page.id)) {
+        const task = readTask(block.content);
         const says =
           texts.some((text) => matches(block.content, text)) ||
-          tags.some((tag) => this.tagsOf(block.stableId).includes(tag));
+          tags.some((tag) => this.tagsOf(block.stableId).includes(tag)) ||
+          (task !== null && taskStates.some((state) => state === null || state === task.state));
         if (says) found.push(block.stableId);
       }
     }
     return found;
   }
 
-  #select(expression: QueryExpression, scope: ReadonlySet<PageId> | null = null): Set<PageId> {
+  #select(
+    expression: QueryExpression,
+    scope: ReadonlySet<PageId> | null = null,
+    contextPage?: PageId,
+  ): Set<PageId> {
     switch (expression.kind) {
       case 'TitleTerm':
         return this.#pagesWhere((page) => matches(page.title, expression.text), scope);
+      case 'PageTerm': {
+        const page = this.#pageTitled(expression.title);
+        return page === undefined || (scope !== null && !scope.has(page.id))
+          ? new Set<PageId>()
+          : new Set([page.id]);
+      }
+      case 'CurrentPageTerm':
+        return contextPage === undefined || !this.#pages.has(contextPage) || (scope !== null && !scope.has(contextPage))
+          ? new Set<PageId>()
+          : new Set([contextPage]);
+      case 'TaskTerm':
+        return this.#pagesWhere((page) => this.blocksOf(page.id).some((block) => {
+          const task = readTask(block.content);
+          return task !== null && (expression.state === null || task.state === expression.state);
+        }), scope);
       case 'ContentTerm':
         return this.#pagesWhere(
           (page) => this.blocksOf(page.id).some((b) => matches(b.content, expression.text)),
@@ -1986,20 +2015,20 @@ export class VeraGraph {
         );
       }
       case 'AndTerm': {
-        const sets = expression.operands.map((o) => this.#select(o, scope));
+        const sets = expression.operands.map((o) => this.#select(o, scope, contextPage));
         const first = sets[0] ?? new Set<PageId>();
         return new Set([...first].filter((p) => sets.every((s) => s.has(p))));
       }
       case 'OrTerm': {
         const union = new Set<PageId>();
         for (const operand of expression.operands) {
-          for (const page of this.#select(operand, scope)) union.add(page);
+          for (const page of this.#select(operand, scope, contextPage)) union.add(page);
         }
         return union;
       }
       case 'NotTerm': {
         // @invariant NegationIsGraphScoped: el complemento es dentro de este grafo.
-        const excluded = this.#select(expression.operand, scope);
+        const excluded = this.#select(expression.operand, scope, contextPage);
         return this.#pagesWhere((page) => !excluded.has(page.id), scope);
       }
     }
@@ -2549,7 +2578,20 @@ export class VeraGraph {
 
 function propertyValueMatches(actual: string, wanted: string): boolean {
   const technical = (value: string): boolean => /^[a-z][a-z0-9_-]*:/i.test(value.trim());
-  return technical(actual) || technical(wanted)
-    ? actual === wanted
-    : titleKey(actual) === titleKey(wanted);
+  /*
+   * Una propiedad múltiple sigue siendo una colección aunque su proyección
+   * portable viva en una sola cadena. `concepto:: contactos, PUCV, EAD` tiene
+   * que contestar `concepto=EAD`; comparar sólo la cadena completa volvía
+   * invisibles casi todos los conceptos heredados. `answersIn` es la regla
+   * compartida que ya usa el vocabulario para reconocer esas respuestas.
+   *
+   * Conservamos además la cadena completa como candidata: una frase con comas
+   * que la heurística no parte, o una consulta explícita por el valor íntegro,
+   * mantiene el comportamiento anterior.
+   */
+  const candidates = new Set([actual, ...answersIn(actual)]);
+  return [...candidates].some((candidate) =>
+    technical(candidate) || technical(wanted)
+      ? candidate === wanted
+      : titleKey(candidate) === titleKey(wanted));
 }

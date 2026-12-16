@@ -1960,6 +1960,34 @@ describe('POST /query', () => {
     assert.ok(blocks.every((block) => block.page.id === page));
   });
 
+  it('acota tareas a un proyecto y entrega sus tres columnas kanban', async () => {
+    const project = await write({ kind: 'create_page', title: 'Proyecto consultable', visibility: 'private' });
+    const todo = await write({
+      kind: 'create_block', page: project, parent: null, position: 0, content: '[ ] preparar',
+    });
+    const doing = await write({
+      kind: 'create_block', page: project, parent: null, position: 1, content: '[/] construir',
+    });
+    const done = await write({
+      kind: 'create_block', page: project, parent: null, position: 2, content: '[x] entregar',
+    });
+    const elsewhere = await write({ kind: 'create_page', title: 'Otro proyecto consultable', visibility: 'private' });
+    await write({
+      kind: 'create_block', page: elsewhere, parent: null, position: 0, content: '[ ] ajena',
+    });
+
+    const response = await fetch(`${base}/query`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ source: '? ^. + [*] ; kanban', contextPage: project }),
+    });
+    assert.equal(response.status, 200);
+    const answer = await response.json() as { view: string; count: number; blocks: { id: string }[] };
+    assert.equal(answer.view, 'kanban');
+    assert.equal(answer.count, 3);
+    assert.deepEqual(answer.blocks.map((block) => block.id), [todo, doing, done]);
+  });
+
   it('atraviesa relaciones explicadas y puede reunir los bloques por su página', async () => {
     const work = await write({ kind: 'create_page', title: 'Obra consultable', visibility: 'private' });
     const firstPage = await write({ kind: 'create_page', title: 'Proyecto Alfa consultable', visibility: 'private' });

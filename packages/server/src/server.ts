@@ -11226,6 +11226,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           sort?: unknown;
           cursor?: unknown;
           limit?: unknown;
+          contextPage?: unknown;
         };
         try {
           body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
@@ -11258,6 +11259,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             // evalúa, pero `within` fija antes el universo público inducido.
             participant: publicAccess ? owner.id : requestedParticipant,
             within: [...readablePageIds()],
+            ...(typeof body.contextPage === 'string' && isReadablePage(body.contextPage)
+              ? { contextPage: body.contextPage }
+              : {}),
           });
         } catch (problem) {
           send(response, 403, { error: problem instanceof Error ? problem.message : 'refused' });
@@ -11334,7 +11338,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           }];
         });
 
-        if (read.view === 'blocks' || read.view === 'blocks-by-page') {
+        if (read.view === 'blocks' || read.view === 'blocks-by-page' || read.view === 'kanban') {
           const blocks = matchingBlocks.slice(cursor, cursor + limit);
           send(response, 200, {
             view: read.view,

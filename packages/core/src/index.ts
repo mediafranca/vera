@@ -11,14 +11,17 @@ export { checkInvariants } from './invariants.ts';
 export {
   and,
   contentTerm,
+  currentPageTerm,
   linkedFrom,
   linksTo,
   not,
   or,
+  pageTerm,
   propertyTerm,
   relatedFrom,
   relatesTo,
   tagTerm,
+  taskTerm,
   titleTerm,
 } from './query.ts';
 export type { QueryExpression } from './query.ts';

@@ -9782,6 +9782,32 @@ html[data-working-slow='true']::after {
 }
 .query-block-content { min-width: 0; white-space: pre-wrap; }
 .query-block-groups { display: grid; gap: 1.1rem; }
+.query-kanban {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+.query-kanban-column {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.7rem;
+  background: var(--bg-raised);
+}
+.query-kanban-column > h3 {
+  margin: 0 0 0.65rem;
+  color: var(--text-dim);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.query-kanban-column .query-list { gap: 0.55rem; }
+.query-kanban-column .query-block-reference { padding-block: 0.35rem; }
+@media (max-width: 760px) {
+  .query-kanban { grid-template-columns: 1fr; }
+}
 .query-block-group { min-width: 0; }
 .query-block-group-title {
   display: flex;

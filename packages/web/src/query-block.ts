@@ -62,6 +62,7 @@ export function answerQueryBlock(
   host: HTMLElement,
   source: string,
   handlers: QueryBlockHandlers,
+  contextPage?: string,
 ): HTMLElement {
   const answer = document.createElement('div');
   answer.className = 'query-answer';
@@ -89,7 +90,7 @@ export function answerQueryBlock(
      */
     const counting = countInto(waiting, 'preguntando…', 'query:ask');
 
-    void api.query(source, sort).then(
+    void api.query(source, sort, contextPage).then(
       (said) => {
         counting.close();
         answer.innerHTML = '';
@@ -144,9 +145,11 @@ export function drawAnswer(
     }
     return [
       head,
-      said.view === 'blocks-by-page'
-        ? drawBlocksByPage(said.blocks, handlers)
-        : drawBlocks(said.blocks, handlers),
+      said.view === 'kanban'
+        ? drawKanban(said.blocks, handlers)
+        : said.view === 'blocks-by-page'
+          ? drawBlocksByPage(said.blocks, handlers)
+          : drawBlocks(said.blocks, handlers),
     ];
   }
 
@@ -186,6 +189,22 @@ export function drawAnswer(
       ? drawTable(said.pages, handlers, said.names, said.sort, again)
       : drawList(said.pages, handlers),
   ];
+}
+
+function drawKanban(blocks: QueryBlockHit[], handlers: QueryBlockHandlers): HTMLElement {
+  const board = document.createElement('div');
+  board.className = 'query-kanban';
+  const states = ['por hacer', 'haciendo', 'hecho'] as const;
+  for (const state of states) {
+    const column = document.createElement('section');
+    column.className = `query-kanban-column task-${state.replace(' ', '-')}`;
+    const matching = blocks.filter((block) => readTask(block.content)?.state === state);
+    const heading = document.createElement('h3');
+    heading.textContent = `${state} · ${matching.length}`;
+    column.append(heading, drawBlocks(matching, handlers));
+    board.append(column);
+  }
+  return board;
 }
 
 function drawBlocksByPage(blocks: QueryBlockHit[], handlers: QueryBlockHandlers): HTMLElement {
