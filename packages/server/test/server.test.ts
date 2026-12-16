@@ -167,6 +167,15 @@ describe('equivalencias canónicas de páginas', () => {
       propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico completo, Otra expresión',
     });
 
+    const editable = await get(`/pages/${encodeURIComponent(bridge)}`) as {
+      domains: Record<string, { value: string; uses: number; declared?: boolean }[]>;
+    };
+    const equivalentTitles = editable.domains['es lo mismo que'] ?? [];
+    assert.equal(equivalentTitles.some((one) => one.value === 'Nombre canónico completo'), true);
+    assert.equal(equivalentTitles.some((one) => one.value === 'Otra expresión'), true);
+    assert.equal(equivalentTitles.some((one) => one.value === 'Sigla histórica'), false);
+    assert.equal(equivalentTitles.every((one) => one.declared !== true), true);
+
     const raw = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable`) as {
       id: string; redirection: { followed: boolean; from: { id: string }; target: { id: string } };
     };

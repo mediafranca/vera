@@ -5613,9 +5613,10 @@ export function renderOutliner(
         return;
       }
       if (input === 'texto autocomplete' || (input === null && (referential || field === 'una de' || openVocabulary || isChoosable(offered)))) {
+        const selected = new Set(answers.map(titleKey));
         completeInPlace(value, `valor de ${property.key}`, answer, {
           initial: property.value,
-          choices: offered.map((option) => ({
+          choices: offered.filter((option) => !selected.has(titleKey(option.value))).map((option) => ({
             value: option.value,
             hint: option.uses === 1 ? '1 página' : `${option.uses} páginas`,
           })),

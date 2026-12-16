@@ -532,6 +532,21 @@ export function replaceSeparated(
   return { value: next, cursor: prefix.length + leading.length + choice.trim().length };
 }
 
+/** Abre un hueco nuevo al final sin confundirlo con un valor ya confirmado. */
+export function appendSeparatedDraft(value: string, separator: string): string {
+  const confirmed = normalizeSeparated(value, separator);
+  return confirmed === '' ? '' : `${confirmed}${separator} `;
+}
+
+/** Quita huecos accidentales y conserva una escritura portable y estable. */
+export function normalizeSeparated(value: string, separator: string): string {
+  return value
+    .split(separator)
+    .map((one) => one.trim())
+    .filter(Boolean)
+    .join(`${separator} `);
+}
+
 export function completeInPlace(
   host: HTMLElement,
   label: string,
@@ -542,7 +557,9 @@ export function completeInPlace(
   const field = document.createElement('input');
   field.type = 'text';
   field.className = 'inline-edit';
-  field.value = initial;
+  field.value = options.separatedBy === undefined
+    ? initial
+    : appendSeparatedDraft(initial, options.separatedBy);
   field.setAttribute('aria-label', label);
   /*
    * Lo que se espera, escrito en el hueco.
@@ -690,7 +707,9 @@ export function completeInPlace(
     if (settled) return;
     settled = true;
     closeList();
-    const said = next.trim();
+    const said = options.separatedBy === undefined
+      ? next.trim()
+      : normalizeSeparated(next, options.separatedBy);
     /*
      * Lo que no cambió no se escribe.
      *
