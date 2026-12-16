@@ -5614,14 +5614,37 @@ export function renderOutliner(
       }
       if (input === 'texto autocomplete' || (input === null && (referential || field === 'una de' || openVocabulary || isChoosable(offered)))) {
         const selected = new Set(answers.map(titleKey));
-        completeInPlace(value, `valor de ${property.key}`, answer, {
-          initial: property.value,
-          choices: offered.filter((option) => !selected.has(titleKey(option.value))).map((option) => ({
+        const choicesFrom = (domain: typeof offered) => domain
+          .filter((option) => !selected.has(titleKey(option.value)))
+          .map((option) => ({
             value: option.value,
             hint: option.uses === 1 ? '1 página' : `${option.uses} páginas`,
-          })),
+          }));
+        /*
+         * La página aparece antes que su enriquecimiento, a propósito.
+         *
+         * Los dominios —incluida la lista de páginas admisibles para un enlace—
+         * llegan en el segundo viaje. El outliner ya estaba dibujado entonces y
+         * su manejador había cerrado sobre el arreglo vacío de la primera
+         * entrega: aunque `openView.domains` se actualizara, al pulsar seguía sin
+         * sugerencias. `completeInPlace.offer` existe precisamente para que una
+         * lista tardía se incorpore sin bloquear el campo ni redibujar la página.
+         */
+        const known = page.domains?.[property.key] ?? offered;
+        const completion = completeInPlace(value, `valor de ${property.key}`, answer, {
+          initial: property.value,
+          choices: choicesFrom(known),
           ...(openVocabulary || schema?.many === true ? { separatedBy: ',' } : {}),
         });
+        if (referential && known.length === 0) {
+          void api.pageEnrichment(page.id).then((enrichment) => {
+            const arrived = enrichment.domains[property.key] ?? [];
+            page.domains = enrichment.domains;
+            completion.offer(choicesFrom(arrived));
+          }).catch(() => {
+            // El campo sigue siendo escribible; el servidor validará el valor.
+          });
+        }
         return;
       }
       editFieldInPlace(value, property.value, `valor de ${property.key}`, field, answer, input);

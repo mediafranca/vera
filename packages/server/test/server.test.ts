@@ -167,7 +167,7 @@ describe('equivalencias canónicas de páginas', () => {
       propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico completo, Otra expresión',
     });
 
-    const editable = await get(`/pages/${encodeURIComponent(bridge)}`) as {
+    const editable = await get(`/pages/${encodeURIComponent(bridge)}?stage=enrichment`) as {
       domains: Record<string, { value: string; uses: number; declared?: boolean }[]>;
     };
     const equivalentTitles = editable.domains['es lo mismo que'] ?? [];
