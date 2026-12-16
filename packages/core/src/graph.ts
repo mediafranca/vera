@@ -1018,8 +1018,16 @@ export class VeraGraph {
         if (titleKey(change.propertyKey) === titleKey(this.#names.same_as_page)) {
           if (change.page === undefined) return 'a page equivalence belongs to a page';
           const named = titleIn(change.propertyValue);
+          /*
+           * El front matter nace en dos gestos: primero la clave y después su
+           * valor. El vacío intermedio todavía no afirma una equivalencia y
+           * `pageResolution` ya lo trata como ausencia de redirección. Exigir
+           * aquí un destino haría imposible crear la propiedad desde la misma
+           * interfaz que crea todas las demás.
+           */
+          if (named === '') return null;
           const target = this.#pages.get(named) ?? this.#pageTitled(named);
-          if (named === '' || target === undefined) {
+          if (target === undefined) {
             return 'a page equivalence needs an existing target page';
           }
           if (target.id === change.page) return 'a page cannot redirect to itself';

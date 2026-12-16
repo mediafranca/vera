@@ -147,6 +147,17 @@ describe('redirecciones canónicas de páginas', () => {
       kind: 'create_block', stableId: 'block:test-redirect-link',
       page: source, parent: null, position: 0, content: 'ver [[Sigla histórica]]',
     });
+    // La interfaz crea primero el nombre de la propiedad y pide el destino en
+    // el gesto siguiente. Ese estado vacío todavía no es una redirección.
+    await write({
+      kind: 'set_property', page: bridge,
+      propertyKey: 'es lo mismo que', propertyValue: '',
+    });
+    const unfinished = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable`) as {
+      id: string; redirection: null;
+    };
+    assert.equal(unfinished.id, bridge);
+    assert.equal(unfinished.redirection, null);
     await write({
       kind: 'set_property', page: bridge,
       propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico completo',
