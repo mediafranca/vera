@@ -72,6 +72,17 @@ describe('vocabularios de propiedades', () => {
       'Pontificia Universidad Católica de Valparaíso, Universidad Católica de Valparaíso',
     );
   });
+
+  it('incorpora el dominio referencial que llega después de dibujar la página', () => {
+    const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+    const editor = source.slice(
+      source.indexOf("if (input === 'texto autocomplete'"),
+      source.indexOf("if (property.href !== undefined)"),
+    );
+    assert.match(editor, /api\.pageEnrichment\(page\.id\)/);
+    assert.match(editor, /completion\.offer\(choicesFrom\(arrived\)\)/);
+    assert.match(editor, /const known = page\.domains\?\.\[property\.key\] \?\? offered/);
+  });
 });
 
 describe('tipografía del fuente cercado', () => {
