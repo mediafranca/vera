@@ -34,6 +34,7 @@ import type { GraphData, GraphNode, GraphResource } from "./types.ts";
 import { graphSizeReference, planarNodeRadius, resourceOrbit, type RenderSettings } from "./render.ts";
 import { type Moving, runs, spineForce, straightenableRuns } from "./spine.ts";
 import { externalResourcesForMap } from './external-resources.ts';
+import { spatialLayoutResetReason } from './layout-integrity.ts';
 import { is } from '../bindings.ts';
 import {
   advanceAutoRotation,
@@ -368,6 +369,17 @@ export function renderGraph3D(
     : null;
   const signature = signatureOf(data.nodes.map((n) => n.id));
   const claimedHere = claimedFor !== null && claimedFor === settings.thread?.page;
+  const focusId = data.nodes.find((n) => n.central === true)?.id ?? null;
+  const resetLayout = claimedHere
+    ? null
+    : spatialLayoutResetReason(
+        data.nodes.map((node) => node.id),
+        focusId,
+        positions,
+        heldFor,
+        signature,
+      );
+  if (resetLayout !== null) positions.clear();
   /*
    * Un recorrido llega por anillos y su propia página no forma parte del dibujo:
    * se sustituye por las paradas. Por eso su firma cambia entre entregas y nunca
@@ -438,7 +450,6 @@ export function renderGraph3D(
    * Si el foco es una pagina que no habiamos visto nunca no hay donde anclar, y
    * entonces si toca encuadrar de nuevo.
    */
-  const focusId = data.nodes.find((n) => n.central === true)?.id ?? null;
   const remembered = known > 0 && focusId !== null && positions.has(focusId);
   if (!remembered && !claimedHere) heldOrbit = null;
 
