@@ -3,8 +3,11 @@
 // El vocabulario está enumerado: se puede descubrir qué es preguntable sin leer
 // una gramática ni adivinar un dialecto.
 
+import type { TaskState } from './task.ts';
+
 export type QueryExpression =
   | { readonly kind: 'TitleTerm'; readonly text: string }
+  | { readonly kind: 'PageTerm'; readonly title: string }
   | { readonly kind: 'ContentTerm'; readonly text: string }
   | { readonly kind: 'TagTerm'; readonly tag: string }
   | { readonly kind: 'PropertyTerm'; readonly key: string; readonly value: string | null }
@@ -12,6 +15,8 @@ export type QueryExpression =
   | { readonly kind: 'LinkedFromTerm'; readonly originTitle: string }
   | { readonly kind: 'RelatesToTerm'; readonly relation: string; readonly targetTitle: string }
   | { readonly kind: 'RelatedFromTerm'; readonly relation: string; readonly originTitle: string }
+  | { readonly kind: 'TaskTerm'; readonly state: TaskState | null }
+  | { readonly kind: 'CurrentPageTerm' }
   | { readonly kind: 'AndTerm'; readonly operands: readonly QueryExpression[] }
   | { readonly kind: 'OrTerm'; readonly operands: readonly QueryExpression[] }
   | { readonly kind: 'NotTerm'; readonly operand: QueryExpression };
@@ -20,12 +25,27 @@ export function titleTerm(text: string): QueryExpression {
   return { kind: 'TitleTerm', text };
 }
 
+/** Una página exacta, por el título portable que se escribe en un enlace. */
+export function pageTerm(title: string): QueryExpression {
+  return { kind: 'PageTerm', title };
+}
+
 export function contentTerm(text: string): QueryExpression {
   return { kind: 'ContentTerm', text };
 }
 
 export function tagTerm(tag: string): QueryExpression {
   return { kind: 'TagTerm', tag };
+}
+
+/** Una marca concreta, o cualquier tarea cuando el estado es null. */
+export function taskTerm(state: TaskState | null = null): QueryExpression {
+  return { kind: 'TaskTerm', state };
+}
+
+/** La página que aloja la consulta guardada. */
+export function currentPageTerm(): QueryExpression {
+  return { kind: 'CurrentPageTerm' };
 }
 
 /** Sin valor, selecciona las páginas que llevan la propiedad, cualquiera sea su valor. */

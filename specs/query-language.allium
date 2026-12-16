@@ -73,6 +73,10 @@ contract NativeGraphQuery {
 --     ?              el bloque que empieza así es una pregunta
 --     clave=valor    la propiedad vale eso
 --     clave=         lleva esa clave, con el valor que sea
+--     ^[[Página]]    la página con ese título exacto
+--     ^.             la página que aloja la consulta
+--     [ ] / [/] / [x]  tareas por hacer, haciendo o hechas
+--     [*]            tareas en cualquier estado
 --     ->[[Página]]   enlaza a
 --     <-[[Página]]   enlazada desde
 --     -[término]->[[Página]]   lleva esa relación explicada hacia
@@ -83,6 +87,7 @@ contract NativeGraphQuery {
 --     ; tabla        páginas en tabla; sin eso, páginas en lista
 --     ; bloques      cada bloque concreto que dice lo preguntado
 --     ; bloques por página  los mismos bloques, reunidos por la página donde viven
+--     ; kanban       tareas en columnas por hacer, haciendo y hecho
 contract CompactQuerySource {
     read: (source: String) -> QueryExpression
     write: (expression: QueryExpression) -> String
@@ -96,6 +101,11 @@ contract CompactQuerySource {
     @invariant TheLogicIsNotInAnyLanguage
         -- Unir, alternar y negar se escriben con `+`, `*` y `!`. Un corpus que se
         -- escribe en tres idiomas no puede tener su lógica en uno.
+
+    @invariant EachPortableAnswerRemainsQueryable
+        -- Una propiedad múltiple puede proyectar varias respuestas en una sola
+        -- cadena portable separada por comas. Preguntar por una de ellas la
+        -- selecciona; no exige repetir la combinación completa.
 
     @invariant ThereIsNoInvisiblePrecedence
         -- Mezclar `+` y `*` en el mismo nivel no se resuelve por una regla que
@@ -149,19 +159,35 @@ contract CompactQuerySource {
 -- enlace saliente, enlace entrante y contenido— son los que Herbert eligió para la
 -- primera versión, y son también los que el corpus puede contestar hoy: sus
 -- propiedades están escritas, sus enlaces existen y su texto está ahí. Los que no
--- —título, etiqueta y tipo semántico— siguen en el lenguaje porque el núcleo los
--- evalúa, y esperan a que haga falta escribirlos: el título ya se alcanza
--- buscando, la etiqueta se solapa con `concepto`, y el tipo semántico no se puede
+-- —coincidencia textual de título, etiqueta y tipo semántico— siguen en el lenguaje
+-- porque el núcleo los evalúa y esperan a que haga falta escribirlos. La página
+-- exacta ya se pide con `^[[Título]]`; la etiqueta se solapa con `concepto`, y el tipo semántico no se puede
 -- contestar mientras la ontología esté sin poblar. Un término sin signo no es un
 -- término retirado; es uno que todavía no se puede pedir.
 entity QueryExpression {
-    kind: TitleTerm | ContentTerm | TagTerm | PropertyTerm | SemanticTypeTerm
+    kind: TitleTerm | PageTerm | CurrentPageTerm | ContentTerm | TagTerm | PropertyTerm | SemanticTypeTerm
+        | TaskTerm
         | LinksToTerm | LinkedFromTerm | RelatesToTerm | RelatedFromTerm
         | AndTerm | OrTerm | NotTerm
 }
 
 variant TitleTerm : QueryExpression {
     text: String
+}
+
+variant PageTerm : QueryExpression {
+    -- Título exacto, plegado como los demás títulos humanos del grafo.
+    title: String
+}
+
+-- Sin contexto no selecciona nada: Vera nunca adivina qué página es «aquí».
+variant CurrentPageTerm : QueryExpression {}
+
+enum QueryTaskState { to_do | doing | done }
+
+-- Estado ausente significa cualquier tarea y se escribe `[*]`.
+variant TaskTerm : QueryExpression {
+    state: QueryTaskState?
 }
 
 variant ContentTerm : QueryExpression {
@@ -259,7 +285,7 @@ variant NotTerm : QueryExpression {
 -- siempre. Elegirlas es lo que convierte una tabla en un índice de trabajo y es
 -- también lo que trae columnas vacías, anchos en el teléfono y una preferencia
 -- que hay que guardar en alguna parte. Primero que la tabla exista.
-enum QueryView { list | table | blocks | blocks_by_page }
+enum QueryView { list | table | blocks | blocks_by_page | kanban }
 
 entity QueryPresentation {
     view: QueryView
@@ -277,6 +303,10 @@ entity QueryPresentation {
     @invariant GroupingChangesNoAnswer
         -- Una misma pregunta leída como `blocks` o `blocks_by_page` selecciona
         -- las mismas páginas y los mismos bloques. Agrupar es mirar, no consultar.
+
+    @invariant KanbanChangesNoAnswer
+        -- Kanban distribuye los mismos bloques de tarea entre tres columnas.
+        -- No crea tarjetas, no guarda otra lista y no cambia la selección.
 }
 
 -- Lo que sale de contestar una pregunta. No se guarda en ninguna parte: se

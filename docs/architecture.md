@@ -190,6 +190,9 @@ firma ligada a la identidad criptográfica comienzan en el siguiente corte.
 
 ## Grafo y queries — construido
 
+La sintaxis, sus presentaciones y los recorridos para proyectos están en
+[Consultas](consultas.md).
+
 - Modelo persistente relacional con nodos y aristas explícitos. Los links se
   derivan del contenido del bloque: existen exactamente mientras el texto los
   diga, y ningún participante los envía como operación propia.

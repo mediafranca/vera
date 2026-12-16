@@ -7,9 +7,8 @@
 --   uno a otro, el plazo y su relación con el día, y qué se hizo con las tareas
 --   que el corpus traía escritas de Logseq
 -- Excludes:
---   - Consultar tareas: preguntar por lo pendiente, acotarlo a una página o a un
---     proyecto, comparar plazos (ver query-language.allium, y las preguntas
---     abiertas del final, que dicen qué le falta a ese lenguaje para poder)
+--   - Comparar plazos por orden; las consultas ya seleccionan tareas, páginas y
+--     proyectos, pero la comparación tipada de fechas sigue pendiente
 --   - La página de clase `Tarea`, que es otra cosa y sigue siendo lo que era
 --     (ver controlled-ontology.allium)
 --   - La edición ordinaria de un bloque, que es la que se usa aquí sin cambiar
@@ -297,10 +296,24 @@ surface WritingATask {
 }
 
 ------------------------------------------------------------
--- Preguntas abiertas
+-- Consultar y mirar un proyecto
 ------------------------------------------------------------
 
-open question "Consultar lo pendiente exige tres cosas que el lenguaje de consulta no tiene: que un término mire las propiedades del bloque y no sólo las de la página, que la respuesta sean bloques y no páginas, y un término que diga «aquí» para acotar a la página donde la consulta está escrita. ¿Se añaden al lenguaje que hay, o una lista de tareas es una superficie propia que una consulta general no puede dar —la misma pregunta que trail.allium se hace sobre listar recorridos—?"
+-- `^. + [*] ; kanban` mira el proyecto abierto; `^[[Título]]` nombra otro.
+-- La consulta lee los bloques canónicos y la vista sólo los dispone.
+contract ProjectTasksAreAQuery {
+    @invariant ABoardIsAProjection
+        -- Cambiar una tarea de columna sigue siendo editar su marca canónica.
+        -- El tablero nunca posee una copia.
+
+    @invariant ProjectScopeIsExplicit
+        -- La página actual se escribe `^.` y otra se nombra por título. Una
+        -- consulta fuera de contexto no adivina un proyecto.
+}
+
+------------------------------------------------------------
+-- Preguntas abiertas
+------------------------------------------------------------
 
 open question "Comparar plazos —«lo que vence antes del viernes»— exige comparación tipada, que query-language.allium ya tiene como pregunta abierta desde antes de que hubiera tareas. Las tareas la vuelven urgente: ¿se resuelve para fechas solamente, que es donde duele, o el lenguaje aprende tipos de una vez?"
 

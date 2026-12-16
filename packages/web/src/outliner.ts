@@ -7082,7 +7082,7 @@ export function renderOutliner(
               if (applied) callbacks.onReload(null);
               return applied;
             }),
-        });
+        }, page.id);
       }
     }
 
@@ -9825,7 +9825,7 @@ function startEditing(
             if (applied) callbacks.onReload(null);
             return applied;
           }),
-      });
+      }, context.page);
     }
 
     markMissingImages(body);

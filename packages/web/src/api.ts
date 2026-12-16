@@ -1120,7 +1120,7 @@ export type QueryAnswer =
       more: number;
     }
   | {
-      view: 'blocks' | 'blocks-by-page';
+      view: 'blocks' | 'blocks-by-page' | 'kanban';
       asked: string;
       count: number;
       blocks: QueryBlockHit[];
@@ -1916,14 +1916,18 @@ export const api = {
    * nombrar a una persona o un asunto que no tiene por qué quedar escrito fuera
    * del corpus.
    */
-  query: async (source: string, sort?: QuerySort): Promise<QueryAnswer> => {
+  query: async (source: string, sort?: QuerySort, contextPage?: string): Promise<QueryAnswer> => {
     try {
       const response = await fetch('/query', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         // El orden viaja aparte de la pregunta: es cómo se está mirando y no qué
         // se seleccionó, así que no se escribe en el bloque de nadie.
-        body: JSON.stringify(sort === undefined ? { source } : { source, sort }),
+        body: JSON.stringify({
+          source,
+          ...(sort === undefined ? {} : { sort }),
+          ...(contextPage === undefined ? {} : { contextPage }),
+        }),
       });
       return (await response.json()) as QueryAnswer;
     } catch {

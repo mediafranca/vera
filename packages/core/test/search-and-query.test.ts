@@ -8,14 +8,17 @@ import {
   DEFAULT_PROPERTY_NAMES,
   and,
   contentTerm,
+  currentPageTerm,
   linkedFrom,
   linksTo,
   not,
   or,
   propertyTerm,
+  pageTerm,
   relatedFrom,
   relatesTo,
   tagTerm,
+  taskTerm,
   titleTerm,
 } from '@vera/core';
 import {
@@ -270,6 +273,35 @@ describe('query terms', () => {
     assert.deepEqual(result.matchingPages, [wanted]);
   });
 
+  it('selects one exact page and can name the page that hosts the query', () => {
+    const graph = inhabitedGraph();
+    const project = makePage(graph, 'Proyecto PICTOS');
+    makePage(graph, 'Proyecto PICTOS anterior');
+
+    assert.deepEqual(graph.query({ expression: pageTerm('proyecto pictos'), participant: OWNER }).matchingPages,
+      [project]);
+    assert.deepEqual(graph.query({
+      expression: currentPageTerm(), participant: OWNER, contextPage: project,
+    }).matchingPages, [project]);
+    assert.deepEqual(graph.query({ expression: currentPageTerm(), participant: OWNER }).matchingPages, []);
+  });
+
+  it('selects task pages and returns only the task blocks in the requested state', () => {
+    const graph = inhabitedGraph();
+    const project = makePage(graph, 'Proyecto con tareas');
+    const todo = makeBlock(graph, project, '[ ] convocar al equipo');
+    makeBlock(graph, project, 'contexto que no es tarea');
+    const doing = makeBlock(graph, project, '[/] preparar materiales');
+    const done = makeBlock(graph, project, '[x] publicar acta');
+
+    const pending = graph.query({ expression: taskTerm('por hacer'), participant: OWNER });
+    assert.deepEqual(pending.matchingPages, [project]);
+    assert.deepEqual(pending.matchingBlocks, [todo]);
+
+    const all = graph.query({ expression: taskTerm(), participant: OWNER });
+    assert.deepEqual(all.matchingBlocks, [todo, doing, done]);
+  });
+
   it('selects by property key and value', () => {
     const graph = inhabitedGraph();
     const draft = makePage(graph, 'Borrador');
@@ -300,6 +332,26 @@ describe('query terms', () => {
     });
 
     assert.deepEqual(result.matchingPages, [upper, lower]);
+  });
+
+  it('selects one answer inside a portable multi-value property', () => {
+    const graph = inhabitedGraph();
+    const member = makePage(graph, 'Con varios conceptos');
+    const other = makePage(graph, 'Con otro concepto');
+    submit(graph, {
+      kind: 'set_property', page: member, propertyKey: 'concepto',
+      propertyValue: 'contactos, PUCV, EAD, arquitectura',
+    });
+    submit(graph, {
+      kind: 'set_property', page: other, propertyKey: 'concepto', propertyValue: 'accesibilidad',
+    });
+
+    const result = graph.query({
+      expression: propertyTerm('concepto', 'EAD'),
+      participant: OWNER,
+    });
+
+    assert.deepEqual(result.matchingPages, [member]);
   });
 
   it('keeps stable technical identities exact inside property values', () => {

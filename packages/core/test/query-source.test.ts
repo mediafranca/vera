@@ -90,6 +90,22 @@ describe('readQuery · los términos', () => {
       operand: { kind: 'PropertyTerm', key: 'tipo', value: 'proyecto' },
     });
   });
+
+  it('lee una página exacta, la página actual y los estados de tarea', () => {
+    assert.deepEqual(read('? ^[[Proyecto PICTOS]]').expression, {
+      kind: 'PageTerm', title: 'Proyecto PICTOS',
+    });
+    assert.deepEqual(read('? ^.').expression, { kind: 'CurrentPageTerm' });
+    assert.deepEqual(read('? [ ]').expression, { kind: 'TaskTerm', state: 'por hacer' });
+    assert.deepEqual(read('? [/] * [x] * [*]').expression, {
+      kind: 'OrTerm',
+      operands: [
+        { kind: 'TaskTerm', state: 'haciendo' },
+        { kind: 'TaskTerm', state: 'hecho' },
+        { kind: 'TaskTerm', state: null },
+      ],
+    });
+  });
 });
 
 describe('readQuery · la composición', () => {
@@ -140,6 +156,10 @@ describe('readQuery · la presentación', () => {
 
   it('«; bloques por página» conserva los pasajes juntos por su origen', () => {
     assert.equal(read('? ~"[ ]" ; bloques por página').view, 'blocks-by-page');
+  });
+
+  it('«; kanban» distribuye las tareas por estado', () => {
+    assert.equal(read('? ^. + [*] ; kanban').view, 'kanban');
   });
 
 
@@ -228,6 +248,11 @@ describe('writeQuery', () => {
     assert.equal(writeQuery(read('? ~factura').expression, 'blocks'), '? ~factura ; bloques');
   });
 
+  it('escribe una consulta de proyecto y su kanban', () => {
+    const asked = read('? ^[[Proyecto PICTOS]] + [*] ; kanban');
+    assert.equal(writeQuery(asked.expression, asked.view), '? ^[[Proyecto PICTOS]] + [*] ; kanban');
+  });
+
   it('pone comillas sólo cuando hacen falta', () => {
     assert.equal(
       writeQuery({ kind: 'PropertyTerm', key: 'tipo', value: 'entrada diaria' }),
@@ -240,8 +265,8 @@ describe('writeQuery', () => {
   });
 
   it('no finge saber escribir un término que no tiene signo', () => {
-    // Título, etiqueta y tipo semántico siguen en el lenguaje y todavía no se
-    // pueden pedir. Devolver un texto que al leerse dijera otra cosa sería peor.
+    // La coincidencia textual de título, etiqueta y tipo semántico siguen sin
+    // signo. La página exacta sí se escribe con `^[[…]]`.
     assert.throws(() => writeQuery({ kind: 'TagTerm', tag: 'aac' }), /no hay forma de escribir/);
   });
 });

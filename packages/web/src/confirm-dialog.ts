@@ -12,7 +12,6 @@ export function veraConfirm(message: string, destructive = false): Promise<boole
     dialog.className = 'vera-confirm-dialog';
 
     const form = document.createElement('form');
-    form.method = 'dialog';
 
     const body = document.createElement('p');
     body.className = 'vera-confirm-body';
@@ -22,14 +21,12 @@ export function veraConfirm(message: string, destructive = false): Promise<boole
     actions.className = 'vera-confirm-actions';
 
     const cancel = document.createElement('button');
-    cancel.type = 'submit';
-    cancel.value = 'cancel';
+    cancel.type = 'button';
     cancel.textContent = 'Cancelar';
     cancel.className = 'vera-confirm-cancel';
 
     const ok = document.createElement('button');
-    ok.type = 'submit';
-    ok.value = 'ok';
+    ok.type = 'button';
     ok.textContent = 'Aceptar';
     ok.className = 'vera-confirm-ok';
     if (destructive) ok.classList.add('destructive');
@@ -39,9 +36,19 @@ export function veraConfirm(message: string, destructive = false): Promise<boole
     dialog.append(form);
     document.body.append(dialog);
 
-    dialog.addEventListener('close', () => {
-      resolve(dialog.returnValue === 'ok');
+    let settled = false;
+    const finish = (accepted: boolean): void => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
+      resolve(accepted);
       dialog.remove();
+    };
+    cancel.addEventListener('click', () => finish(false));
+    ok.addEventListener('click', () => finish(true));
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finish(false);
     });
 
     dialog.showModal();
@@ -55,7 +62,6 @@ export function veraAlert(message: string): Promise<void> {
     dialog.className = 'vera-confirm-dialog';
 
     const form = document.createElement('form');
-    form.method = 'dialog';
 
     const body = document.createElement('p');
     body.className = 'vera-confirm-body';
@@ -65,8 +71,7 @@ export function veraAlert(message: string): Promise<void> {
     actions.className = 'vera-confirm-actions';
 
     const ok = document.createElement('button');
-    ok.type = 'submit';
-    ok.value = 'ok';
+    ok.type = 'button';
     ok.textContent = 'Aceptar';
     ok.className = 'vera-confirm-ok';
 
@@ -75,9 +80,18 @@ export function veraAlert(message: string): Promise<void> {
     dialog.append(form);
     document.body.append(dialog);
 
-    dialog.addEventListener('close', () => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
       resolve();
       dialog.remove();
+    };
+    ok.addEventListener('click', finish);
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finish();
     });
 
     dialog.showModal();
