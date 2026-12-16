@@ -496,6 +496,7 @@ export function renderGraph3D(
   edgeLayer.setAttribute("class", "map3d-edges");
   edgeLayer.setAttribute("stroke", colors.linkStroke);
   edgeLayer.setAttribute("stroke-width", String(mapStyle.edgeWidth));
+  edgeLayer.setAttribute("stroke-linecap", "round");
   edgeLayer.setAttribute("fill", "none");
   if (!showEdges) edgeLayer.style.display = "none";
 

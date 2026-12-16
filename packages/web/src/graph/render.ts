@@ -512,7 +512,8 @@ export function renderGraph(
   // Links (conditional on showEdges)
   const linkGroup = g.append("g")
     .attr("stroke", colors.linkStroke)
-    .attr("stroke-opacity", 1);
+    .attr("stroke-opacity", 1)
+    .attr("stroke-linecap", "round");
   // El ternario original producía una unión de tipos que perdía .attr bajo
   // strict. Se elige el conjunto de datos en vez de la rama de la expresión.
   const link = linkGroup
