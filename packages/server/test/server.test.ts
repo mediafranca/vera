@@ -129,8 +129,8 @@ describe('lectura local', () => {
   });
 });
 
-describe('redirecciones canónicas de páginas', () => {
-  it('abre el destino, conserva una vía al puente y comprime su grado en el mapa', async () => {
+describe('equivalencias canónicas de páginas', () => {
+  it('conserva ambas superficies, permite abrir el equivalente y comprime su grado en el mapa', async () => {
     const source = await write({
       kind: 'create_page', stableId: 'page:test-redirect-source',
       title: 'Origen de redirección', visibility: 'private',
@@ -142,6 +142,10 @@ describe('redirecciones canónicas de páginas', () => {
     const canonical = await write({
       kind: 'create_page', stableId: 'page:test-redirect-canonical',
       title: 'Nombre canónico completo', visibility: 'private',
+    });
+    const alternative = await write({
+      kind: 'create_page', stableId: 'page:test-redirect-alternative',
+      title: 'Otra expresión', visibility: 'private',
     });
     await write({
       kind: 'create_block', stableId: 'block:test-redirect-link',
@@ -160,10 +164,28 @@ describe('redirecciones canónicas de páginas', () => {
     assert.equal(unfinished.redirection, null);
     await write({
       kind: 'set_property', page: bridge,
-      propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico completo',
+      propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico completo, Otra expresión',
     });
 
-    const followed = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable`) as {
+    const raw = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable`) as {
+      id: string; redirection: { followed: boolean; from: { id: string }; target: { id: string } };
+    };
+    assert.equal(raw.id, bridge);
+    assert.deepEqual(raw.redirection, {
+      followed: false,
+      from: { id: bridge, title: 'Sigla histórica' },
+      target: { id: canonical, title: 'Nombre canónico completo' },
+      equivalents: [
+        { id: canonical, title: 'Nombre canónico completo' },
+        { id: alternative, title: 'Otra expresión' },
+      ],
+      chain: [
+        { id: bridge, title: 'Sigla histórica' },
+        { id: canonical, title: 'Nombre canónico completo' },
+      ],
+    });
+
+    const followed = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable&redirect=yes`) as {
       id: string; redirection: { followed: boolean; from: { id: string }; target: { id: string } };
     };
     assert.equal(followed.id, canonical);
@@ -171,17 +193,24 @@ describe('redirecciones canónicas de páginas', () => {
       followed: true,
       from: { id: bridge, title: 'Sigla histórica' },
       target: { id: canonical, title: 'Nombre canónico completo' },
+      equivalents: [
+        { id: canonical, title: 'Nombre canónico completo' },
+        { id: alternative, title: 'Otra expresión' },
+      ],
       chain: [
         { id: bridge, title: 'Sigla histórica' },
         { id: canonical, title: 'Nombre canónico completo' },
       ],
     });
 
-    const raw = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable&redirect=no`) as {
-      id: string; redirection: { followed: boolean };
+    const fromAlternative = await get(`/pages/${encodeURIComponent(alternative)}?stage=readable`) as {
+      id: string; redirection: { equivalents: { id: string }[] };
     };
-    assert.equal(raw.id, bridge);
-    assert.equal(raw.redirection.followed, false);
+    assert.equal(fromAlternative.id, alternative);
+    assert.deepEqual(
+      new Set(fromAlternative.redirection.equivalents.map((one) => one.id)),
+      new Set([bridge, canonical]),
+    );
 
     const map = await get(`/graph/${encodeURIComponent(source)}?depth=1`) as {
       nodes: { id: string; distance: number }[];

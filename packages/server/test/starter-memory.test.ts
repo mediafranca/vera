@@ -280,6 +280,7 @@ describe('memoria inicial distribuida', () => {
     assert.equal(historicDeclarations.find((one) => one.name === 'por borrar')?.role, 'discard_request');
     assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.field, 'enlace');
     assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.role, 'same_as_page');
+    assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.many, true);
     assert.ok(upgraded.pageTitled('Formateo de página'));
     assert.ok(upgraded.pageTitled('VERA: Diagnóstico'));
     assert.equal(upgraded.pageTitled('VERA — Primeros pasos'), undefined);

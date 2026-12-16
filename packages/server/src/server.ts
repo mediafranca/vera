@@ -29,6 +29,7 @@ import {
   readTrail,
   type Trail,
   answersIn,
+  listedValues,
   checkInvariants,
   FIELD_KINDS,
   SPECIAL_KIND,
@@ -2452,7 +2453,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     return graph.propertiesOf(page).flatMap((property) => {
       const definition = propertyDeclarationForKey(definitions, property.key);
       if (definition?.field !== 'enlace') return [];
-      const values = definition.many ? answersIn(property.value) : [property.value.trim()].filter(Boolean);
+      const values = definition.many ? listedValues(property.value) : [property.value.trim()].filter(Boolean);
       return values.map((targetTitle) => {
         const found = graph.pageTitled(targetTitle);
         const readable = found !== undefined && canRead(found.id);
@@ -2521,7 +2522,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const definition = propertyDeclarationForKey(definitions, property.key);
       if (definition?.field !== 'enlace' || definition.range.length === 0) return [];
       const values = definition.many
-        ? answersIn(property.value)
+        ? listedValues(property.value)
         : [property.value.trim()].filter(Boolean);
       return values.flatMap((targetTitle) => {
         const target = graph.pageTitled(targetTitle);
@@ -2810,7 +2811,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         };
       }
       const values = assignments.flatMap((one) =>
-        said.many ? answersIn(one.value) : [one.value.trim()].filter(Boolean));
+        said.many ? listedValues(one.value) : [one.value.trim()].filter(Boolean));
       if (values.length === 0) {
         return {
           id: page.id, title: page.title, state: 'missing',
@@ -11709,9 +11710,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           return;
         }
         const canonical = graph.canonicalPage(requested.id) ?? requested;
-        const page = url.searchParams.get('redirect') === 'no' || !isReadablePage(canonical.id)
-          ? requested
-          : canonical;
+        const page = url.searchParams.get('redirect') === 'yes' && isReadablePage(canonical.id)
+          ? canonical
+          : requested;
         // El papel y el PDF son la página entera, compuesta para irse de aquí.
         // El PDF de verdad se compone pidiéndose el papel a sí mismo por el
         // bucle local, así que ese viaje interno queda anotado también: es la
@@ -11874,17 +11875,24 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           return;
         }
         const resolution = graph.pageResolution(requestedPage.id);
-        const followsRedirect = url.searchParams.get('redirect') !== 'no';
+        // Equivalencia no significa sustitución de la superficie documental.
+        // Dos nombres pueden compartir referente y seguir teniendo sentido,
+        // tipo y uso propios. Sólo una petición explícita sigue el destino.
+        const followsRedirect = url.searchParams.get('redirect') === 'yes';
         const resolvedPage = resolution?.status === 'redirected' &&
           isReadablePage(resolution.canonical.id)
           ? resolution.canonical
           : requestedPage;
         const page = followsRedirect ? resolvedPage : requestedPage;
-        const redirection = resolution?.status === 'redirected'
+        const equivalents = graph.equivalentPages(requestedPage.id)
+          .filter((member) => member.id !== requestedPage.id)
+          .map((member) => ({ id: member.id, title: member.title }));
+        const redirection = equivalents.length > 0 && resolution !== undefined
           ? {
               followed: followsRedirect && page.id !== requestedPage.id,
               from: { id: requestedPage.id, title: requestedPage.title },
               target: { id: resolution.canonical.id, title: resolution.canonical.title },
+              equivalents,
               chain: resolution.chain.flatMap((id) => {
                 const member = graph.page(id);
                 return member === undefined ? [] : [{ id: member.id, title: member.title }];

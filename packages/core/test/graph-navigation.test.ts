@@ -166,7 +166,7 @@ describe('backlinks', () => {
   });
 });
 
-describe('canonical page redirections', () => {
+describe('page equivalence classes', () => {
   it('allows the empty editing step and applies assertions from either equivalent page', () => {
     const graph = inhabitedGraph();
     const bridge = makePage(graph, 'PUCV');
@@ -197,6 +197,38 @@ describe('canonical page redirections', () => {
     }
   });
 
+  it('forms one symmetric transitive class from several equivalent expressions', () => {
+    const graph = inhabitedGraph();
+    const acronym = makePage(graph, 'PUCV');
+    const full = makePage(graph, 'Pontificia Universidad Católica de Valparaíso');
+    const historical = makePage(graph, 'Universidad Católica de Valparaíso');
+    applied(submit(graph, {
+      kind: 'set_property', page: acronym, propertyKey: 'es lo mismo que',
+      propertyValue: 'Pontificia Universidad Católica de Valparaíso, Universidad Católica de Valparaíso',
+    }));
+
+    for (const member of [acronym, full, historical]) {
+      assert.deepEqual(
+        new Set(graph.equivalentPages(member).map((page) => page.id)),
+        new Set([acronym, full, historical]),
+      );
+    }
+
+    applied(submit(graph, {
+      kind: 'set_property', page: historical, propertyKey: 'es lo mismo que', propertyValue: 'PUCV',
+    }));
+    assert.equal(graph.pageResolution(historical)?.status === 'cycle', false);
+    assert.equal(graph.search({ text: 'PUCV', participant: OWNER }).hits[0]?.page, acronym);
+
+    applied(submit(graph, {
+      kind: 'rename_page', page: historical, title: 'Universidad Católica de Valparaíso histórica',
+    }));
+    assert.match(
+      graph.propertiesOf(acronym).find((one) => one.key === 'es lo mismo que')?.value ?? '',
+      /Universidad Católica de Valparaíso histórica/,
+    );
+  });
+
   it('keeps the historical page but resolves a redirect chain to one identity', () => {
     const graph = inhabitedGraph();
     const old = makePage(graph, 'Nombre antiguo');
@@ -217,7 +249,7 @@ describe('canonical page redirections', () => {
     assert.equal(graph.canonicalPage('Nombre antiguo')?.id, canonical);
   });
 
-  it('rejects absent, self, cyclic and public-to-private redirects', () => {
+  it('accepts plural cyclic equivalence but rejects absent, self and mixed-visibility members', () => {
     const graph = inhabitedGraph();
     const a = makePage(graph, 'A');
     const b = makePage(graph, 'B');
@@ -232,12 +264,18 @@ describe('canonical page redirections', () => {
     assert.equal(submit(graph, {
       kind: 'set_property', page: a, propertyKey: 'es lo mismo que', propertyValue: 'A',
     }).status, 'rejected');
+    assert.equal(submit(graph, {
+      kind: 'set_property', page: a, propertyKey: 'es lo mismo que', propertyValue: 'B, Pública',
+    }).status, 'rejected');
+    // La lista anterior no se aplicó: mezclar visibilidades rechaza todo el gesto.
+    assert.deepEqual(graph.equivalentPages(a).map((page) => page.id), [a]);
     applied(submit(graph, {
       kind: 'set_property', page: a, propertyKey: 'es lo mismo que', propertyValue: 'B',
     }));
-    assert.equal(submit(graph, {
+    applied(submit(graph, {
       kind: 'set_property', page: b, propertyKey: 'es lo mismo que', propertyValue: 'A',
-    }).status, 'rejected');
+    }));
+    assert.deepEqual(new Set(graph.equivalentPages(a).map((page) => page.id)), new Set([a, b]));
     assert.equal(submit(graph, {
       kind: 'set_property', page: publicPage, propertyKey: 'es lo mismo que', propertyValue: 'Privada',
     }).status, 'rejected');
@@ -286,7 +324,7 @@ describe('canonical page redirections', () => {
     assert.deepEqual(graph.query({
       expression: { kind: 'LinksToTerm', targetTitle: 'Canónica' }, participant: OWNER,
     }).matchingPages, [source]);
-    assert.equal(graph.search({ text: 'Alias', participant: OWNER }).hits[0]?.page, canonical);
+    assert.equal(graph.search({ text: 'Alias', participant: OWNER }).hits[0]?.page, bridge);
 
     applied(submit(graph, { kind: 'rename_page', page: canonical, title: 'Canónica nueva' }));
     assert.equal(graph.propertiesOf(bridge).find((one) => one.key === 'es lo mismo que')?.value,

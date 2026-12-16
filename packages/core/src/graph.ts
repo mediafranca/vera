@@ -5,7 +5,7 @@
 // @guarantee EqualMutationPath: humanos y agentes cruzan la misma frontera, y
 // ninguno tiene una puerta trasera.
 
-import { answersIn } from './vocabulary.ts';
+import { answersIn, listedValues } from './vocabulary.ts';
 import { readTask } from './task.ts';
 import type { TaskState } from './task.ts';
 import { normaliseCanonicalDomain, normalisePublicPath } from './site.ts';
@@ -114,6 +114,13 @@ interface SearchCandidateCache {
   prefixes: Map<string, number[]>;
 }
 
+interface PageEquivalenceIndex {
+  adjacency: Map<PageId, Set<PageId>>;
+  outgoing: Map<PageId, PageId[]>;
+  representative: Map<PageId, PageId>;
+  unresolved: Set<PageId>;
+}
+
 export class VeraGraph {
   readonly id: GraphId;
   readonly name: string;
@@ -141,6 +148,7 @@ export class VeraGraph {
   namesProperties(names: PropertyNames): void {
     this.#names = names;
     this.#queryResultLinksCache = null;
+    this.#pageEquivalenceCache = null;
   }
 
   get propertyNames(): PropertyNames {
@@ -177,6 +185,8 @@ export class VeraGraph {
   /** Consultas alojadas cuyo resultado vigente proyecta relaciones derivadas. */
   #queryBlocks = new Set<BlockId>();
   #queryResultLinksCache: PageLink[] | null = null;
+  /** Componentes de `es lo mismo que`; se reconstruyen al cambiar el grafo. */
+  #pageEquivalenceCache: PageEquivalenceIndex | null = null;
   #linksByTarget = new Map<PageId, Set<PageLink>>();
   #unresolvedByTitleKey = new Map<string, Set<PageLink>>();
   #unportedByBlock = new Map<BlockId, UnportedQuery>();
@@ -877,16 +887,10 @@ export class VeraGraph {
       }
       case 'set_page_visibility':
         if (!this.#pages.has(change.page)) return 'no such page';
-        if (change.visibility === 'public') {
-          const canonical = this.pageResolution(change.page)?.canonical;
-          if (canonical !== undefined && canonical.id !== change.page && canonical.visibility !== 'public') {
-            return 'a public page cannot redirect to a private page';
-          }
-        } else if (this.pages().some((page) =>
-          page.visibility === 'public' &&
-          page.id !== change.page &&
-          this.pageResolution(page.id)?.canonical.id === change.page)) {
-          return 'a canonical target of a public redirect cannot become private';
+        if (this.equivalentPages(change.page).some(
+          (page) => page.id !== change.page && page.visibility !== change.visibility,
+        )) {
+          return 'equivalent pages must change visibility together';
         }
         if (
           !this.#replaying &&
@@ -914,9 +918,8 @@ export class VeraGraph {
           one.fromPage === change.page || one.toPage === change.page)) {
           return 'a page with declared crossings is not removable';
         }
-        if (this.pages().some((page) =>
-          page.id !== change.page && this.pageResolution(page.id)?.chain.includes(change.page))) {
-          return 'a canonical target must keep its redirecting pages resolvable';
+        if (this.equivalentPages(change.page).some((page) => page.id !== change.page)) {
+          return 'an equivalent page must be unlinked before it is removed';
         }
         return null;
       }
@@ -1017,7 +1020,7 @@ export class VeraGraph {
         if (change.propertyKey.trim() === '') return 'a property needs a key';
         if (titleKey(change.propertyKey) === titleKey(this.#names.same_as_page)) {
           if (change.page === undefined) return 'a page equivalence belongs to a page';
-          const named = titleIn(change.propertyValue);
+          const named = this.#equivalenceTitles(change.propertyValue);
           /*
            * El front matter nace en dos gestos: primero la clave y después su
            * valor. El vacío intermedio todavía no afirma una equivalencia y
@@ -1025,22 +1028,20 @@ export class VeraGraph {
            * aquí un destino haría imposible crear la propiedad desde la misma
            * interfaz que crea todas las demás.
            */
-          if (named === '') return null;
-          const target = this.#pages.get(named) ?? this.#pageTitled(named);
-          if (target === undefined) {
-            return 'a page equivalence needs an existing target page';
-          }
-          if (target.id === change.page) return 'a page cannot redirect to itself';
-          const resolution = this.pageResolution(target.id);
-          if (resolution === undefined || resolution.status === 'unresolved') {
-            return 'a page equivalence needs a resolvable canonical target';
-          }
-          if (resolution.status === 'cycle' || resolution.chain.includes(change.page)) {
-            return 'page equivalences cannot form a cycle';
-          }
+          if (named.length === 0) return null;
           const source = this.#pages.get(change.page);
-          if (source?.visibility === 'public' && resolution.canonical.visibility !== 'public') {
-            return 'a public page cannot redirect to a private page';
+          const joined = new Map<PageId, Page>();
+          for (const member of this.equivalentPages(change.page)) joined.set(member.id, member);
+          for (const title of named) {
+            const target = this.#pages.get(title) ?? this.#pageTitled(title);
+            if (target === undefined) return 'a page equivalence needs existing pages';
+            if (target.id === change.page) return 'a page cannot be equivalent to itself';
+            for (const member of this.equivalentPages(target.id)) joined.set(member.id, member);
+          }
+          if (source !== undefined && [...joined.values()].some(
+            (member) => member.visibility !== source.visibility,
+          )) {
+            return 'equivalent pages must share visibility';
           }
         }
         if (
@@ -1119,12 +1120,107 @@ export class VeraGraph {
     return id === undefined ? undefined : this.#pages.get(id);
   }
 
+  /** Títulos enumerados por la propiedad multivalor `es lo mismo que`. */
+  #equivalenceTitles(value: string): string[] {
+    const whole = titleIn(value);
+    if (whole !== '' && (this.#pages.has(whole) || this.#pageTitled(whole) !== undefined)) {
+      return [whole];
+    }
+    const linked = referencedTitles(value);
+    if (linked.length > 1) return linked;
+    return listedValues(value).map(titleIn).filter((title) => title !== '');
+  }
+
+  /** Índice simétrico y transitivo de referentes compartidos. */
+  #pageEquivalenceIndex(): PageEquivalenceIndex {
+    if (this.#pageEquivalenceCache !== null) return this.#pageEquivalenceCache;
+    const adjacency = new Map<PageId, Set<PageId>>();
+    const outgoing = new Map<PageId, PageId[]>();
+    const directlyUnresolved = new Set<PageId>();
+    for (const page of this.pages()) {
+      adjacency.set(page.id, new Set());
+      outgoing.set(page.id, []);
+    }
+    for (const page of this.pages()) {
+      const assignment = this.propertiesOf(page.id).find((property) =>
+        titleKey(property.key) === titleKey(this.#names.same_as_page));
+      const targets: PageId[] = [];
+      for (const title of assignment === undefined ? [] : this.#equivalenceTitles(assignment.value)) {
+        const target = this.#pages.get(title) ?? this.#pageTitled(title);
+        if (target === undefined) {
+          directlyUnresolved.add(page.id);
+          continue;
+        }
+        if (target.id === page.id || targets.includes(target.id)) continue;
+        targets.push(target.id);
+        adjacency.get(page.id)?.add(target.id);
+        adjacency.get(target.id)?.add(page.id);
+      }
+      outgoing.set(page.id, targets);
+    }
+
+    const representative = new Map<PageId, PageId>();
+    const unresolved = new Set<PageId>();
+    const visited = new Set<PageId>();
+    for (const page of this.pages()) {
+      if (visited.has(page.id)) continue;
+      const component: PageId[] = [];
+      const queue = [page.id];
+      visited.add(page.id);
+      while (queue.length > 0) {
+        const current = queue.shift();
+        if (current === undefined) break;
+        component.push(current);
+        for (const neighbour of adjacency.get(current) ?? []) {
+          if (visited.has(neighbour)) continue;
+          visited.add(neighbour);
+          queue.push(neighbour);
+        }
+      }
+      const terminals = component.filter((id) => (outgoing.get(id)?.length ?? 0) === 0);
+      const candidates = terminals.length > 0 ? terminals : component;
+      candidates.sort((a, b) => {
+        const left = this.#pages.get(a);
+        const right = this.#pages.get(b);
+        return (left?.title ?? a).localeCompare(right?.title ?? b, 'es') || a.localeCompare(b);
+      });
+      const chosen = candidates[0] ?? page.id;
+      const broken = component.some((id) => directlyUnresolved.has(id));
+      for (const id of component) {
+        representative.set(id, chosen);
+        if (broken) unresolved.add(id);
+      }
+    }
+    this.#pageEquivalenceCache = { adjacency, outgoing, representative, unresolved };
+    return this.#pageEquivalenceCache;
+  }
+
+  /** Todas las expresiones que comparten referente con la página nombrada. */
+  equivalentPages(reference: PageId | string): Page[] {
+    const requested = this.#pages.get(reference) ?? this.#pageTitled(reference);
+    if (requested === undefined) return [];
+    const { adjacency } = this.#pageEquivalenceIndex();
+    const found: Page[] = [];
+    const visited = new Set<PageId>([requested.id]);
+    const queue = [requested.id];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current === undefined) break;
+      const page = this.#pages.get(current);
+      if (page !== undefined) found.push(page);
+      for (const neighbour of adjacency.get(current) ?? []) {
+        if (visited.has(neighbour)) continue;
+        visited.add(neighbour);
+        queue.push(neighbour);
+      }
+    }
+    return found;
+  }
+
   /**
-   * Resuelve la equivalencia gobernada de una página sin borrar su identidad.
-   *
-   * La cadena se recorre por identidades estables y termina ante un destino
-   * ausente o un ciclo. Esos estados pueden existir en un registro histórico;
-   * las escrituras nuevas se rechazan en `#validate` antes de producirlos.
+   * Proyecta una clase de equivalencia a un representante estable del grafo.
+   * La proyección sirve para queries, backlinks y distancia; navegar conserva
+   * siempre la página que se nombró.
    */
   pageResolution(reference: PageId | string): {
     requested: Page;
@@ -1134,35 +1230,38 @@ export class VeraGraph {
   } | undefined {
     const requested = this.#pages.get(reference) ?? this.#pageTitled(reference);
     if (requested === undefined) return undefined;
-    const chain = [requested.id];
-    const visited = new Set(chain);
-    let current = requested;
-    while (true) {
-      const assignment = this.propertiesOf(current.id).find((property) =>
-        titleKey(property.key) === titleKey(this.#names.same_as_page));
-      if (assignment === undefined || assignment.value.trim() === '') {
-        return {
-          requested,
-          canonical: current,
-          chain,
-          status: current.id === requested.id ? 'canonical' : 'redirected',
-        };
+    const index = this.#pageEquivalenceIndex();
+    const canonicalId = index.representative.get(requested.id) ?? requested.id;
+    const canonical = this.#pages.get(canonicalId) ?? requested;
+    const previous = new Map<PageId, PageId | null>([[requested.id, null]]);
+    const queue = [requested.id];
+    while (queue.length > 0 && !previous.has(canonicalId)) {
+      const current = queue.shift();
+      if (current === undefined) break;
+      for (const neighbour of index.adjacency.get(current) ?? []) {
+        if (previous.has(neighbour)) continue;
+        previous.set(neighbour, current);
+        queue.push(neighbour);
       }
-      const named = titleIn(assignment.value);
-      const target = this.#pages.get(named) ?? this.#pageTitled(named);
-      if (target === undefined) {
-        return { requested, canonical: current, chain, status: 'unresolved' };
-      }
-      chain.push(target.id);
-      if (visited.has(target.id)) {
-        return { requested, canonical: requested, chain, status: 'cycle' };
-      }
-      visited.add(target.id);
-      current = target;
     }
+    const chain: PageId[] = [];
+    let step: PageId | null = canonicalId;
+    while (step !== null) {
+      chain.unshift(step);
+      step = previous.get(step) ?? null;
+    }
+    if (index.unresolved.has(requested.id)) {
+      return { requested, canonical, chain, status: 'unresolved' };
+    }
+    return {
+      requested,
+      canonical,
+      chain,
+      status: canonical.id === requested.id ? 'canonical' : 'redirected',
+    };
   }
 
-  /** La página final que debe habitar navegación, consulta y grafo. */
+  /** El representante interno que usan consulta, backlinks y grafo. */
   canonicalPage(reference: PageId | string): Page | undefined {
     return this.pageResolution(reference)?.canonical;
   }
@@ -1199,6 +1298,7 @@ export class VeraGraph {
     // Toda operación puede cambiar la selección o mover la consulta que la aloja.
     this.#queryResultLinksCache = null;
     this.#searchCandidatesCache = null;
+    this.#pageEquivalenceCache = null;
     const beforehand =
       'block' in change && typeof change.block === 'string'
         ? (this.#blocks.get(change.block)?.page ?? null)
@@ -1287,14 +1387,18 @@ export class VeraGraph {
         page.title = change.title;
         this.#pageByTitleKey.set(titleKey(change.title), change.page);
 
-        // Las equivalencias son referencias gobernadas, no prosa. Si el destino
-        // cambia de nombre, el puente conserva su identidad igual que un enlace.
+        // Las equivalencias son referencias gobernadas, no prosa. Si una de sus
+        // expresiones cambia de nombre, toda lista conserva la misma identidad.
         for (const properties of this.#propertiesBySubject.values()) {
-          const redirect = properties.find((property) =>
+          for (const equivalence of properties.filter((property) =>
             property.page !== null &&
-            titleKey(property.key) === titleKey(this.#names.same_as_page) &&
-            titleKey(titleIn(property.value)) === titleKey(before));
-          if (redirect !== undefined) redirect.value = change.title;
+            titleKey(property.key) === titleKey(this.#names.same_as_page))) {
+            const values = this.#equivalenceTitles(equivalence.value);
+            if (!values.some((value) => titleKey(value) === titleKey(before))) continue;
+            equivalence.value = values
+              .map((value) => titleKey(value) === titleKey(before) ? change.title : value)
+              .join(', ');
+          }
         }
 
         for (const id of new Set(naming)) {
@@ -1895,15 +1999,9 @@ export class VeraGraph {
       }
     }
 
-    // Una grafía histórica recupera la cosa, no obliga a detenerse en el
-    // puente. El extracto conserva por qué apareció; el bloque deja de señalarse
-    // porque pertenece a la página histórica y no al destino que se abrirá.
-    found = found.map((hit) => {
-      const canonical = this.canonicalPage(hit.page);
-      return canonical === undefined || canonical.id === hit.page
-        ? hit
-        : { ...hit, page: canonical.id, block: null };
-    });
+    // Buscar recupera la expresión escrita, no sólo el representante interno.
+    // Dos nombres pueden compartir referente y conservar sentido, tipo y uso
+    // documental propios; colapsarlos aquí volvería inaccesible uno de ellos.
 
     // @invariant StableOrdering: desempate determinista, para que dos búsquedas
     // idénticas no cambien de orden entre sí.

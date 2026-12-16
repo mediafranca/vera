@@ -67,6 +67,10 @@ describe('vocabularios de propiedades', () => {
   it('marca varios valores controlados sin duplicarlos y permite desmarcarlos', () => {
     assert.equal(togglePropertyAnswer('es', 'en-NZ'), 'es, en-NZ');
     assert.equal(togglePropertyAnswer('es, en-NZ', 'ES'), 'en-NZ');
+    assert.equal(
+      togglePropertyAnswer('Pontificia Universidad Católica de Valparaíso', 'Universidad Católica de Valparaíso'),
+      'Pontificia Universidad Católica de Valparaíso, Universidad Católica de Valparaíso',
+    );
   });
 });
 

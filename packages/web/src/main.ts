@@ -1215,6 +1215,7 @@ async function openPage(
   let fromKept = false;
   let needsEnrichment = false;
   let validation: Promise<PageView> | null = null;
+  const followRedirect = options.followRedirect === true;
 
   /*
    * Lo que este aparato ya tenía, antes de preguntar nada.
@@ -1254,12 +1255,12 @@ async function openPage(
         return api.readablePage(remembered.title, delivery.signal, followRedirect);
       };
       let delivered: FirstReadable<PageView>;
-      if (options.followRedirect === false) {
+      if (!followRedirect) {
         const rawLookup = api.readablePage(id, delivery.signal, false).catch((error) =>
           recoverRemembered(error, false));
         delivered = await firstReadable(retainedLookup, rawLookup);
       } else {
-        const canonicalLookup = api.readablePage(id, delivery.signal).catch((error) =>
+        const canonicalLookup = api.readablePage(id, delivery.signal, true).catch((error) =>
           recoverRemembered(error, true));
         delivered = await firstReadable(retainedLookup, canonicalLookup);
       }
@@ -1275,9 +1276,9 @@ async function openPage(
         needsEnrichment = true;
       }
     } else {
-      page = options.followRedirect === false
+      page = !followRedirect
         ? await api.readablePage(id, delivery.signal, false)
-        : await api.readablePage(id, delivery.signal);
+        : await api.readablePage(id, delivery.signal, true);
       needsEnrichment = true;
       // Leerla es lo que hace que se retenga. rule RetainDeliveredPage.
       // La copia durable se escribe al llegar la vista completa: una copia
@@ -1545,10 +1546,10 @@ async function openPage(
   if (needsEnrichment) {
     markEnrichment(text, 'working');
     const enrichingPage = page.id;
-    if (options.followRedirect === false) {
+    if (!followRedirect) {
       void api.pageEnrichment(page.id, delivery.signal, false).then(acceptEnrichment).catch(rejectEnrichment);
     } else {
-      void api.pageEnrichment(page.id, delivery.signal).then(acceptEnrichment).catch(rejectEnrichment);
+      void api.pageEnrichment(page.id, delivery.signal, true).then(acceptEnrichment).catch(rejectEnrichment);
     }
 
     function acceptEnrichment(complete: PageEnrichment): void {
@@ -2314,21 +2315,24 @@ function showPageRedirection(host: HTMLElement, page: PageView): void {
   const panel = document.createElement('aside');
   panel.className = 'page-redirection';
   const message = document.createElement('span');
+  const named = redirect.equivalents.map((one) => `«${one.title}»`).join(', ');
   message.textContent = redirect.followed
-    ? `«${redirect.from.title}» redirige aquí.`
-    : `Esta página redirige a «${redirect.target.title}».`;
-  const action = document.createElement('button');
-  action.type = 'button';
-  action.textContent = redirect.followed ? 'ver página puente' : 'seguir redirección';
-  action.addEventListener('click', () => {
-    const target = redirect.followed ? redirect.from.id : redirect.target.id;
-    void openPage(target, null, {
-      replaceRoute: true,
-      gesture: 'followed_reference',
-      followRedirect: redirect.followed ? false : true,
+    ? `«${redirect.from.title}» comparte referente con esta página.`
+    : `Esta página comparte referente con ${named}.`;
+  panel.append(message);
+  for (const equivalent of redirect.equivalents) {
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.textContent = equivalent.title;
+    action.addEventListener('click', () => {
+      void openPage(equivalent.id, null, {
+        replaceRoute: true,
+        gesture: 'followed_reference',
+        followRedirect: false,
+      });
     });
-  });
-  panel.append(message, action);
+    panel.append(action);
+  }
   (host.querySelector('.page-header') ?? host.firstElementChild)?.append(panel);
 }
 

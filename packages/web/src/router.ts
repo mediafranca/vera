@@ -55,7 +55,7 @@ export function parseRoute(url: URL): Route {
     focus: url.searchParams.get('focus'),
     block: fragment === '' ? null : decodeURIComponent(fragment),
     search: null,
-    ...(url.searchParams.get('redirect') === 'no' ? { followRedirect: false } : {}),
+    ...(url.searchParams.get('redirect') === 'yes' ? { followRedirect: true } : {}),
   };
 }
 
@@ -93,7 +93,7 @@ export function routeTo(
   let url = `/p/${encodeURIComponent(named)}`;
   const query = new URLSearchParams();
   if (options.focus != null && options.focus !== '') query.set('focus', options.focus);
-  if (options.followRedirect === false) query.set('redirect', 'no');
+  if (options.followRedirect === true) query.set('redirect', 'yes');
   if (query.size > 0) url += `?${query.toString()}`;
   if (options.block != null && options.block !== '') {
     url += `#${encodeURIComponent(options.block)}`;
@@ -104,5 +104,5 @@ export function routeTo(
 /** ¿Dos direcciones nombran lo mismo? Evita apilar la misma entrada dos veces. */
 export function sameRoute(a: Route, b: Route): boolean {
   return a.page === b.page && a.focus === b.focus && a.block === b.block && a.search === b.search &&
-    (a.followRedirect ?? true) === (b.followRedirect ?? true);
+    (a.followRedirect ?? false) === (b.followRedirect ?? false);
 }

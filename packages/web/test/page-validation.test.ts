@@ -142,7 +142,7 @@ describe('retained page validation', () => {
   it('hace competir la copia local y el corpus sin borrar lo que ya se lee', () => {
     const opening = main.slice(main.indexOf('async function openPage('), main.indexOf('/** Abrir por título'));
     assert.match(opening, /const retainedLookup = held\.page\(id\)/);
-    assert.match(opening, /const canonicalLookup = api\.readablePage\(id, delivery\.signal\)/);
+    assert.match(opening, /const canonicalLookup = api\.readablePage\(id, delivery\.signal, true\)/);
     assert.match(opening, /firstReadable\(retainedLookup, canonicalLookup\)/);
 
     const waiting = main.slice(main.indexOf('function awaiting('), main.indexOf('/**\n * Decir de dónde'));

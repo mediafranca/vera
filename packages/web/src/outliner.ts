@@ -15,6 +15,7 @@ import {
   DEFAULT_PROPERTY_NAMES,
   SPECIAL_KIND,
   answersIn,
+  listedValues,
   looksLikeDrawing,
   looksLikeQuery,
   readDrawing,
@@ -2028,7 +2029,7 @@ export function offeredPropertyOptions<T extends { declared?: boolean }>(offered
 
 /** Añade o quita una respuesta de una propiedad multivalor sin duplicarla. */
 export function togglePropertyAnswer(current: string, choice: string): string {
-  const answers = answersIn(current);
+  const answers = listedValues(current);
   const at = answers.findIndex((one) => titleKey(one) === titleKey(choice));
   if (at >= 0) answers.splice(at, 1);
   else answers.push(choice.trim());
@@ -5561,7 +5562,7 @@ export function renderOutliner(
     const participantDirectory = participantReference
       ? api.participants().catch(() => null)
       : null;
-    const answers = answersIn(property.value);
+    const answers = schema?.many === true ? listedValues(property.value) : answersIn(property.value);
     const several = answers.length > 1;
     const openVocabulary = property.key === corpusNames().topic;
     const external = field === 'url' || schema === undefined ? outward(property.value) : null;
