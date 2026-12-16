@@ -71,6 +71,11 @@ describe('representación del mapa', () => {
     assert.match(graph2d, /--map-focused-edge-width/);
   });
 
+  it('redondea los extremos de las aristas en 2D y 3D', () => {
+    assert.match(graph2d, /\.attr\("stroke-linecap", "round"\)/);
+    assert.match(graph3d, /edgeLayer\.setAttribute\("stroke-linecap", "round"\)/);
+  });
+
   it('usa para la etiqueta emergente la misma escala del modo Título', () => {
     assert.match(graph2d, /const fs = scaledTitleFontSize\(d, fontSize\)/);
     assert.match(graph2d, /const labelSize = scaledTitleFontSize\(d, fontSize\)/);
