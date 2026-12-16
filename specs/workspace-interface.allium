@@ -2075,6 +2075,13 @@ surface VeraWorkspace {
         -- Where a node sits is computed when the set of nodes changes, and not
         -- again. Collapsing the map, resizing it, changing pages within the same
         -- neighbourhood or repainting leave every node where it was.
+
+        -- Coordinates survive a change of neighbourhood only while the focused
+        -- page still anchors them. A handful of pages inherited from some other
+        -- map cannot pin a newly focused neighbourhood to unrelated, distant
+        -- places. A complete inherited 3D neighbourhood that has collapsed into
+        -- a line or plane is likewise laid out again in three dimensions; an
+        -- incomplete farther reach keeps settling from the visible nearer one.
         --
         -- This is not only about cost, though the cost is real and shows up as
         -- lag on a corpus of this size. A map that rearranges itself while one
