@@ -2553,6 +2553,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
   const domainOf = (
     key: string,
     canRead: (page: string) => boolean,
+    sourcePage?: string,
   ): { value: string; uses: number; declared?: boolean }[] => {
     const observed = graph.observedValuesOf(key);
     const declaration = propertyDeclarationForKey(declaredProperties(), key);
@@ -2563,16 +2564,27 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * las páginas que hoy pertenecen a las plantillas admitidas y por eso el
      * autocompletado sigue altas, bajas y cambios de tipo sin una migración.
      */
-    if (declaration.field === 'enlace' && declaration.range.length > 0) {
+    if (declaration.field === 'enlace') {
       const admitted = new Set(declaration.range.map(titleKey));
       const used = new Map(observed.map((one) => [titleKey(one.value), one.uses]));
       const candidates = graph.pages()
         .filter((page) => canRead(page.id))
-        .filter((page) => pageTypesOf(page.id).some((one) => admitted.has(titleKey(one))))
+        .filter((page) => page.id !== sourcePage)
+        .filter((page) => admitted.size === 0
+          || pageTypesOf(page.id).some((one) => admitted.has(titleKey(one))))
         .sort((left, right) => left.title.localeCompare(right.title, 'es'))
-        .map((page) => ({ value: page.title, uses: used.get(titleKey(page.title)) ?? 0, declared: true }));
+        .map((page) => ({
+          value: page.title,
+          uses: used.get(titleKey(page.title)) ?? 0,
+          // Un rango declara qué páginas son admisibles. Sin rango, todas las
+          // páginas existentes son buscables, pero no forman un vocabulario
+          // cerrado que deba desplegarse entero como menú.
+          ...(admitted.size > 0 ? { declared: true } : {}),
+        }));
       const named = new Set(candidates.map((one) => titleKey(one.value)));
-      return [...candidates, ...observed.filter((one) => !named.has(titleKey(one.value)))];
+      return admitted.size > 0
+        ? [...candidates, ...observed.filter((one) => !named.has(titleKey(one.value)))]
+        : candidates;
     }
 
     /*
@@ -12096,7 +12108,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             : Object.fromEntries(
                 domainKeysOf(page.id).map((key) => [
                   key,
-                  domainOf(key, isReadablePage),
+                  domainOf(key, isReadablePage, page.id),
                 ]),
               ),
           blocks: pageBlocks

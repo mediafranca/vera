@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { replaceSeparated, separatedQuery } from '../src/fields.ts';
+import {
+  appendSeparatedDraft,
+  normalizeSeparated,
+  replaceSeparated,
+  separatedQuery,
+} from '../src/fields.ts';
 
 describe('autocompletado de respuestas separadas', () => {
   it('busca sólo el concepto situado junto al cursor', () => {
@@ -21,6 +26,20 @@ describe('autocompletado de respuestas separadas', () => {
       value: 'diseño, Hypomnemata',
       cursor: 19,
     });
+  });
+
+  it('abre al final un hueco nuevo y no concatena el título con el valor anterior', () => {
+    assert.equal(
+      appendSeparatedDraft('Pontificia Universidad Católica de Valparaíso', ','),
+      'Pontificia Universidad Católica de Valparaíso, ',
+    );
+  });
+
+  it('cerrar sin llenar el hueco conserva exactamente el valor anterior', () => {
+    assert.equal(
+      normalizeSeparated('Pontificia Universidad Católica de Valparaíso, ', ','),
+      'Pontificia Universidad Católica de Valparaíso',
+    );
   });
 });
 
