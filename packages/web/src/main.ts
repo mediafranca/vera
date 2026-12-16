@@ -15,6 +15,7 @@ import {
   type Change,
   type Hit,
   type FederatedReplicaView,
+  type PageEnrichment,
   type PageSummary,
   type PageView,
 } from './api.ts';
@@ -79,7 +80,7 @@ import { askDeletedPageDecision } from './deleted-page-resolution-dialog.ts';
 import { pendingTouchesDeletedPage, planRestoredPage } from './deleted-draft-resolution.ts';
 import { changesGraphMeaning } from './invalidation.ts';
 import { sameReadablePage } from './page-validation.ts';
-import { firstReadable } from './page-delivery.ts';
+import { firstReadable, type FirstReadable } from './page-delivery.ts';
 import { behind, disagreements, said, type Behind } from './behind.ts';
 import { applyResolutions, askAboutDisagreements } from './reconcile.ts';
 import { forgetPositions, graph2DCamera, renderGraph, selectNode, type ThreadSettings } from './graph/render.ts';
@@ -1252,7 +1253,7 @@ async function openPage(
         if (remembered === null || remembered.title === id) throw error;
         return api.readablePage(remembered.title, delivery.signal, followRedirect);
       };
-      let delivered: Awaited<ReturnType<typeof firstReadable>>;
+      let delivered: FirstReadable<PageView>;
       if (options.followRedirect === false) {
         const rawLookup = api.readablePage(id, delivery.signal, false).catch((error) =>
           recoverRemembered(error, false));
@@ -1543,13 +1544,14 @@ async function openPage(
   }
   if (needsEnrichment) {
     markEnrichment(text, 'working');
+    const enrichingPage = page.id;
     if (options.followRedirect === false) {
       void api.pageEnrichment(page.id, delivery.signal, false).then(acceptEnrichment).catch(rejectEnrichment);
     } else {
       void api.pageEnrichment(page.id, delivery.signal).then(acceptEnrichment).catch(rejectEnrichment);
     }
 
-    function acceptEnrichment(complete: PageView): void {
+    function acceptEnrichment(complete: PageEnrichment): void {
       if (opening !== thisOpening || workspace.activePage !== complete.id || openView === null) return;
 
       // La escritura puede haber cambiado localmente mientras el servidor
@@ -1596,7 +1598,7 @@ async function openPage(
     }
 
     function rejectEnrichment(error: unknown): void {
-      if (opening !== thisOpening || workspace.activePage !== page.id) return;
+      if (opening !== thisOpening || workspace.activePage !== enrichingPage) return;
       markEnrichment(text, 'failed', error instanceof Error ? error.message : 'Error desconocido.');
     }
   }
