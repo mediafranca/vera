@@ -166,6 +166,105 @@ describe('backlinks', () => {
   });
 });
 
+describe('canonical page redirections', () => {
+  it('keeps the historical page but resolves a redirect chain to one identity', () => {
+    const graph = inhabitedGraph();
+    const old = makePage(graph, 'Nombre antiguo');
+    const middle = makePage(graph, 'Nombre intermedio');
+    const canonical = makePage(graph, 'Nombre canónico');
+    applied(submit(graph, {
+      kind: 'set_property', page: old, propertyKey: 'es lo mismo que', propertyValue: 'Nombre intermedio',
+    }));
+    applied(submit(graph, {
+      kind: 'set_property', page: middle, propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico',
+    }));
+
+    assert.equal(graph.page(old)?.title, 'Nombre antiguo');
+    assert.deepEqual(graph.pageResolution(old), {
+      requested: graph.page(old), canonical: graph.page(canonical),
+      chain: [old, middle, canonical], status: 'redirected',
+    });
+    assert.equal(graph.canonicalPage('Nombre antiguo')?.id, canonical);
+  });
+
+  it('rejects absent, self, cyclic and public-to-private redirects', () => {
+    const graph = inhabitedGraph();
+    const a = makePage(graph, 'A');
+    const b = makePage(graph, 'B');
+    const publicPage = makePage(graph, 'Pública', 'public');
+    const privatePage = makePage(graph, 'Privada');
+    const publicAlias = makePage(graph, 'Pública antigua', 'public');
+    const publicTarget = makePage(graph, 'Pública canónica', 'public');
+
+    assert.equal(submit(graph, {
+      kind: 'set_property', page: a, propertyKey: 'es lo mismo que', propertyValue: 'Ausente',
+    }).status, 'rejected');
+    assert.equal(submit(graph, {
+      kind: 'set_property', page: a, propertyKey: 'es lo mismo que', propertyValue: 'A',
+    }).status, 'rejected');
+    applied(submit(graph, {
+      kind: 'set_property', page: a, propertyKey: 'es lo mismo que', propertyValue: 'B',
+    }));
+    assert.equal(submit(graph, {
+      kind: 'set_property', page: b, propertyKey: 'es lo mismo que', propertyValue: 'A',
+    }).status, 'rejected');
+    assert.equal(submit(graph, {
+      kind: 'set_property', page: publicPage, propertyKey: 'es lo mismo que', propertyValue: 'Privada',
+    }).status, 'rejected');
+    assert.equal(graph.page(privatePage)?.visibility, 'private');
+    applied(submit(graph, {
+      kind: 'set_property', page: publicAlias,
+      propertyKey: 'es lo mismo que', propertyValue: 'Pública canónica',
+    }));
+    assert.equal(submit(graph, {
+      kind: 'set_page_visibility', page: publicTarget, visibility: 'private',
+    }).status, 'rejected');
+    assert.equal(submit(graph, { kind: 'remove_page', page: publicTarget }).status, 'rejected');
+  });
+
+  it('projects incoming links at distance one and never adds the bridge as a step', () => {
+    const graph = inhabitedGraph();
+    const source = makePage(graph, 'Origen');
+    const bridge = makePage(graph, 'Sigla');
+    const canonical = makePage(graph, 'Nombre completo');
+    const block = makeBlock(graph, source, 'consulta [[Sigla]]');
+    applied(submit(graph, {
+      kind: 'set_property', page: bridge, propertyKey: 'es lo mismo que', propertyValue: 'Nombre completo',
+    }));
+
+    const hood = graph.neighbourhood({ centre: source, depth: 1, participant: OWNER });
+    assert.deepEqual(hood.nodes.map((node) => [node.page, node.distance]).sort(), [
+      [canonical, 1], [source, 0],
+    ].sort());
+    assert.deepEqual(hood.edges.map((edge) => [edge.source, edge.target]), [[source, canonical]]);
+    assert.equal(graph.backlinks(canonical)[0]?.sourceBlock, block);
+  });
+
+  it('canonicalises page and link queries and retitles the governed target', () => {
+    const graph = inhabitedGraph();
+    const source = makePage(graph, 'Origen');
+    const bridge = makePage(graph, 'Alias');
+    const canonical = makePage(graph, 'Canónica');
+    makeBlock(graph, source, 'ver [[Alias]]');
+    applied(submit(graph, {
+      kind: 'set_property', page: bridge, propertyKey: 'es lo mismo que', propertyValue: 'Canónica',
+    }));
+
+    assert.deepEqual(graph.query({
+      expression: { kind: 'PageTerm', title: 'Alias' }, participant: OWNER,
+    }).matchingPages, [canonical]);
+    assert.deepEqual(graph.query({
+      expression: { kind: 'LinksToTerm', targetTitle: 'Canónica' }, participant: OWNER,
+    }).matchingPages, [source]);
+    assert.equal(graph.search({ text: 'Alias', participant: OWNER }).hits[0]?.page, canonical);
+
+    applied(submit(graph, { kind: 'rename_page', page: canonical, title: 'Canónica nueva' }));
+    assert.equal(graph.propertiesOf(bridge).find((one) => one.key === 'es lo mismo que')?.value,
+      'Canónica nueva');
+    assert.equal(graph.canonicalPage(bridge)?.id, canonical);
+  });
+});
+
 describe('neighbourhood traversal', () => {
   it('places the centre alone at distance zero', () => {
     const graph = inhabitedGraph();

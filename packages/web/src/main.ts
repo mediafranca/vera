@@ -1144,6 +1144,8 @@ async function openPage(
     crossing?: { id: string; revision: string; content: string } | null;
     /** Entrega canónica ya obtenida al validar una copia retenida. */
     delivered?: PageView;
+    /** `false` abre el puente mismo para inspeccionarlo o retirar su propiedad. */
+    followRedirect?: boolean;
   } = {},
 ): Promise<void> {
   const federated = federatedPageRoutes.get(id);
@@ -1244,13 +1246,22 @@ async function openPage(
       needsEnrichment = true;
     } else if (!here && !isAnybody()) {
       const retainedLookup = held.page(id);
-      const canonicalLookup = api.readablePage(id, delivery.signal).catch(async (error) => {
+      const recoverRemembered = async (error: unknown, followRedirect: boolean): Promise<PageView> => {
         if (!isMissingPageError(error)) throw error;
         const remembered = await retainedLookup;
         if (remembered === null || remembered.title === id) throw error;
-        return api.readablePage(remembered.title, delivery.signal);
-      });
-      const delivered = await firstReadable(retainedLookup, canonicalLookup);
+        return api.readablePage(remembered.title, delivery.signal, followRedirect);
+      };
+      let delivered: Awaited<ReturnType<typeof firstReadable>>;
+      if (options.followRedirect === false) {
+        const rawLookup = api.readablePage(id, delivery.signal, false).catch((error) =>
+          recoverRemembered(error, false));
+        delivered = await firstReadable(retainedLookup, rawLookup);
+      } else {
+        const canonicalLookup = api.readablePage(id, delivery.signal).catch((error) =>
+          recoverRemembered(error, true));
+        delivered = await firstReadable(retainedLookup, canonicalLookup);
+      }
       page = delivered.page;
       if (delivered.source === 'retained') {
         retained = delivered.page;
@@ -1263,7 +1274,9 @@ async function openPage(
         needsEnrichment = true;
       }
     } else {
-      page = await api.readablePage(id, delivery.signal);
+      page = options.followRedirect === false
+        ? await api.readablePage(id, delivery.signal, false)
+        : await api.readablePage(id, delivery.signal);
       needsEnrichment = true;
       // Leerla es lo que hace que se retenga. rule RetainDeliveredPage.
       // La copia durable se escribe al llegar la vista completa: una copia
@@ -1365,6 +1378,7 @@ async function openPage(
       publicPath: isAnybody()
         ? (pages.find((one) => one.id === page.id)?.publicationPath ?? null)
         : null,
+      ...(options.followRedirect === undefined ? {} : { followRedirect: options.followRedirect }),
     });
     if (window.location.pathname + window.location.search + window.location.hash !== url) {
       if (options.replaceRoute === true) window.history.replaceState({}, '', url);
@@ -1439,6 +1453,7 @@ async function openPage(
 
   renderOutliner(text, page, callbacksFor(page), focus, workspace.focusRoot, isReadOnly(),
     isAnybody() && corpus?.transparentBlockTraceability === true);
+  showPageRedirection(text, page);
   showSharedProposalReview(text, page);
   if (options.reveal !== undefined && options.reveal !== null) {
     revealBlock(options.reveal, page.id);
@@ -1528,7 +1543,13 @@ async function openPage(
   }
   if (needsEnrichment) {
     markEnrichment(text, 'working');
-    void api.pageEnrichment(page.id, delivery.signal).then((complete) => {
+    if (options.followRedirect === false) {
+      void api.pageEnrichment(page.id, delivery.signal, false).then(acceptEnrichment).catch(rejectEnrichment);
+    } else {
+      void api.pageEnrichment(page.id, delivery.signal).then(acceptEnrichment).catch(rejectEnrichment);
+    }
+
+    function acceptEnrichment(complete: PageView): void {
       if (opening !== thisOpening || workspace.activePage !== complete.id || openView === null) return;
 
       // La escritura puede haber cambiado localmente mientras el servidor
@@ -1572,10 +1593,12 @@ async function openPage(
         restoreTextViewport(text, viewport);
       };
       finish();
-    }).catch((error) => {
+    }
+
+    function rejectEnrichment(error: unknown): void {
       if (opening !== thisOpening || workspace.activePage !== page.id) return;
       markEnrichment(text, 'failed', error instanceof Error ? error.message : 'Error desconocido.');
-    });
+    }
   }
 
   // Un día no se lee solo: se sigue leyendo en ambas direcciones. Ver
@@ -2274,10 +2297,37 @@ async function applyRoute(): Promise<void> {
     fromUrl: true,
     reveal: presentationBlock === null ? route.block : null,
     gesture: 'opened_directly',
+    ...(route.followRedirect === undefined ? {} : { followRedirect: route.followRedirect }),
   });
   if (presentationBlock !== null) {
     if (openView !== null) void presentOutlinerPage(openView, callbacksFor(openView), presentationBlock);
   }
+}
+
+/** Hace reversible la redirección sin confundir el puente con otra página. */
+function showPageRedirection(host: HTMLElement, page: PageView): void {
+  host.querySelector('.page-redirection')?.remove();
+  const redirect = page.redirection;
+  if (redirect == null) return;
+  const panel = document.createElement('aside');
+  panel.className = 'page-redirection';
+  const message = document.createElement('span');
+  message.textContent = redirect.followed
+    ? `«${redirect.from.title}» redirige aquí.`
+    : `Esta página redirige a «${redirect.target.title}».`;
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.textContent = redirect.followed ? 'ver página puente' : 'seguir redirección';
+  action.addEventListener('click', () => {
+    const target = redirect.followed ? redirect.from.id : redirect.target.id;
+    void openPage(target, null, {
+      replaceRoute: true,
+      gesture: 'followed_reference',
+      followRedirect: redirect.followed ? false : true,
+    });
+  });
+  panel.append(message, action);
+  (host.querySelector('.page-header') ?? host.firstElementChild)?.append(panel);
 }
 
 function showSharedProposalReview(host: HTMLElement, page: PageView): void {

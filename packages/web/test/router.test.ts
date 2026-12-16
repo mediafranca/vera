@@ -46,6 +46,10 @@ describe('parseRoute', () => {
     assert.equal(parseRoute(at('/p/Lectogram#block:31066')).block, 'block:31066');
   });
 
+  it('permite abrir deliberadamente la página puente sin seguirla', () => {
+    assert.equal(parseRoute(at('/p/Sigla?redirect=no')).followRedirect, false);
+  });
+
   it('lee las tres cosas a la vez', () => {
     assert.deepEqual(parseRoute(at('/p/Lectogram?focus=block:1#block:2')), {
       page: 'Lectogram',
@@ -121,6 +125,10 @@ describe('routeTo', () => {
     assert.equal(routeTo(page, { focus: null, block: '' }), '/p/Lectogram');
   });
 
+  it('conserva la vía reversible para inspeccionar una redirección', () => {
+    assert.equal(routeTo(page, { followRedirect: false }), '/p/Lectogram?redirect=no');
+  });
+
   it('lo que escribe, lo vuelve a leer igual', () => {
     for (const titulo of ['Lectogram', 'Uno / Dos', 'con§tel', '@Buchanan2001', 'a b  c']) {
       const url = routeTo({ id: 'page:1', title: titulo }, { focus: 'block:9' });
@@ -138,5 +146,9 @@ describe('sameRoute', () => {
 
   it('distingue por enfoque', () => {
     assert.equal(sameRoute(parseRoute(at('/p/A')), parseRoute(at('/p/A?focus=b'))), false);
+  });
+
+  it('distingue el destino de la página puente editable', () => {
+    assert.equal(sameRoute(parseRoute(at('/p/A')), parseRoute(at('/p/A?redirect=no'))), false);
   });
 });

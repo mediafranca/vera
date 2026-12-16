@@ -11699,15 +11699,19 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const named = decodeURIComponent(
           path.slice('/pages/'.length, asPdf ? -'/pdf'.length : -'/paper'.length),
         );
-        const page = graph.page(named) ?? graph.pageTitled(named);
-        if (page === undefined) {
+        const requested = graph.page(named) ?? graph.pageTitled(named);
+        if (requested === undefined) {
           send(response, 404, { error: 'no such page' });
           return;
         }
-        if (!isReadablePage(page.id)) {
+        if (!isReadablePage(requested.id)) {
           send(response, 404, { error: 'no such page' });
           return;
         }
+        const canonical = graph.canonicalPage(requested.id) ?? requested;
+        const page = url.searchParams.get('redirect') === 'no' || !isReadablePage(canonical.id)
+          ? requested
+          : canonical;
         // El papel y el PDF son la página entera, compuesta para irse de aquí.
         // El PDF de verdad se compone pidiéndose el papel a sí mismo por el
         // bucle local, así que ese viaje interno queda anotado también: es la
@@ -11829,15 +11833,19 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const named = decodeURIComponent(
           path.slice('/pages/'.length, -'/markdown'.length),
         );
-        const page = graph.page(named) ?? graph.pageTitled(named);
-        if (page === undefined) {
+        const requested = graph.page(named) ?? graph.pageTitled(named);
+        if (requested === undefined) {
           send(response, 404, { error: 'no such page' });
           return;
         }
-        if (!isReadablePage(page.id)) {
+        if (!isReadablePage(requested.id)) {
           send(response, 404, { error: 'no such page' });
           return;
         }
+        const canonical = graph.canonicalPage(requested.id) ?? requested;
+        const page = url.searchParams.get('redirect') === 'no' || !isReadablePage(canonical.id)
+          ? requested
+          : canonical;
         const { text } = renderPage(graph, page);
         const body = Buffer.from(text, 'utf8');
         // Esto es la página entera en texto plano, lista para pegarse en otra
@@ -11856,15 +11864,33 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         // Por identidad primero, por título después. La URL nombra la página por
         // su título porque es lo legible, pero un enlace viejo escrito con el
         // identificador tiene que seguir funcionando después de un renombrado.
-        const page = graph.page(named) ?? graph.pageTitled(named);
-        if (page === undefined) {
+        const requestedPage = graph.page(named) ?? graph.pageTitled(named);
+        if (requestedPage === undefined) {
           send(response, 404, { error: 'no such page' });
           return;
         }
-        if (!isReadablePage(page.id)) {
+        if (!isReadablePage(requestedPage.id)) {
           send(response, 404, { error: 'no such page' });
           return;
         }
+        const resolution = graph.pageResolution(requestedPage.id);
+        const followsRedirect = url.searchParams.get('redirect') !== 'no';
+        const resolvedPage = resolution?.status === 'redirected' &&
+          isReadablePage(resolution.canonical.id)
+          ? resolution.canonical
+          : requestedPage;
+        const page = followsRedirect ? resolvedPage : requestedPage;
+        const redirection = resolution?.status === 'redirected'
+          ? {
+              followed: followsRedirect && page.id !== requestedPage.id,
+              from: { id: requestedPage.id, title: requestedPage.title },
+              target: { id: resolution.canonical.id, title: resolution.canonical.title },
+              chain: resolution.chain.flatMap((id) => {
+                const member = graph.page(id);
+                return member === undefined ? [] : [{ id: member.id, title: member.title }];
+              }),
+            }
+          : null;
         const pendingSharedProposals = publicAccess ? [] : sharedSpaces(store).flatMap((space) =>
           proposalsForSpace(store, space)
             .filter((proposal) => proposal.page === page.id && proposal.status === 'awaiting_review')
@@ -11905,6 +11931,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           deliver({
             id: page.id,
             title: page.title,
+            redirection,
             trail: null,
             visibility: page.visibility,
             publication: publicationView(page.id),
@@ -12027,6 +12054,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const detail = {
           id: page.id,
           title: page.title,
+          redirection,
           /*
            * El recorrido, cuando la página dice que su orden es un argumento.
            *
@@ -12557,32 +12585,45 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const publishedMap = publicAccess || url.searchParams.get('published') === '1';
         const territorialMap = readablePageIds().size !== graph.pages().length;
         if (publishedMap || territorialMap) {
-          const centred = graph.page(centre) ?? graph.pageTitled(centre);
+          const requestedCentre = graph.page(centre) ?? graph.pageTitled(centre);
           const allowed = publishedMap ? scopedPageIds : readablePageIds();
-          if (centred === undefined || !allowed.has(centred.id)) {
+          if (requestedCentre === undefined || !allowed.has(requestedCentre.id)) {
             send(response, 404, { error: 'no such page' });
             return;
           }
+          const resolvedCentre = graph.canonicalPage(requestedCentre.id) ?? requestedCentre;
+          const centred = allowed.has(resolvedCentre.id) ? resolvedCentre : requestedCentre;
 
           // El mapa público se calcula sobre el subgrafo inducido. Filtrar un
           // vecindario privado después de recorrerlo revelaría que dos páginas
           // públicas están conectadas por algo oculto.
           const neighbours = new Map<string, Set<string>>();
-          for (const id of allowed) neighbours.set(id, new Set());
+          const projected = new Set([...allowed].map((id) => {
+            const canonical = graph.canonicalPage(id)?.id ?? id;
+            return allowed.has(canonical) ? canonical : id;
+          }));
+          for (const id of projected) neighbours.set(id, new Set());
           for (const id of allowed) {
+            const source = graph.canonicalPage(id)?.id ?? id;
+            if (!projected.has(source)) continue;
             for (const block of graph.blocksOf(id)) {
               for (const link of graph.linksOf(block.stableId)) {
                 if (link.target === null || !allowed.has(link.target)) continue;
-                neighbours.get(id)?.add(link.target);
-                neighbours.get(link.target)?.add(id);
+                const target = graph.canonicalPage(link.target)?.id ?? link.target;
+                if (!projected.has(target) || source === target) continue;
+                neighbours.get(source)?.add(target);
+                neighbours.get(target)?.add(source);
               }
             }
           }
           const typedEdges = propertyReferenceEdges(isReadablePage);
           for (const edge of typedEdges) {
             if (!allowed.has(edge.source) || !allowed.has(edge.target)) continue;
-            neighbours.get(edge.source)?.add(edge.target);
-            neighbours.get(edge.target)?.add(edge.source);
+            const source = graph.canonicalPage(edge.source)?.id ?? edge.source;
+            const target = graph.canonicalPage(edge.target)?.id ?? edge.target;
+            if (!projected.has(source) || !projected.has(target) || source === target) continue;
+            neighbours.get(source)?.add(target);
+            neighbours.get(target)?.add(source);
           }
           // Un espacio compartido es la figura completa que su pertenencia
           // recorta. Si se redujera al vecindario de la página abierta, una
@@ -12606,7 +12647,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
                 }
                 return new Set(distances.keys());
               })()
-            : new Set(allowed);
+            : new Set(projected);
           // Una preparación/argumento puede llevar perlas de bloque. Esas citas
           // no son aristas globales, pero al enfocar la obra su página canónica
           // sí pertenece al hilo y tiene que estar disponible para dibujarlo.
@@ -12617,10 +12658,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           for (const source of shown) {
             for (const target of neighbours.get(source) ?? []) {
               if (!shown.has(target) || source.localeCompare(target) >= 0) continue;
-              const property = typedEdges.find((edge) =>
-                (edge.source === source && edge.target === target) ||
-                (edge.source === target && edge.target === source),
-              );
+              const property = typedEdges.find((edge) => {
+                const from = graph.canonicalPage(edge.source)?.id ?? edge.source;
+                const to = graph.canonicalPage(edge.target)?.id ?? edge.target;
+                return (from === source && to === target) || (from === target && to === source);
+              });
               links.push(property === undefined
                 ? { source, target }
                 : {
@@ -12653,7 +12695,10 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           });
           return;
         }
-        const centred = graph.page(centre) ?? graph.pageTitled(centre);
+        const requestedCentre = graph.page(centre) ?? graph.pageTitled(centre);
+        const centred = requestedCentre === undefined
+          ? undefined
+          : graph.canonicalPage(requestedCentre.id) ?? requestedCentre;
         const focusedTrail = centred === undefined ? null : trailOf(centred.id);
         // La frontera acepta título o identidad, como las demás lecturas de
         // página y como promete `vera_vecindario`. El núcleo recorre por
@@ -12698,7 +12743,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const linksByPair = new Map<string, ReturnType<typeof graph.links>[number]>();
         for (const link of graph.links()) {
           if (link.target === null) continue;
-          linksByPair.set(`${link.sourcePage}\u0000${link.target}`, link);
+          const source = graph.canonicalPage(link.sourcePage)?.id ?? link.sourcePage;
+          const target = graph.canonicalPage(link.target)?.id ?? link.target;
+          linksByPair.set(`${source}\u0000${target}`, link);
         }
         const referenceLinks = hood.edges.map((edge) => {
             if (edge.evidence.kind === 'property_reference') {
@@ -12715,26 +12762,29 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             const written = linksByPair.get(`${edge.source}\u0000${edge.target}`) ??
               linksByPair.get(`${edge.target}\u0000${edge.source}`);
               return {
-              source: written?.sourcePage ?? edge.source,
-              target: written?.target ?? edge.target,
+              source: written === undefined
+                ? edge.source
+                : graph.canonicalPage(written.sourcePage)?.id ?? written.sourcePage,
+              target: written?.target === null || written === undefined
+                ? edge.target
+                : graph.canonicalPage(written.target)?.id ?? written.target,
               block: written?.sourceBlock ?? null,
               targetTitle: written?.target === null || written === undefined
                 ? graph.page(edge.target)?.title ?? edge.target
-                : graph.page(written.target)?.title ?? written.target,
+                : graph.canonicalPage(written.target)?.title ?? graph.page(written.target)?.title ?? written.target,
               kind: written !== undefined && graph.gloss(written.sourceBlock) !== undefined
                 ? 'gloss'
                 : 'reference',
               };
             });
-        const crossingLinks = graph.crossings()
-              .filter((crossing) =>
-                crossing.toPage !== null &&
-                hood.nodes.some((node) => node.page === crossing.fromPage) &&
-                hood.nodes.some((node) => node.page === crossing.toPage),
-              )
-              .map((crossing) => ({
-                source: crossing.fromPage,
-                target: crossing.toPage!,
+        const crossingLinks = graph.crossings().flatMap((crossing) => {
+              if (crossing.toPage === null) return [];
+              const source = graph.canonicalPage(crossing.fromPage)?.id ?? crossing.fromPage;
+              const target = graph.canonicalPage(crossing.toPage)?.id ?? crossing.toPage;
+              if (source === target || !heldPages.has(source) || !heldPages.has(target)) return [];
+              return [{
+                source,
+                target,
                 block: crossing.blocks[0]?.stableId ?? null,
                 kind: 'crossing' as const,
                 crossing: crossing.stableId,
@@ -12744,10 +12794,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
                   position: block.position,
                   content: block.content,
                 })),
-                targetTitle: graph.page(crossing.toPage!)?.title ?? crossing.toPage!,
+                targetTitle: graph.page(target)?.title ?? target,
                 label: crossing.term,
                 explanation: crossing.blocks.map((block) => block.content).join('\n'),
-              }));
+              }];
+            });
         const responseLinks = [...referenceLinks, ...crossingLinks];
         const neededBlocks = new Set(
           referenceLinks.flatMap((link) => link.block === null ? [] : [link.block]),

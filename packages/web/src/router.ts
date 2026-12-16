@@ -24,6 +24,8 @@ export interface Route {
   block: string | null;
   /** Texto de una página de resultados; nulo en una ruta de página. */
   search: string | null;
+  /** `false` abre deliberadamente la página histórica que declara la redirección. */
+  followRedirect?: boolean;
 }
 
 export const EMPTY: Route = { page: null, focus: null, block: null, search: null };
@@ -53,6 +55,7 @@ export function parseRoute(url: URL): Route {
     focus: url.searchParams.get('focus'),
     block: fragment === '' ? null : decodeURIComponent(fragment),
     search: null,
+    ...(url.searchParams.get('redirect') === 'no' ? { followRedirect: false } : {}),
   };
 }
 
@@ -71,7 +74,9 @@ export function searchRoute(text: string, pathname = window.location.pathname): 
  */
 export function routeTo(
   page: { id: string; title: string },
-  options: { focus?: string | null; block?: string | null; publicPath?: string | null } = {},
+  options: {
+    focus?: string | null; block?: string | null; publicPath?: string | null; followRedirect?: boolean;
+  } = {},
 ): string {
   if (options.publicPath != null && options.publicPath !== '') {
     let url = `/${options.publicPath.replace(/^\/+|\/+$/g, '')}/`;
@@ -86,9 +91,10 @@ export function routeTo(
   // Sin título utilizable se cae a la identidad, que siempre resuelve.
   const named = page.title.trim() === '' ? page.id : page.title;
   let url = `/p/${encodeURIComponent(named)}`;
-  if (options.focus != null && options.focus !== '') {
-    url += `?focus=${encodeURIComponent(options.focus)}`;
-  }
+  const query = new URLSearchParams();
+  if (options.focus != null && options.focus !== '') query.set('focus', options.focus);
+  if (options.followRedirect === false) query.set('redirect', 'no');
+  if (query.size > 0) url += `?${query.toString()}`;
   if (options.block != null && options.block !== '') {
     url += `#${encodeURIComponent(options.block)}`;
   }
@@ -97,5 +103,6 @@ export function routeTo(
 
 /** ¿Dos direcciones nombran lo mismo? Evita apilar la misma entrada dos veces. */
 export function sameRoute(a: Route, b: Route): boolean {
-  return a.page === b.page && a.focus === b.focus && a.block === b.block && a.search === b.search;
+  return a.page === b.page && a.focus === b.focus && a.block === b.block && a.search === b.search &&
+    (a.followRedirect ?? true) === (b.followRedirect ?? true);
 }

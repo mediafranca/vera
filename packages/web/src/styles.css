@@ -14579,3 +14579,22 @@ html[data-working-slow='true']::after {
 .vera-confirm-ok.destructive { background: var(--danger); border-color: var(--danger); }
 .vera-confirm-cancel:hover { background: color-mix(in srgb, var(--bg-raised) 80%, var(--text)); }
 .vera-confirm-ok:hover { filter: brightness(1.1); }
+.page-redirection {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  margin-block-start: var(--space-sm);
+  color: var(--muted);
+  font-size: var(--ui-md);
+}
+
+.page-redirection button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
