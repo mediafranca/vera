@@ -160,7 +160,8 @@ describe('memoria inicial distribuida', () => {
     const language = properties.find((one) => one.name === 'idioma');
     assert.equal(language?.field, 'una de');
     assert.equal(language?.input, 'selector');
-    assert.deepEqual(language?.values, ['es', 'en']);
+    assert.equal(language?.many, true);
+    assert.deepEqual(language?.values, ['es', 'en', 'es-CL', 'es-419', 'en-NZ']);
     assert.equal(objects.length, STARTER_OBJECT_DEFINITIONS.length);
     assert.equal(objects.some((one) => one.name === 'Hoja de estilo'), false,
       'la configuración editable no pertenece a la ontología bibliotecaria');

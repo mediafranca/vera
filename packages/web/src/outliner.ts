@@ -2026,6 +2026,15 @@ export function offeredPropertyOptions<T extends { declared?: boolean }>(offered
   return declared.length > 0 ? declared : offered.slice(0, OFFERED_AT_MOST);
 }
 
+/** Añade o quita una respuesta de una propiedad multivalor sin duplicarla. */
+export function togglePropertyAnswer(current: string, choice: string): string {
+  const answers = answersIn(current);
+  const at = answers.findIndex((one) => titleKey(one) === titleKey(choice));
+  if (at >= 0) answers.splice(at, 1);
+  else answers.push(choice.trim());
+  return answers.join(', ');
+}
+
 /**
  * Elegir un día en el calendario.
  *
@@ -5582,6 +5591,14 @@ export function renderOutliner(
         return;
       }
       if (input === 'selector') {
+        if (schema?.many === true) {
+          const selected = new Set(answers.map(titleKey));
+          openBlockMenu(value, [offeredPropertyOptions(offered).map((option) => ({
+            label: selected.has(titleKey(option.value)) ? `${option.value} ·` : option.value,
+            run: () => void answer(togglePropertyAnswer(property.value, option.value)),
+          }))]);
+          return;
+        }
         selectInPlace(
           value,
           property.value,
@@ -5774,12 +5791,16 @@ export function renderOutliner(
             // sólo su cabeza. La cola histórica de una propiedad son a menudo
             // erratas, y ofrecerlas al mismo nivel volvería a sembrarlas.
             offeredPropertyOptions(offered).map((option) => ({
-              label: option.value === property.value ? `${option.value} ·` : option.value,
-              run: () => void answer(option.value),
+              label: answers.some((one) => titleKey(one) === titleKey(option.value))
+                ? `${option.value} ·`
+                : option.value,
+              run: () => void answer(schema?.many === true
+                ? togglePropertyAnswer(property.value, option.value)
+                : option.value),
             })),
             // Un vocabulario que no crece donde se usa deja de crecer, y con él
             // deja de etiquetarse. Ver @guarantee AVocabularyGrowsAtThePointOfUse.
-            [
+            input === 'selector' ? [] : [
               {
                 label: 'escribir otro…',
                 run: editValue,

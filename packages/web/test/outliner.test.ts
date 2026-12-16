@@ -27,6 +27,7 @@ import {
   nodeReadingOrder,
   nodeMarkdown,
   offeredPropertyOptions,
+  togglePropertyAnswer,
   pageReferenceRows,
   pageFindMatches,
   projectedReferenceText,
@@ -61,6 +62,11 @@ describe('vocabularios de propiedades', () => {
       uses: 17 - index,
     }));
     assert.deepEqual(offeredPropertyOptions(offered), offered.slice(0, 12));
+  });
+
+  it('marca varios valores controlados sin duplicarlos y permite desmarcarlos', () => {
+    assert.equal(togglePropertyAnswer('es', 'en-NZ'), 'es, en-NZ');
+    assert.equal(togglePropertyAnswer('es, en-NZ', 'ES'), 'en-NZ');
   });
 });
 
