@@ -123,7 +123,7 @@ export type { DrawingInk, DrawnSvg, Extents, Nib, Point, Segment, Stroke } from 
 export type { RenderOptions } from './markdown.ts';
 export { markdownTableCells, readMarkdownTable, writeMarkdownTable } from './markdown-table.ts';
 export type { MarkdownTable, TableAlignment } from './markdown-table.ts';
-export { answersIn } from './vocabulary.ts';
+export { answersIn, listedValues } from './vocabulary.ts';
 
 export {
   STARTER_RELATIONS,

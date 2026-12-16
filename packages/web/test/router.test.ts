@@ -46,8 +46,9 @@ describe('parseRoute', () => {
     assert.equal(parseRoute(at('/p/Lectogram#block:31066')).block, 'block:31066');
   });
 
-  it('permite abrir deliberadamente la página puente sin seguirla', () => {
-    assert.equal(parseRoute(at('/p/Sigla?redirect=no')).followRedirect, false);
+  it('sólo sigue una equivalencia cuando la dirección lo pide', () => {
+    assert.equal(parseRoute(at('/p/Sigla')).followRedirect, undefined);
+    assert.equal(parseRoute(at('/p/Sigla?redirect=yes')).followRedirect, true);
   });
 
   it('lee las tres cosas a la vez', () => {
@@ -125,8 +126,9 @@ describe('routeTo', () => {
     assert.equal(routeTo(page, { focus: null, block: '' }), '/p/Lectogram');
   });
 
-  it('conserva la vía reversible para inspeccionar una redirección', () => {
-    assert.equal(routeTo(page, { followRedirect: false }), '/p/Lectogram?redirect=no');
+  it('conserva la página nombrada por omisión y marca sólo el seguimiento explícito', () => {
+    assert.equal(routeTo(page), '/p/Lectogram');
+    assert.equal(routeTo(page, { followRedirect: true }), '/p/Lectogram?redirect=yes');
   });
 
   it('lo que escribe, lo vuelve a leer igual', () => {
@@ -148,7 +150,7 @@ describe('sameRoute', () => {
     assert.equal(sameRoute(parseRoute(at('/p/A')), parseRoute(at('/p/A?focus=b'))), false);
   });
 
-  it('distingue el destino de la página puente editable', () => {
-    assert.equal(sameRoute(parseRoute(at('/p/A')), parseRoute(at('/p/A?redirect=no'))), false);
+  it('distingue la página nombrada del seguimiento explícito de su equivalente', () => {
+    assert.equal(sameRoute(parseRoute(at('/p/A')), parseRoute(at('/p/A?redirect=yes'))), false);
   });
 });

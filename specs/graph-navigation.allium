@@ -51,15 +51,14 @@ contract NeighbourhoodTraversal {
         -- that justify it. Every non-central node carries the ordered path of such
         -- edges from the centre.
 
-    @invariant PageRedirectionsResolveAcyclically
-        -- A page whose governed same-as-page property has a value reaches one
-        -- existing canonical page. An empty property is only the unfinished
-        -- editing step and asserts no redirect. A redirect never points to
-        -- itself, through a missing page or around a cycle.
+    @invariant PageEquivalencesStayResolvable
+        -- Every value of the governed same-as-page property names an existing
+        -- page. Empty is only the unfinished editing step. Equivalence may form
+        -- chains or cycles because it is symmetric and transitive.
 
-    @invariant PublicRedirectsStayPublic
-        -- A public historical address never exposes or depends on a private
-        -- canonical destination.
+    @invariant EquivalentPagesShareVisibility
+        -- One referential class never mixes public and private expressions;
+        -- projecting their common reference therefore cannot expose a hidden page.
 }
 
 ------------------------------------------------------------
@@ -452,10 +451,16 @@ surface GraphNavigation {
         -- canonical page before breadth-first traversal. The historical page
         -- therefore adds no node, edge or degree between the two pages.
 
-    @guarantee RedirectHistoryRemainsInspectable
-        -- Following the historical title opens the canonical page and names the
-        -- route that was followed. A deliberate no-redirect route opens the
-        -- historical page itself so its property and history remain editable.
+    @guarantee SharedReferenceDoesNotEraseDistinctSense
+        -- Opening either equivalent title preserves that page, its type, its
+        -- wording and its history. Equivalence unifies reference for queries,
+        -- backlinks and traversal; it never substitutes one documentary surface
+        -- for the other. The reader may explicitly open the equivalent page.
+
+    @guarantee EquivalenceIsSymmetricTransitiveAndPlural
+        -- `es lo mismo que` accepts one or more existing pages. Every connected
+        -- expression belongs to the same referential class regardless of which
+        -- member stated the relation or how many links connect them.
 
     @guarantee EquivalentPagesShareQueryIdentity
         -- Assertions authored on either a historical page or its canonical

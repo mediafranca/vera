@@ -133,19 +133,15 @@ const propertyKeyIsUniquePerSubject: Check = (graph, report) => {
   }
 };
 
-const pageRedirectionsResolveAcyclically: Check = (graph, report) => {
+const pageEquivalencesStayResolvable: Check = (graph, report) => {
   for (const page of graph.pages()) {
     const resolution = graph.pageResolution(page.id);
     if (resolution?.status === 'unresolved') {
-      report('PageRedirectionsResolveAcyclically', `${page.id} redirects through a missing page`);
-    } else if (resolution?.status === 'cycle') {
-      report('PageRedirectionsResolveAcyclically', `${page.id} belongs to a redirect cycle`);
-    } else if (
-      resolution?.status === 'redirected' &&
-      page.visibility === 'public' &&
-      resolution.canonical.visibility !== 'public'
-    ) {
-      report('PublicRedirectsStayPublic', `${page.id} redirects to private ${resolution.canonical.id}`);
+      report('PageEquivalencesStayResolvable', `${page.id} names an absent equivalent page`);
+    } else if (graph.equivalentPages(page.id).some(
+      (member) => member.visibility !== page.visibility,
+    )) {
+      report('EquivalentPagesShareVisibility', `${page.id} belongs to a mixed-visibility equivalence`);
     }
   }
 };
@@ -450,7 +446,7 @@ const CHECKS: readonly Check[] = [
   siblingOrderIsDenseAndUnique,
   propertyTargetsOneSubject,
   propertyKeyIsUniquePerSubject,
-  pageRedirectionsResolveAcyclically,
+  pageEquivalencesStayResolvable,
   revisionParticipantBelongsToGraph,
   voiceCanonicalityRequiresEvidence,
   privatePagesAreNeverPublished,

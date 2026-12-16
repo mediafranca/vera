@@ -28,13 +28,18 @@
 const ANSWER_AT_MOST = 40;
 const CLOSING = /[.;:!?]$/;
 
-export function answersIn(value: string): string[] {
-  const whole = value.trim();
-  if (whole === '') return [];
-  const parts = whole
+/** Una lista declaradamente multivalor; aquí la coma siempre separa. */
+export function listedValues(value: string): string[] {
+  return value
     .split(',')
     .map((one) => one.trim())
     .filter((one) => one !== '');
+}
+
+export function answersIn(value: string): string[] {
+  const whole = value.trim();
+  if (whole === '') return [];
+  const parts = listedValues(whole);
   if (parts.length < 2) return [whole];
   const wordy = parts.every((one) => one.length <= ANSWER_AT_MOST && !CLOSING.test(one));
   return wordy ? parts : [whole];
