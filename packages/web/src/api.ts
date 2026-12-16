@@ -126,6 +126,13 @@ export interface BlockRefView {
 export interface PageView {
   id: string;
   title: string;
+  /** Una dirección histórica que llevó a esta identidad canónica. */
+  redirection?: {
+    followed: boolean;
+    from: { id: string; title: string };
+    target: { id: string; title: string };
+    chain: { id: string; title: string }[];
+  } | null;
   /**
    * La página leída como recorrido durante su preparación o como argumento.
    *
@@ -1850,9 +1857,9 @@ export const api = {
    * medias no falla ni contesta, y quien la espera se queda esperando para siempre.
    * Eso convertía «traer lo que cambió» en un botón que se apagaba y no volvía.
    */
-  page: (id: string, within?: number) =>
+  page: (id: string, within?: number, followRedirect = true) =>
     json<PageView>(
-      `/pages/${encodeURIComponent(id)}`,
+      `/pages/${encodeURIComponent(id)}${followRedirect ? '' : '?redirect=no'}`,
       within === undefined ? undefined : { signal: AbortSignal.timeout(within) },
     ),
 
@@ -1861,16 +1868,16 @@ export const api = {
    * y escritura. Las lecturas que exigen mirar el resto del grafo llegan por
    * `page` después, sin mantener este primer bloque detrás de ellas.
    */
-  readablePage: (id: string, signal?: AbortSignal) =>
+  readablePage: (id: string, signal?: AbortSignal, followRedirect = true) =>
     json<PageView>(
-      `/pages/${encodeURIComponent(id)}?stage=readable`,
+      `/pages/${encodeURIComponent(id)}?stage=readable${followRedirect ? '' : '&redirect=no'}`,
       signal === undefined ? undefined : { signal },
     ),
 
   /** Sólo lo derivado del resto del grafo; nunca retransmite la escritura. */
-  pageEnrichment: (id: string, signal?: AbortSignal) =>
+  pageEnrichment: (id: string, signal?: AbortSignal, followRedirect = true) =>
     json<PageEnrichment>(
-      `/pages/${encodeURIComponent(id)}?stage=enrichment`,
+      `/pages/${encodeURIComponent(id)}?stage=enrichment${followRedirect ? '' : '&redirect=no'}`,
       signal === undefined ? undefined : { signal },
     ),
 

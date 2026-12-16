@@ -14,7 +14,7 @@ import {
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
 
-export const STARTER_MEMORY_VERSION = 9;
+export const STARTER_MEMORY_VERSION = 10;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -90,6 +90,37 @@ function migrateLateGovernanceProperties(
     position += 1;
   }
   return { applied, duplicates };
+}
+
+/** Activa la semántica ya declarada sin reemplazar la definición histórica. */
+function migrateSameAsPageRole(
+  store: ReturnType<typeof openStore>,
+  graph: VeraGraph,
+): { applied: number; duplicates: number } {
+  const page = graph.pageTitled('VERA: Propiedades');
+  if (page === undefined) return { applied: 0, duplicates: 0 };
+  const declaration = graph.blocksOf(page.id).find((block) =>
+    titleKey(block.content) === titleKey('es lo mismo que'));
+  if (declaration === undefined) return { applied: 0, duplicates: 0 };
+  const role = graph.propertiesOf(declaration.stableId).find((property) =>
+    titleKey(property.key) === titleKey('papel'));
+  if (role?.value === 'same_as_page') return { applied: 0, duplicates: 0 };
+  if (role !== undefined) return { applied: 0, duplicates: 1 };
+  const outcome = graph.submitOperation({
+    originId: 'starter-memory:v10:property-same-as-page:role',
+    participant: DISTRIBUTION_PARTICIPANT,
+    channel: 'agent_generation',
+    change: {
+      kind: 'set_property', block: declaration.stableId,
+      propertyKey: 'papel', propertyValue: 'same_as_page',
+    },
+  });
+  if (outcome.status === 'rejected') {
+    throw new Error(`no se pudo activar la redirección canónica: ${outcome.reason}`);
+  }
+  if (outcome.status === 'duplicate') return { applied: 0, duplicates: 1 };
+  recordOperation(store, graph, outcome.operation);
+  return { applied: 1, duplicates: 0 };
 }
 
 const page = (id: string, title: string): StarterChange => ({
@@ -532,6 +563,9 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
     const governanceMigration = migrateLateGovernanceProperties(store, graph);
     applied += governanceMigration.applied;
     duplicates += governanceMigration.duplicates;
+    const redirectionMigration = migrateSameAsPageRole(store, graph);
+    applied += redirectionMigration.applied;
+    duplicates += redirectionMigration.duplicates;
 
     if (newGraph) {
       const librarian = activeOwnerLibrarian(store);

@@ -62,6 +62,14 @@ export type PropertyRole =
    * resuelve una consulta exacta al bloque o página que lleva la propiedad.
    */
   | 'search_alias'
+  /*
+   * La página que nombra canónicamente la misma cosa.
+   *
+   * A diferencia de `search_alias`, este papel sí cambia identidad navegable:
+   * enlaces, consultas y vecindarios se proyectan sobre el destino final. La
+   * página de origen permanece en el registro para conservar su historia.
+   */
+  | 'same_as_page'
   // Las tres derivadas: no se guardan en ninguna propiedad y aun así se leen y
   // se preguntan como si lo fueran. Ver DERIVED más abajo.
   | 'created'
@@ -88,6 +96,7 @@ export const DEFAULT_PROPERTY_NAMES: PropertyNames = {
   'discard_request': 'por borrar',
   publication_barrier: 'publicación prohibida',
   search_alias: 'frase alternativa',
+  same_as_page: 'es lo mismo que',
   created: 'creación',
   updated: 'actualización',
   visible: 'público',
@@ -128,6 +137,7 @@ const ROLES: PropertyRole[] = [
   'discard_request',
   'publication_barrier',
   'search_alias',
+  'same_as_page',
   'created',
   'updated',
   'visible',

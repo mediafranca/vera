@@ -129,6 +129,59 @@ describe('lectura local', () => {
   });
 });
 
+describe('redirecciones canónicas de páginas', () => {
+  it('abre el destino, conserva una vía al puente y comprime su grado en el mapa', async () => {
+    const source = await write({
+      kind: 'create_page', stableId: 'page:test-redirect-source',
+      title: 'Origen de redirección', visibility: 'private',
+    });
+    const bridge = await write({
+      kind: 'create_page', stableId: 'page:test-redirect-bridge',
+      title: 'Sigla histórica', visibility: 'private',
+    });
+    const canonical = await write({
+      kind: 'create_page', stableId: 'page:test-redirect-canonical',
+      title: 'Nombre canónico completo', visibility: 'private',
+    });
+    await write({
+      kind: 'create_block', stableId: 'block:test-redirect-link',
+      page: source, parent: null, position: 0, content: 'ver [[Sigla histórica]]',
+    });
+    await write({
+      kind: 'set_property', page: bridge,
+      propertyKey: 'es lo mismo que', propertyValue: 'Nombre canónico completo',
+    });
+
+    const followed = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable`) as {
+      id: string; redirection: { followed: boolean; from: { id: string }; target: { id: string } };
+    };
+    assert.equal(followed.id, canonical);
+    assert.deepEqual(followed.redirection, {
+      followed: true,
+      from: { id: bridge, title: 'Sigla histórica' },
+      target: { id: canonical, title: 'Nombre canónico completo' },
+      chain: [
+        { id: bridge, title: 'Sigla histórica' },
+        { id: canonical, title: 'Nombre canónico completo' },
+      ],
+    });
+
+    const raw = await get(`/pages/${encodeURIComponent(bridge)}?stage=readable&redirect=no`) as {
+      id: string; redirection: { followed: boolean };
+    };
+    assert.equal(raw.id, bridge);
+    assert.equal(raw.redirection.followed, false);
+
+    const map = await get(`/graph/${encodeURIComponent(source)}?depth=1`) as {
+      nodes: { id: string; distance: number }[];
+      links: { source: string; target: string }[];
+    };
+    assert.equal(map.nodes.some((node) => node.id === bridge), false);
+    assert.equal(map.nodes.find((node) => node.id === canonical)?.distance, 1);
+    assert.ok(map.links.some((link) => link.source === source && link.target === canonical));
+  });
+});
+
 describe('papel y PDF respetan el plegado de la página', () => {
   it('conserva el bloque cerrado, omite su rama y fotografía ese estado para el compositor', async () => {
     const page = await write({

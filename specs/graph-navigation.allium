@@ -6,6 +6,7 @@
 --   do not exist yet, depth-bounded neighbourhoods around a centre page, node distance
 --   and degree, authorised relation allowlists, bounded expansion and the authored
 --   evidence and path behind every returned edge
+--   and governed page redirections that preserve history while collapsing identity
 -- Excludes:
 --   - Force simulation parameters, layout and visual styling (see graph-rendering)
 --   - Choice between the two-dimensional and three-dimensional presentations
@@ -49,6 +50,15 @@ contract NeighbourhoodTraversal {
         -- Every returned edge names the authored block, exact phrase and revision
         -- that justify it. Every non-central node carries the ordered path of such
         -- edges from the centre.
+
+    @invariant PageRedirectionsResolveAcyclically
+        -- A page that declares the governed same-as-page property reaches one
+        -- existing canonical page. It never redirects to itself, through a
+        -- missing page or around a cycle.
+
+    @invariant PublicRedirectsStayPublic
+        -- A public historical address never exposes or depends on a private
+        -- canonical destination.
 }
 
 ------------------------------------------------------------
@@ -435,6 +445,16 @@ surface GraphNavigation {
         -- The nodes and edges a traversal produces are the same whether the workspace
         -- draws them in two dimensions or three. Presentation chooses how to show the
         -- neighbourhood, never which pages are in it.
+
+    @guarantee RedirectsDoNotAddDistance
+        -- A link to a historical page is projected directly to its final
+        -- canonical page before breadth-first traversal. The historical page
+        -- therefore adds no node, edge or degree between the two pages.
+
+    @guarantee RedirectHistoryRemainsInspectable
+        -- Following the historical title opens the canonical page and names the
+        -- route that was followed. A deliberate no-redirect route opens the
+        -- historical page itself so its property and history remain editable.
 
     @guarantee DegreeCountsIncidentEdges
         -- A node's degree is the number of distinct edges touching it within the

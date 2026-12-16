@@ -431,7 +431,9 @@ export class VeraGraph {
   }
 
   backlinks(target: PageId): PageLink[] {
-    return this.links().filter((link) => link.target === target);
+    const canonical = this.canonicalPage(target)?.id ?? target;
+    return this.links().filter((link) =>
+      link.target !== null && (this.canonicalPage(link.target)?.id ?? link.target) === canonical);
   }
 
   /** Enlaces afirmados por contenido ordinario, sin respuestas de consultas. */
@@ -547,12 +549,17 @@ export class VeraGraph {
 
   /** Lo que esta página afirma sobre otras. */
   crossingsOut(page: PageId): Crossing[] {
-    return this.crossings().filter((crossing) => crossing.fromPage === page);
+    const canonical = this.canonicalPage(page)?.id ?? page;
+    return this.crossings().filter((crossing) =>
+      (this.canonicalPage(crossing.fromPage)?.id ?? crossing.fromPage) === canonical);
   }
 
   /** Lo que otras páginas afirman sobre ésta. */
   crossingsIn(page: PageId): Crossing[] {
-    return this.crossings().filter((crossing) => crossing.toPage === page);
+    const canonical = this.canonicalPage(page)?.id ?? page;
+    return this.crossings().filter((crossing) =>
+      crossing.toPage !== null &&
+      (this.canonicalPage(crossing.toPage)?.id ?? crossing.toPage) === canonical);
   }
 
   /** Enlaces que nacen de un bloque, sin recorrer todos los del grafo. */
@@ -870,6 +877,17 @@ export class VeraGraph {
       }
       case 'set_page_visibility':
         if (!this.#pages.has(change.page)) return 'no such page';
+        if (change.visibility === 'public') {
+          const canonical = this.pageResolution(change.page)?.canonical;
+          if (canonical !== undefined && canonical.id !== change.page && canonical.visibility !== 'public') {
+            return 'a public page cannot redirect to a private page';
+          }
+        } else if (this.pages().some((page) =>
+          page.visibility === 'public' &&
+          page.id !== change.page &&
+          this.pageResolution(page.id)?.canonical.id === change.page)) {
+          return 'a canonical target of a public redirect cannot become private';
+        }
         if (
           !this.#replaying &&
           change.visibility === 'public' &&
@@ -895,6 +913,10 @@ export class VeraGraph {
         if ([...this.#crossings.values()].some((one) =>
           one.fromPage === change.page || one.toPage === change.page)) {
           return 'a page with declared crossings is not removable';
+        }
+        if (this.pages().some((page) =>
+          page.id !== change.page && this.pageResolution(page.id)?.chain.includes(change.page))) {
+          return 'a canonical target must keep its redirecting pages resolvable';
         }
         return null;
       }
@@ -993,6 +1015,26 @@ export class VeraGraph {
         const refusal = this.#validateSubject(change.page, change.block);
         if (refusal !== null) return refusal;
         if (change.propertyKey.trim() === '') return 'a property needs a key';
+        if (titleKey(change.propertyKey) === titleKey(this.#names.same_as_page)) {
+          if (change.page === undefined) return 'a page equivalence belongs to a page';
+          const named = titleIn(change.propertyValue);
+          const target = this.#pages.get(named) ?? this.#pageTitled(named);
+          if (named === '' || target === undefined) {
+            return 'a page equivalence needs an existing target page';
+          }
+          if (target.id === change.page) return 'a page cannot redirect to itself';
+          const resolution = this.pageResolution(target.id);
+          if (resolution === undefined || resolution.status === 'unresolved') {
+            return 'a page equivalence needs a resolvable canonical target';
+          }
+          if (resolution.status === 'cycle' || resolution.chain.includes(change.page)) {
+            return 'page equivalences cannot form a cycle';
+          }
+          const source = this.#pages.get(change.page);
+          if (source?.visibility === 'public' && resolution.canonical.visibility !== 'public') {
+            return 'a public page cannot redirect to a private page';
+          }
+        }
         if (
           !this.#replaying &&
           change.page !== undefined &&
@@ -1067,6 +1109,54 @@ export class VeraGraph {
   #pageTitled(title: string): Page | undefined {
     const id = this.#pageByTitleKey.get(titleKey(title));
     return id === undefined ? undefined : this.#pages.get(id);
+  }
+
+  /**
+   * Resuelve la equivalencia gobernada de una página sin borrar su identidad.
+   *
+   * La cadena se recorre por identidades estables y termina ante un destino
+   * ausente o un ciclo. Esos estados pueden existir en un registro histórico;
+   * las escrituras nuevas se rechazan en `#validate` antes de producirlos.
+   */
+  pageResolution(reference: PageId | string): {
+    requested: Page;
+    canonical: Page;
+    chain: PageId[];
+    status: 'canonical' | 'redirected' | 'unresolved' | 'cycle';
+  } | undefined {
+    const requested = this.#pages.get(reference) ?? this.#pageTitled(reference);
+    if (requested === undefined) return undefined;
+    const chain = [requested.id];
+    const visited = new Set(chain);
+    let current = requested;
+    while (true) {
+      const assignment = this.propertiesOf(current.id).find((property) =>
+        titleKey(property.key) === titleKey(this.#names.same_as_page));
+      if (assignment === undefined || assignment.value.trim() === '') {
+        return {
+          requested,
+          canonical: current,
+          chain,
+          status: current.id === requested.id ? 'canonical' : 'redirected',
+        };
+      }
+      const named = titleIn(assignment.value);
+      const target = this.#pages.get(named) ?? this.#pageTitled(named);
+      if (target === undefined) {
+        return { requested, canonical: current, chain, status: 'unresolved' };
+      }
+      chain.push(target.id);
+      if (visited.has(target.id)) {
+        return { requested, canonical: requested, chain, status: 'cycle' };
+      }
+      visited.add(target.id);
+      current = target;
+    }
+  }
+
+  /** La página final que debe habitar navegación, consulta y grafo. */
+  canonicalPage(reference: PageId | string): Page | undefined {
+    return this.pageResolution(reference)?.canonical;
   }
 
   // -------------------------------------------------------------------------
@@ -1188,6 +1278,16 @@ export class VeraGraph {
         this.#pageByTitleKey.delete(titleKey(before));
         page.title = change.title;
         this.#pageByTitleKey.set(titleKey(change.title), change.page);
+
+        // Las equivalencias son referencias gobernadas, no prosa. Si el destino
+        // cambia de nombre, el puente conserva su identidad igual que un enlace.
+        for (const properties of this.#propertiesBySubject.values()) {
+          const redirect = properties.find((property) =>
+            property.page !== null &&
+            titleKey(property.key) === titleKey(this.#names.same_as_page) &&
+            titleKey(titleIn(property.value)) === titleKey(before));
+          if (redirect !== undefined) redirect.value = change.title;
+        }
 
         for (const id of new Set(naming)) {
           const block = this.#blocks.get(id);
@@ -1787,6 +1887,16 @@ export class VeraGraph {
       }
     }
 
+    // Una grafía histórica recupera la cosa, no obliga a detenerse en el
+    // puente. El extracto conserva por qué apareció; el bloque deja de señalarse
+    // porque pertenece a la página histórica y no al destino que se abrirá.
+    found = found.map((hit) => {
+      const canonical = this.canonicalPage(hit.page);
+      return canonical === undefined || canonical.id === hit.page
+        ? hit
+        : { ...hit, page: canonical.id, block: null };
+    });
+
     // @invariant StableOrdering: desempate determinista, para que dos búsquedas
     // idénticas no cambien de orden entre sí.
     found.sort((a, b) => {
@@ -1830,7 +1940,8 @@ export class VeraGraph {
     }
     const scope = input.within === undefined ? null : new Set(input.within);
     const selected = this.#select(input.expression, scope, input.contextPage);
-    const pages = this.pages().filter((p) => selected.has(p.id) && (scope === null || scope.has(p.id)));
+    const canonical = new Set([...selected].map((page) => this.canonicalPage(page)?.id ?? page));
+    const pages = this.pages().filter((p) => canonical.has(p.id) && (scope === null || scope.has(p.id)));
     return {
       graph: this.id,
       matchingPages: pages.map((p) => p.id),
@@ -1905,15 +2016,17 @@ export class VeraGraph {
       case 'TitleTerm':
         return this.#pagesWhere((page) => matches(page.title, expression.text), scope);
       case 'PageTerm': {
-        const page = this.#pageTitled(expression.title);
+        const page = this.canonicalPage(expression.title);
         return page === undefined || (scope !== null && !scope.has(page.id))
           ? new Set<PageId>()
           : new Set([page.id]);
       }
-      case 'CurrentPageTerm':
-        return contextPage === undefined || !this.#pages.has(contextPage) || (scope !== null && !scope.has(contextPage))
+      case 'CurrentPageTerm': {
+        const current = contextPage === undefined ? undefined : this.canonicalPage(contextPage);
+        return current === undefined || (scope !== null && !scope.has(current.id))
           ? new Set<PageId>()
-          : new Set([contextPage]);
+          : new Set([current.id]);
+      }
       case 'TaskTerm':
         return this.#pagesWhere((page) => this.blocksOf(page.id).some((block) => {
           const task = readTask(block.content);
@@ -1968,39 +2081,51 @@ export class VeraGraph {
        * página lleva selecciona vacío, que es la respuesta y no un error.
        */
       case 'LinksToTerm': {
+        const target = this.canonicalPage(expression.targetTitle);
         const wanted = titleKey(expression.targetTitle);
         return new Set(
           this.#writtenLinks()
-            .filter((l) => titleKey(l.targetTitle) === wanted && (scope === null || scope.has(l.sourcePage)))
-            .map((l) => l.sourcePage),
+            .filter((link) => {
+              const linkTarget = link.target === null ? undefined : this.canonicalPage(link.target);
+              const source = this.canonicalPage(link.sourcePage)?.id ?? link.sourcePage;
+              return (target === undefined
+                ? titleKey(link.targetTitle) === wanted
+                : linkTarget?.id === target.id) &&
+                (scope === null || scope.has(source));
+            })
+            .map((link) => this.canonicalPage(link.sourcePage)?.id ?? link.sourcePage),
         );
       }
       case 'LinkedFromTerm': {
-        const from = this.#pageTitled(expression.originTitle);
+        const from = this.canonicalPage(expression.originTitle);
         if (from === undefined || (scope !== null && !scope.has(from.id))) return new Set<PageId>();
         return new Set(
           this.#writtenLinks()
-            .filter((l) => l.sourcePage === from.id && l.target !== null && (scope === null || scope.has(l.target)))
-            .map((l) => l.target as PageId),
+            .filter((link) =>
+              (this.canonicalPage(link.sourcePage)?.id ?? link.sourcePage) === from.id &&
+              link.target !== null)
+            .map((link) => this.canonicalPage(link.target as PageId)?.id ?? link.target as PageId)
+            .filter((target) => scope === null || scope.has(target)),
         );
       }
       case 'RelatesToTerm': {
-        const target = this.#pageTitled(expression.targetTitle);
+        const target = this.canonicalPage(expression.targetTitle);
         if (target === undefined || (scope !== null && !scope.has(target.id))) return new Set<PageId>();
         const relation = titleKey(expression.relation);
         return new Set(
           this.crossings()
             .filter((crossing) =>
-              crossing.toPage === target.id &&
+              crossing.toPage !== null &&
+              (this.canonicalPage(crossing.toPage)?.id ?? crossing.toPage) === target.id &&
               crossing.term !== null &&
               titleKey(crossing.term) === relation &&
               (scope === null || scope.has(crossing.fromPage)),
             )
-            .map((crossing) => crossing.fromPage),
+            .map((crossing) => this.canonicalPage(crossing.fromPage)?.id ?? crossing.fromPage),
         );
       }
       case 'RelatedFromTerm': {
-        const origin = this.#pageTitled(expression.originTitle);
+        const origin = this.canonicalPage(expression.originTitle);
         if (origin === undefined || (scope !== null && !scope.has(origin.id))) return new Set<PageId>();
         const relation = titleKey(expression.relation);
         return new Set(
@@ -2011,7 +2136,7 @@ export class VeraGraph {
               titleKey(crossing.term) === relation &&
               (scope === null || scope.has(crossing.toPage)),
             )
-            .map((crossing) => crossing.toPage as PageId),
+            .map((crossing) => this.canonicalPage(crossing.toPage as PageId)?.id ?? crossing.toPage as PageId),
         );
       }
       case 'AndTerm': {
@@ -2120,7 +2245,8 @@ export class VeraGraph {
     if (!this.#isActive(input.participant)) {
       throw new Error(`${input.participant} has no active membership in this graph`);
     }
-    if (!this.#pages.has(input.centre)) throw new Error('no such page');
+    const centre = this.canonicalPage(input.centre)?.id ?? input.centre;
+    if (!this.#pages.has(centre)) throw new Error('no such page');
     if (input.depth < 0) throw new Error('depth cannot be negative');
     const mayRead = input.canRead ?? (() => true);
     const readable = new Map<PageId, boolean>();
@@ -2131,7 +2257,7 @@ export class VeraGraph {
       readable.set(page, result);
       return result;
     };
-    if (!canRead(input.centre)) throw new Error('no such page');
+    if (!canRead(centre)) throw new Error('no such page');
     const requestedRelations = input.allowedRelations ?? ['link', 'query_result', 'property_reference'];
     const allowedRelations = new Set(requestedRelations.map(titleKey).filter((one) => one !== ''));
     const maxDegree = input.maxDegree ?? null;
@@ -2145,7 +2271,12 @@ export class VeraGraph {
      * cambiar el camino elegido entre dos páginas visibles.
      */
     const candidates = new Map<string, NeighbourhoodEdge>();
-    const add = (edge: NeighbourhoodEdge): void => {
+    const add = (written: NeighbourhoodEdge): void => {
+      const edge: NeighbourhoodEdge = {
+        ...written,
+        source: this.canonicalPage(written.source)?.id ?? written.source,
+        target: this.canonicalPage(written.target)?.id ?? written.target,
+      };
       if (!allowedRelations.has(titleKey(edge.evidence.relation))) return;
       if (edge.source === edge.target || !canRead(edge.source) || !canRead(edge.target)) return;
       const pair = [edge.source, edge.target].sort().join('||');
@@ -2208,12 +2339,12 @@ export class VeraGraph {
     }
 
     // Expansión por anchura, acotada: termina en cualquier grafo, también cíclico.
-    const distance = new Map<PageId, number>([[input.centre, 0]]);
-    const paths = new Map<PageId, NeighbourhoodPathStep[]>([[input.centre, []]]);
+    const distance = new Map<PageId, number>([[centre, 0]]);
+    const paths = new Map<PageId, NeighbourhoodPathStep[]>([[centre, []]]);
     const arrivalEdges = new Map<PageId, string>();
     const traversedEdges = new Set<string>();
     const omittedEdges = new Set<string>();
-    let frontier: PageId[] = [input.centre];
+    let frontier: PageId[] = [centre];
     for (let step = 0; step < input.depth; step += 1) {
       const next: PageId[] = [];
       for (const page of frontier) {
@@ -2255,7 +2386,7 @@ export class VeraGraph {
 
     return {
       graph: this.id,
-      centre: input.centre,
+      centre,
       depth: input.depth,
       allowedRelations: [...requestedRelations],
       maxDegree,
