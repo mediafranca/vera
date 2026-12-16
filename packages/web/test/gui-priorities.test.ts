@@ -51,7 +51,7 @@ describe('prioridades de interfaz posteriores al móvil', () => {
   it('separa ajustes comunes y avanzados y distingue controles repetidos', () => {
     assert.match(settings, /Lectura e interfaz/);
     assert.match(settings, /Colores del tema/);
-    assert.match(settings, /kind === 'color' \? advancedList : list/);
+    assert.match(settings, /kind === 'color'[\s\S]*?\? advancedList[\s\S]*?: list/);
     assert.match(graph, /Visualización del grafo de conocimiento/);
     assert.match(outliner, /acciones del bloque: \$\{blockSummary\}/);
   });
@@ -74,6 +74,11 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(appearance, /settings-language appearance-language/);
     assert.match(appearance, /common\.className = 'appearance-group appearance-common'/);
     assert.match(appearance, /designs\.className = 'appearance-group appearance-designs'/);
+    assert.match(appearance, /appearance-group appearance-surface appearance-presentations/);
+    assert.match(appearance, /appearance-group appearance-surface appearance-map/);
+    assert.match(appearance, /Abrir CSS gobernada/);
+    assert.match(appearance, /Restituir presentación/);
+    assert.match(appearance, /Restituir mapa/);
     assert.doesNotMatch(appearance, /common\.open\s*=/);
     assert.doesNotMatch(appearance, /designs\.open\s*=/);
     assert.match(appearance, /themeSummaryState\.textContent = `\$\{active\.name\} ·/);

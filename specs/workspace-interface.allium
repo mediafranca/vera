@@ -723,6 +723,14 @@ contract PageFrontMatter {
         -- word into navigation must never leave the answer impossible to revise
         -- or extend.
 
+    @invariant APropertyAnswerKeepsItsQuestion
+        -- Following a front matter answer opens a semantic value page rather
+        -- than reducing the answer to an untyped note. The page names every
+        -- governed property that the title answers and derives a searchable
+        -- list of pages carrying that exact answer. The index is a projection
+        -- of current assignments and declared domains, never a second list to
+        -- maintain by hand.
+
     @invariant TheControlChangesTheQuestionNotTheFile
         -- What a control writes is the same `key:: value` line the projection
         -- has always written. A redesign of the header that changed the Markdown
@@ -1958,6 +1966,21 @@ surface VeraWorkspace {
         -- abrirlo, crear, duplicar y eliminar son acciones icónicas con nombre
         -- accesible. La muestra viva se pliega dentro de Colores del tema y los
         -- colores ocupan dos columnas cuando hay ancho y una en teléfono.
+
+    @guarantee PresentationAndMapAppearanceAreGoverned
+        -- Apariencia gives Presentations and Map their own folded sections.
+        -- Presentation exposes the canonical governed stylesheet together with
+        -- tokens for scale, rhythm, spacing and media. Map exposes shared 2D
+        -- and 3D tokens for node gradients, opacity, outlines and edge weight;
+        -- its colours remain part of the active theme rather than forming a
+        -- second palette.
+
+    @guarantee BrokenAppearanceHasABoundedWayHome
+        -- Presentations and Map can each be restored independently to Vera's
+        -- shipped values without resetting the person's other theme, reading
+        -- or interface choices. Restoring Presentation also revisions the
+        -- governed CSS page through the ordinary writing boundary, preserving
+        -- the prior source in history rather than erasing it.
 
     @guarantee RepeatedControlsNameTheirSubject
         -- Repeated controls expose the thing they govern in their accessible

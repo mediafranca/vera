@@ -11925,6 +11925,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             })),
             window: pageWindow,
             concept: null,
+            propertyValue: null,
             blockProperties: Object.fromEntries(
               pageBlocks
                 .map((block) => [block.stableId, graph.propertiesOf(block.stableId)] as const)
@@ -12120,6 +12121,54 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               }];
             }).sort((a, b) => a.title.localeCompare(b.title));
             return { members };
+          })(),
+          /*
+           * Una respuesta de front matter también es una página semántica.
+           * La relación se deriva de asignaciones y vocabularios reales: no se
+           * guarda un segundo índice ni se disfraza `es` de Nota para seguirlo.
+           */
+          propertyValue: (() => {
+            const needle = titleKey(page.title);
+            if (needle === '') return null;
+            const definitions = declaredProperties().filter((definition) =>
+              definition.field === 'enlace' ||
+              definition.field === 'una de' ||
+              definition.many ||
+              definition.values.length > 0);
+            const objects = declaredObjects();
+            const byKey = new Map(definitions.map((definition) => [titleKey(definition.name), definition]));
+            const membersByKey = new Map<string, { page: string; title: string; excerpt: string }[]>();
+            for (const candidate of graph.pages()) {
+              if (candidate.id === page.id || !isReadablePage(candidate.id)) continue;
+              const matched = new Set<string>();
+              for (const property of graph.propertiesOf(candidate.id)) {
+                const key = titleKey(property.key);
+                if (matched.has(key) || !answersIn(property.value).some((value) => titleKey(value) === needle)) continue;
+                const definition = byKey.get(key);
+                if (definition === undefined) continue;
+                matched.add(key);
+                const first = graph.blocksOf(candidate.id)[0];
+                const members = membersByKey.get(key) ?? [];
+                members.push({ page: candidate.id, title: candidate.title, excerpt: excerpt(first?.content ?? '') });
+                membersByKey.set(key, members);
+              }
+            }
+            const properties = definitions.flatMap((definition) => {
+              const declaredValues = titleKey(definition.role ?? '') === 'kind'
+                ? objects.map((one) => one.name)
+                : definition.values;
+              const declared = declaredValues.some((value) => titleKey(value) === needle);
+              const members = (membersByKey.get(titleKey(definition.name)) ?? [])
+                .sort((a, b) => a.title.localeCompare(b.title));
+              if (!declared && members.length === 0) return [];
+              return [{
+                key: definition.name,
+                definition: definition.block,
+                declared,
+                members,
+              }];
+            }).sort((a, b) => a.key.localeCompare(b.key));
+            return properties.length === 0 ? null : { properties };
           })(),
           /*
            * Lo que cuelga de cada bloque.
@@ -12326,6 +12375,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           id: detail.id,
           domains: detail.domains,
           concept: detail.concept,
+          propertyValue: detail.propertyValue,
           pendingLinks: detail.pendingLinks,
           backlinks: detail.backlinks,
           references: detail.references,

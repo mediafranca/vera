@@ -108,6 +108,7 @@ import {
   removeActiveDesign,
   renameActiveDesign,
   resetActiveDesign,
+  resetTokenGroup,
   saveTokens,
   selectDesign,
   session,
@@ -117,6 +118,10 @@ import {
   type GraphViewMode,
   type WorkspaceLayout,
 } from './tokens.ts';
+import {
+  DEFAULT_PRESENTATION_BLOCK,
+  DEFAULT_PRESENTATION_STYLESHEET,
+} from './presentation-style.ts';
 import { repaintMermaid } from './mermaid.ts';
 import {
   clearTrace,
@@ -1531,6 +1536,7 @@ async function openPage(
       // propiedades y pliegues siguen gobernados por la réplica que ya se usa.
       openView.domains = complete.domains;
       openView.concept = complete.concept ?? null;
+      openView.propertyValue = complete.propertyValue ?? null;
       openView.pendingLinks = complete.pendingLinks ?? [];
       openView.backlinks = complete.backlinks;
       openView.references = complete.references;
@@ -5180,6 +5186,39 @@ function wireTheme(): void {
         tokens = resetActiveDesign();
         applyTokens(tokens, workspace.scheme);
         openSettings();
+      },
+      onTokenGroupReset: (names) => {
+        const restored = resetTokenGroup(tokens, names);
+        tokens.splice(0, tokens.length, ...restored);
+        saveTokens(tokens);
+        applyTokens(tokens, workspace.scheme);
+        void refreshGraph();
+      },
+      onPresentationStylesheetReset: async () => {
+        try {
+          const page = await api.page(DEFAULT_PRESENTATION_STYLESHEET);
+          const source = [...page.blocks]
+            .sort((a, b) => a.position - b.position)
+            .find((block) => /^\s*```css\b/i.test(block.content));
+          const result = source === undefined
+            ? await api.submitCanonicalBatch([{
+                change: {
+                  kind: 'create_block',
+                  page: page.id,
+                  parent: null,
+                  position: 0,
+                  content: DEFAULT_PRESENTATION_BLOCK,
+                },
+              }])
+            : await api.submitCanonicalBatch(
+                [{ change: { kind: 'edit_block', block: source.stableId, content: DEFAULT_PRESENTATION_BLOCK } }],
+                undefined,
+                typeof source.revision === 'string' ? { [source.stableId]: source.revision } : undefined,
+              );
+          return result.status !== 'rejected';
+        } catch {
+          return false;
+        }
       },
       onClose: closeSettings,
       onOpenFiles: () => void openFilesAdministration(true),

@@ -204,6 +204,18 @@ export interface PageView {
       } | null;
     }[];
   } | null;
+  /**
+   * Lectura derivada de una página cuyo título contesta una o más propiedades.
+   * No añade front matter: hace visible la semántica ya escrita en el corpus.
+   */
+  propertyValue?: {
+    properties: {
+      key: string;
+      definition: string;
+      declared: boolean;
+      members: { page: string; title: string; excerpt: string }[];
+    }[];
+  } | null;
   assets: AssetView[];
   blockRefs: BlockRefView[];
   /** Los bloques que este participante tiene plegados. No es contenido. */
@@ -386,6 +398,7 @@ export type PageEnrichment = Pick<
   | 'id'
   | 'domains'
   | 'concept'
+  | 'propertyValue'
   | 'pendingLinks'
   | 'backlinks'
   | 'references'

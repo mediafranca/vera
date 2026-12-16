@@ -52,12 +52,23 @@ describe('representación del mapa', () => {
     assert.match(graph3d, /createElementNS\(SVG_NS, 'radialGradient'\)/);
     assert.doesNotMatch(graph2d, /attr\('filter'|style\('filter'|feGaussianBlur/);
     assert.doesNotMatch(graph3d, /setAttribute\('filter'|feGaussianBlur/);
-    assert.match(graph2d, /stroke-width', \(n\) => connected\.has\(n\.id\) \? 1\.6 : 0/);
+    assert.match(graph2d, /stroke-width', \(n\) => connected\.has\(n\.id\) \? mapStyle\.nodeOutlineWidth : 0/);
     assert.match(graph2d, /role === 'out'\) return colors\.linkOut/);
     assert.match(graph3d, /const outlined = isSelected \|\| \(hovered !== null && lit\.has\(d\.node\.id\)\)/);
     assert.match(graph3d, /role === 'in'[\s\S]*?colors\.linkIn/);
     assert.match(graph3d, /outlined \? fill : cloudFill\(fill\)/);
     assert.match(graph2d, /connected\.has\(n\.id\) \? color : cloudFill\(color\)/);
+  });
+
+  it('comparte gradiente y grosores gobernados entre 2D y 3D', () => {
+    for (const source of [graph2d, graph3d]) {
+      assert.match(source, /--map-cloud-core-opacity/);
+      assert.match(source, /--map-cloud-middle-offset/);
+      assert.match(source, /--map-cloud-middle-opacity/);
+      assert.match(source, /--map-edge-width/);
+      assert.match(source, /--map-node-outline-width/);
+    }
+    assert.match(graph2d, /--map-focused-edge-width/);
   });
 
   it('usa para la etiqueta emergente la misma escala del modo Título', () => {
