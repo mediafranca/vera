@@ -21,6 +21,8 @@ import {
   compactLibrarianManifestDocument,
   compactLibrarianPromptContext,
   formativePracticeFor,
+  librarianRoutineTimeFor,
+  librarianResearchQueryFor,
   librarianRequestDispositionFor,
   librarianContributionLineageFor,
 } from '../src/librarian-runtime.ts';
@@ -384,6 +386,8 @@ describe('frontera formativa de la dialéctica', () => {
     const source = 'Busca la fuente de “Remember, remember the fifth of November” y completa la referencia.';
     assert.deepEqual(librarianRequestDispositionFor(source), { mode: 'answer', reason: 'contribution' });
     assert.equal(formativePracticeFor(source), null);
+    assert.deepEqual(librarianRequestDispositionFor('Compara [[Atenas]] y [[Roma]].'),
+      { mode: 'answer', reason: 'contribution' });
     assert.deepEqual(librarianRequestDispositionFor('Busca las fuentes y sintetiza sus fechas.'),
       { mode: 'answer', reason: 'mixed' });
     assert.deepEqual(librarianRequestDispositionFor('Esta vez necesito que sintetices directamente.'),
@@ -391,6 +395,17 @@ describe('frontera formativa de la dialéctica', () => {
     assert.deepEqual(librarianRequestDispositionFor(
       'Quiero que en la Bitácora de hoy me expliques todas las páginas de PICTOS en el contexto de mi doctorado y de los talleres de diseño participativo; sintetiza los proyectos y tareas y propón su reordenamiento y etiquetado.'),
     { mode: 'answer', reason: 'mixed' });
+    const instant = new Date('2026-07-01T13:30:00Z');
+    assert.deepEqual(librarianRoutineTimeFor(instant, 'America/Santiago'), { day: '2026-07-01', hour: 9 });
+    assert.deepEqual(librarianRoutineTimeFor(instant, 'Pacific/Auckland'), { day: '2026-07-02', hour: 1 });
+    assert.doesNotThrow(() => librarianRoutineTimeFor(instant, 'zona/legada-inválida'));
+    assert.equal(librarianResearchQueryFor('Busca páginas sobre Mercurio'), 'mercurio');
+    assert.equal(librarianResearchQueryFor('Busca Mercurio'), 'mercurio');
+    assert.equal(librarianResearchQueryFor('Busca páginas sobre la arquitectura'), 'arquitectura');
+    assert.equal(librarianResearchQueryFor('Busca páginas sobre [[IA]]'), 'IA');
+    assert.equal(librarianResearchQueryFor('¿Puedes buscar Mercurio?'), 'mercurio');
+    assert.equal(librarianResearchQueryFor('¿Hay algo sobre [[Mercurio]]?'), 'Mercurio');
+    assert.equal(librarianResearchQueryFor('Busca [[C++]]'), 'C++');
   });
 
   it('reconoce una llamada de herramienta aunque el modelo la cerque como JSON', () => {
@@ -559,11 +574,13 @@ describe('runtime embebido de la bibliotecaria', () => {
       assert.equal(configured.status, 200, JSON.stringify(configured.json));
       assert.equal(configured.json['status'], 'ready');
       assert.equal((configured.json['harness'] as any).version, 'vera-librarian-harness:5');
-      assert.deepEqual((configured.json['harness'] as any).capabilities.map((one: any) => one.name), [
+      const capabilities = (configured.json['harness'] as any).capabilities as Array<Record<string, unknown>>;
+      assert.deepEqual(capabilities.map((one) => one.name), [
         'search_memory', 'survey_topic', 'read_page', 'query_graph', 'inspect_relations',
         'inspect_ontology', 'inspect_page_schema', 'check_invariants', 'reply_to_request',
         'propose_edit', 'propose_page_properties', 'apply_approved_edit',
       ]);
+      assert.equal(capabilities.find((one) => one.name === 'reply_to_request')?.['destructive'], true);
 
       const personMade = await call('/operations', { method: 'POST', body: {
         originId: 'runtime-test:person', participant: owner.id,

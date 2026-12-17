@@ -44,7 +44,7 @@ código en el momento de tocarlo. Este plan los cita y no los repite.
 | Deuda técnica puntual ya medida | [`docs/plan-local-first.md`](../plan-local-first.md), [`plan-recorridos.md`](../plan-recorridos.md), [`plan-nadie-por-omision.md`](../plan-nadie-por-omision.md) | Repositorio, snapshots fechados |
 | Proceso de contribución, ramas, PR, seguridad | [`CONTRIBUTING.md`](../../CONTRIBUTING.md), [`SECURITY.md`](../../SECURITY.md) | Repositorio |
 | Autoría y licencia | [`AUTHORS.md`](../../AUTHORS.md), [`LICENCIA.md`](../../LICENCIA.md) | Repositorio |
-| Configuración humana del bibliotecario | páginas privadas de identidad y operación | Corpus de VERA — fuente canónica; OpenClaw aún no la deriva (ver fase 6) |
+| Configuración humana de la bibliotecaria | páginas privadas de identidad, propósito, práctica, memoria y gobierno; Centro de VERA | Corpus de VERA — fuente canónica; el runtime residente carga la constitución activa y OpenClaw queda como adaptador externo sustituible |
 | Postulación FONDEF | [[VERA — FONDEF IDeA I+D 2027]] | Corpus de Vera, perfil en formulación — cifras técnicas desactualizadas, ver E-7 |
 
 ## Piezas de este plan maestro

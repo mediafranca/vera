@@ -57,12 +57,15 @@ trabajó como agente sobre la memoria mediante las mismas puertas que VERA ofrec
 a otros agentes. El desarrollo posterior también ha usado otras herramientas,
 entre ellas Codex, directamente sobre el repositorio.
 
-El Bibliotecario no viene incorporado en VERA y no es una autoridad privilegiada.
-Es una configuración posible: un agente con identidad, permisos y procedencia
-explícitos. Quien replique el sistema puede conectarle otro agente, darle otro
-nombre o no instalar ninguno. La capacidad transferible no es ese personaje,
-sino la separación entre el corpus soberano, la aplicación que lo gobierna y los
-agentes sustituibles autorizados para colaborar con él.
+Hoy cada instalación constituye una **bibliotecaria residente** junto con la
+biblioteca y VERA Desktop incluye su runtime sustituible. Su identidad,
+constitución, permisos, conversaciones, procedencia e historia pertenecen a la
+biblioteca: no a OpenClaw ni al modelo elegido. No es una autoridad privilegiada;
+la persona puede desactivarla, renombrarla, cambiar su modelo o reemplazar el
+runtime. Otros agentes también pueden entrar por MCP con identidades y
+credenciales propias. La capacidad transferible sigue siendo la separación entre
+el corpus soberano, la aplicación que lo gobierna y los agentes sustituibles
+autorizados para colaborar con él.
 
 Ahora el proyecto busca llevar esa experiencia situada a una conversación
 colectiva y contrastable. Que el sistema haya servido para examinar su propia

@@ -57,12 +57,14 @@ on the memory through the same doors VERA offers to other agents. Later
 development has also used other tools, including Codex, directly on the
 repository.
 
-The Librarian is not built into VERA and is not a privileged authority. It is
-one possible configuration: an agent with explicit identity, permissions and
-provenance. Anyone replicating the system can connect a different agent, give
-it another name, or install none at all. What transfers is not that character,
-but the separation between the sovereign corpus, the application that governs
-it, and the replaceable agents authorized to collaborate with it.
+Today every installation constitutes a **resident Librarian** with the library,
+and VERA Desktop includes its replaceable runtime. Its identity, constitution,
+permissions, conversations, provenance and history belong to the library: not
+to OpenClaw or to the chosen model. It is not a privileged authority; the person
+can disable it, rename it, change its model or replace the runtime. Other agents
+can also enter through MCP with their own identities and credentials. What
+transfers remains the separation between the sovereign corpus, the application
+that governs it, and the replaceable agents authorized to collaborate with it.
 
 The project now seeks to take that situated experience into a collective,
 testable conversation. That the system has served to examine its own

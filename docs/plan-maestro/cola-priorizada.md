@@ -209,9 +209,15 @@ dependencia real, no de número.
 ## Fase 6 — VeraAgentManifest
 
 ### u6.1 — Elicitar la spec de VeraAgentManifest
-- **Dependencias:** ninguna.
-- **Nota:** es la única capacidad de todo el roadmap sin ninguna spec, ni
-  implementada ni huérfana. Empieza aquí, no en código.
+- **Superada (2026-12-17):** `agent-manifest.allium`,
+  `owner-librarian-harness.allium` y `librarian-runtime.allium` existen y el
+  primer runtime residente está implementado. La deuda vigente ya no es
+  elicitar desde cero, sino completar la aceptación prolongada y la paridad
+  nativa del oficio bibliotecario descrita en el roadmap canónico.
+- **Dependencias históricas:** ninguna.
+- **Nota histórica (2026-08-30):** al escribir esta fotografía era la única
+  capacidad sin spec. No usar esa observación como diagnóstico del estado
+  actual.
 
 ## Documentación e higiene (sin fase, se pueden tomar en cualquier momento)
 

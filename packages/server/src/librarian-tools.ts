@@ -232,6 +232,7 @@ export function runLibrarianTool(store: Store, graph: VeraGraph, agent: Particip
     });
     const result = {
       query,
+      retrievalTerm: primary,
       count: candidates.length,
       titleMatches: titled.length,
       catalogue: candidates.slice(0, 40).map((candidate) => graph.page(candidate.id)?.title ?? candidate.id),

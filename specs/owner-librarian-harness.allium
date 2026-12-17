@@ -243,7 +243,7 @@ rule OwnerAttachesLibrarianHarness {
         HarnessCapability.created(harness: harness, name: inspect_ontology, revision: "1", read_only: true, mutates_corpus: false, destructive: false, approval: automatic, status: active)
         HarnessCapability.created(harness: harness, name: inspect_page_schema, revision: "1", read_only: true, mutates_corpus: false, destructive: false, approval: automatic, status: active)
         HarnessCapability.created(harness: harness, name: check_invariants, revision: "1", read_only: true, mutates_corpus: false, destructive: false, approval: automatic, status: active)
-        HarnessCapability.created(harness: harness, name: reply_to_request, revision: "1", read_only: false, mutates_corpus: true, destructive: false, approval: automatic, status: active)
+        HarnessCapability.created(harness: harness, name: reply_to_request, revision: "1", read_only: false, mutates_corpus: true, destructive: true, approval: automatic, status: active)
         HarnessCapability.created(harness: harness, name: propose_edit, revision: "1", read_only: false, mutates_corpus: false, destructive: false, approval: automatic, status: active)
         HarnessCapability.created(harness: harness, name: propose_page_properties, revision: "1", read_only: false, mutates_corpus: false, destructive: false, approval: automatic, status: active)
         HarnessCapability.created(harness: harness, name: apply_approved_edit, revision: "1", read_only: false, mutates_corpus: true, destructive: false, approval: confirm_each_call, status: active)
@@ -310,9 +310,9 @@ invariant HarnessNeverOverridesSurfaceExclusion {
                 not harness_can_read_content(harness, surface_rule.surface)
 }
 
-invariant DestructiveCapabilityRequiresTheNativeV4Harness {
+invariant DestructiveCapabilityRequiresTheNativeV5Harness {
     for capability in HarnessCapabilities where status = active:
-        capability.destructive implies capability.harness.version = "vera-librarian-harness:4"
+        capability.destructive implies capability.harness.version = "vera-librarian-harness:5"
 }
 
 ------------------------------------------------------------

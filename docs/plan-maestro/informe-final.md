@@ -6,6 +6,11 @@ lectura, uno por dominio, más lectura directa del corpus de Vera vía MCP.
 Ningún archivo de código o spec fue modificado; sólo se crearon los documentos
 de este directorio.
 
+> **Documento histórico.** No usar sus ausencias como diagnóstico del estado
+> actual. La [matriz de trazabilidad](matriz-trazabilidad.md) y el roadmap
+> canónico del corpus registran, entre otros avances posteriores, el runtime
+> residente de la bibliotecaria y VeraAgentManifest.
+
 ## Hechos verificados
 
 Verificado significa: código leído, y un test corrido con `node --test` que

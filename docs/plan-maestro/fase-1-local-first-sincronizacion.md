@@ -365,16 +365,23 @@ porque varias dependen de decisiones que la fase 1 todavía no cierra.
   revisable antes de aplicar.
 
 ### Fase 6 — VeraAgentManifest (bibliotecario → OpenClaw)
+- **Actualización (2026-12-17):** esta fotografía quedó superada.
+  `agent-manifest.allium`, `owner-librarian-harness.allium` y
+  `librarian-runtime.allium` especifican hoy la identidad portable, el harness
+  y el runtime residente; VERA Desktop los constituye y ejecuta. OpenClaw es un
+  adaptador externo sustituible, no el destino obligatorio de la constitución.
+  La matriz de trazabilidad vigente registra la capacidad como experimental.
 - **Objetivo:** proyección versionada, revisable y sanitizada de la
   configuración humana del bibliotecario hacia archivos operativos de OpenClaw, con
   diff, activación y rollback; secretos sólo por referencia, nunca copiados al
   grafo.
 - **Depende de:** fase 4 (conversación con el bibliotecario) comparte el adaptador
   Vera-OpenClaw; conviene diseñarlos juntos aunque se entreguen por separado.
-- **Estado verificado:** cero código, cero spec. Esta auditoría no encontró
+- **Estado verificado al 2026-08-30:** cero código, cero spec. Esta auditoría no encontró
   ni siquiera un archivo `.allium` para VeraAgentManifest — es la única
   capacidad de todo el roadmap sin ninguna especificación, ni implementada ni
-  huérfana. **Necesita `elicit` antes que nada.**
+  huérfana. Esa conclusión queda aquí como evidencia histórica y no describe
+  el repositorio actual.
 
 ### Fase 7 — Producto transferible
 - **Objetivo:** aplicación distribuible, instalación/actualización guiadas,

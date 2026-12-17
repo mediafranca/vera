@@ -210,6 +210,7 @@ import {
   librarianResearchQueryFor,
   librarianRequestDispositionFor,
   librarianRequestPrompt,
+  librarianRoutineTimeFor,
   librarianRuntimeConfiguration,
   librarianRuntimeRuns,
   openDialecticGate,
@@ -1735,6 +1736,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       let final = '';
       const proposedChanges: Change[] = [];
       let relevantEvidence = 0;
+      let successfulRelevantInspections = 0;
       let surveyObservation: string | null = null;
       let contradictoryAbsences = 0;
       const original = gate === null ? claimed : librarianRequest(store, gate.openingRequest) ?? claimed;
@@ -1742,29 +1744,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         if (surveyObservation === null) return 'La inspección encontró evidencia positiva, pero no pudo componer el inventario.';
         try {
           const survey = JSON.parse(surveyObservation) as {
-            query: string; count: number; titleMatches: number; catalogue: string[];
+            query: string; retrievalTerm: string; count: number; titleMatches: number; catalogue: string[];
             pages: Array<{ title: string; properties: string[]; excerpts: string[]; tasks: string[]; backlinks: number }>;
             omitted: number;
           };
           const usefulTasks = [...new Set(survey.pages.flatMap((page) => page.tasks)
             .filter((task) => task.trim().length > 12 && !/^(todo|con todo esto)/i.test(task.trim())))];
-          const groups = [
-            ['Participación, convocatoria y difusión', /encuesta|invitaci|difusi|contactos/i],
-            ['Talleres, guiones y materiales', /taller|gui[oó]n|capacitaci|onboarding|tableros/i],
-            ['Infraestructura y producción', /infraestructura|integraci|proceso generativo|vertex|admin|\bdev\b/i],
-          ] as const;
           const lines = [
             '## Síntesis del levantamiento',
             '',
-            `Vera encontró **${survey.count} coincidencias** para el tema y **${survey.titleMatches} páginas cuyo título nombra PICTOS**. ` +
+            `Vera recuperó **${survey.count} coincidencias** por «${survey.retrievalTerm}» y las ordenó en el contexto «${survey.query}»; ` +
+              `**${survey.titleMatches}** coinciden en títulos. ` +
               `La síntesis siguiente describe las ${survey.pages.length} páginas más pertinentes y usa el catálogo de títulos para ordenar el conjunto; ` +
               `quedan ${survey.omitted} coincidencias fuera de la lectura detallada, por lo que esto es un inventario fundamentado y no la ficción de haber leído cada bloque.`,
             '',
-            'El núcleo doctoral aparece en tres capas: **PICTOS** formula la transferencia de accesibilidad cognitiva; ' +
-              '**Talleres PICTOS.net** lleva esa hipótesis al codiseño y a la intervención de profesionales en el pipeline; ' +
-              'las páginas de doctorado sitúan esos talleres como producción de conocimiento con participantes y, en algunos casos, como entrevistas reflexivas mediadas por prototipos.',
-            '',
-            '## Páginas centrales',
+            '## Páginas observadas',
           ];
           for (const page of survey.pages) {
             lines.push('', `### [[${page.title}]]`);
@@ -1773,27 +1767,37 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             if (page.properties.length > 0) lines.push(`Metadatos observados: ${page.properties.join('; ')}.`);
             lines.push(`Conectividad observada: ${page.backlinks} enlace(s) entrante(s).`);
           }
-          lines.push('', '## Proyectos y tareas derivados');
-          if (usefulTasks.length === 0) lines.push('El dossier no expuso tareas atómicas suficientes; conviene levantarlas desde las páginas de taller antes de reordenar.');
+          lines.push('', '## Tareas observadas');
+          if (usefulTasks.length === 0) lines.push('La inspección no expuso tareas atómicas suficientes para proponer una organización sin otra lectura.');
           else for (const task of usefulTasks.slice(0, 8)) lines.push(`- ${task}`);
-          lines.push('', 'El trabajo se puede ordenar en los tres frentes ya formulados en la conversación: ' +
-            '**reclutamiento y difusión**, **guion y producción de materiales**, y **planificación de jornadas y coordinación logística**.');
-          lines.push('', '## Propuesta de reordenamiento');
-          for (const [title, pattern] of groups) {
-            const titles = survey.catalogue.filter((page) => pattern.test(page)).slice(0, 8);
-            if (titles.length > 0) lines.push(`- **${title}:** ${titles.map((page) => `[[${page}]]`).join(', ')}.`);
-          }
-          lines.push('- **Núcleo de investigación:** usar [[PICTOS]] como portada; enlazar desde allí el marco doctoral, [[Talleres PICTOS.net]] y los tres frentes operativos.');
-          lines.push('- **Duplicados:** revisar `footnotes-fixed-Talleres PICTOS.net` frente a [[Talleres PICTOS.net]] y conservar una página canónica con la procedencia de la otra.');
-          lines.push('', '## Propuesta de etiquetado');
-          lines.push('- `tipo` expresa qué es cada página: `Proyecto` para los núcleos de trabajo, `Nota` para análisis y `Tarea` para acciones atómicas.');
-          lines.push('- `concepto` expresa de qué trata: PICTOS, talleres, doctorado, AAC y diseño participativo, usando títulos canónicos sin `[[corchetes]]` en el valor de la propiedad.');
-          lines.push('- `estado` distingue borrador, trabajo vigente y material consolidado; no debe suplirse con sufijos como “fixed” o “dev” en el título.');
-          lines.push('', 'La propuesta es deliberadamente revisable: primero se resuelve la duplicación y luego se presentan cambios de propiedades página por página, sin reescribir el corpus en bloque.');
+          lines.push('', '## Catálogo observado');
+          for (const title of survey.catalogue.slice(0, 20)) lines.push(`- [[${title}]]`);
+          lines.push('', 'Esta salida conserva sólo lo observado. Cualquier reordenamiento, fusión o cambio de propiedades requiere una propuesta posterior basada en la ontología vigente.');
           return lines.join('\n');
         } catch {
           return 'La inspección encontró evidencia positiva, pero el dossier no pudo interpretarse como inventario estructurado.';
         }
+      };
+      const researchQuery = librarianResearchQueryFor(original.text);
+      const foldedInspectionText = (value: string): string => value.normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const requestedSubject = researchQuery === null
+        ? null
+        : foldedInspectionText(researchQuery).split(/\s+/).find((term) => term !== '') ?? null;
+      const relevantInspection = (call: Parameters<typeof runLibrarianTool>[3]): boolean => {
+        if (requestedSubject === null) return false;
+        const effectiveArgument = call.name === 'search_memory' || call.name === 'query_graph'
+          ? call.arguments['query']
+          : call.name === 'survey_topic'
+            ? String(call.arguments['query'] ?? '').split(/\s+/)[0]
+            : call.name === 'read_page' || call.name === 'inspect_relations'
+              ? call.arguments['page']
+              : null;
+        if (typeof effectiveArgument !== 'string') return false;
+        const effective = foldedInspectionText(effectiveArgument).trim();
+        return call.name === 'survey_topic'
+          ? effective === requestedSubject
+          : effective === requestedSubject || effective.includes(requestedSubject);
       };
       const observe = (call: Parameters<typeof runLibrarianTool>[3]): void => {
         addLibrarianProgress(store, {
@@ -1801,8 +1805,13 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         });
         const observation = runLibrarianTool(store, graph, config.agent as ParticipantId, call);
         if (observation.ok) {
-          if (call.name === 'survey_topic') surveyObservation = observation.result;
-          if (['search_memory', 'survey_topic', 'read_page', 'query_graph', 'inspect_relations'].includes(call.name)) {
+          const relevant = relevantInspection(call);
+          if (relevant && call.name === 'survey_topic' &&
+              ((observation.evidenceCount ?? 0) > 0 || surveyObservation === null)) {
+            surveyObservation = observation.result;
+          }
+          if (relevant) {
+            successfulRelevantInspections += 1;
             relevantEvidence += observation.evidenceCount ?? 0;
           }
           for (const change of observation.proposedChanges ?? []) {
@@ -1818,7 +1827,6 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             : '') +
           'Responde al encargo original o pide otra herramienta con el mismo formato.';
       };
-      const researchQuery = librarianResearchQueryFor(original.text);
       if (researchQuery !== null) {
         observe({ name: 'survey_topic', arguments: { query: researchQuery, limit: 5 } });
       }
@@ -1839,7 +1847,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             continue;
           }
           const claimsAbsence = /\b(no (?:se )?(?:encuentran?|hallan?|localizan?)|no hay|no existen?|ninguna? (?:p[aá]gina|dato|proyecto|tarea))\b/i.test(provisional.text);
-          if (claimsAbsence && relevantEvidence === 0) {
+          if (claimsAbsence && successfulRelevantInspections === 0) {
             transcript = `${transcript}\n\nLa respuesta anterior afirma una ausencia sin evidencia de biblioteca. ` +
               'Usa search_memory, survey_topic, query_graph o read_page antes de concluir.';
             continue;
@@ -1977,21 +1985,15 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     void dispatchNextLibrarianRequest();
   };
 
-  const localCalendarDay = (value: Date): string => {
-    const year = value.getFullYear();
-    const month = String(value.getMonth() + 1).padStart(2, '0');
-    const day = String(value.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
   const librarianRoutineTimer = setInterval(() => {
     const config = librarianRuntimeConfiguration(store);
     if (config === null || !config.enabled || !config.routine.enabled || embeddedLibrarianBusy) return;
     const now = new Date();
-    if (now.getHours() !== config.routine.hour) return;
-    const day = localCalendarDay(now);
+    const scheduled = librarianRoutineTimeFor(now, config.routine.timezone);
+    if (scheduled.hour !== config.routine.hour) return;
+    const day = scheduled.day;
     const latest = librarianRuntimeRuns(store, 20).find((run) => run.kind === 'routine');
-    if (latest !== undefined && localCalendarDay(new Date(latest.startedAt)) === day) return;
+    if (latest !== undefined && librarianRoutineTimeFor(new Date(latest.startedAt), config.routine.timezone).day === day) return;
     void executeLibrarianRoutine();
   }, 60_000);
   librarianRoutineTimer.unref();
