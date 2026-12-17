@@ -5557,7 +5557,10 @@ export function renderOutliner(
     );
     const field = schema?.field ?? null;
     const input = schema?.input?.trim().toLocaleLowerCase() ?? null;
-    const referential = field === 'enlace';
+    // La equivalencia es referencial por su papel, incluso si una copia antigua
+    // de la página aún no conserva la definición ontológica de la propiedad.
+    const equivalenceReference = titleKey(property.key) === titleKey(corpusNames().same_as_page);
+    const referential = field === 'enlace' || equivalenceReference;
     const participantReference = field === 'participante';
     const participantDirectory = participantReference
       ? api.participants().catch(() => null)
