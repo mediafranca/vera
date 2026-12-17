@@ -82,6 +82,8 @@ describe('vocabularios de propiedades', () => {
     assert.match(editor, /api\.pageEnrichment\(page\.id\)/);
     assert.match(editor, /completion\.offer\(choicesFrom\(arrived\)\)/);
     assert.match(editor, /const currentOffered = page\.domains\?\.\[property\.key\] \?\? offered/);
+    assert.match(source, /const equivalenceReference = titleKey\(property\.key\) === titleKey\(corpusNames\(\)\.same_as_page\)/);
+    assert.match(source, /const referential = field === 'enlace' \|\| equivalenceReference/);
     assert.match(editor, /isChoosable\(currentOffered\)/);
     assert.match(editor, /const known = currentOffered/);
   });
