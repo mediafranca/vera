@@ -94,7 +94,7 @@ export function librarianRequestDispositionFor(text: string): LibrarianRequestDi
   const practice = formativePracticeMentioned(said);
   const explicitDirect = /\b(directamente|sin preguntas|sin mayeutica|hazlo|procede|resuelvelo|esta vez necesito|necesito que (?:lo )?(?:hagas|resuelvas))\b/.test(said);
   const contribution = /\b(mi lectura|mi interpretacion|mi conclusion|mi hipotesis|mi criterio|creo que|pienso que|para mi|yo veo|propongo que)\b/.test(said) ||
-    /https?:\/\//i.test(text) || /["“«][^"”»]{3,}["”»]/.test(text) ||
+    /https?:\/\//i.test(text) || /\[\[[^\]]+\]\]/.test(text) || /["“«][^"”»]{3,}["”»]/.test(text) ||
     /\b(esta fuente|este pasaje|esta cita|esta referencia|a partir de|basandote en|usando)\b/.test(said);
   const libraryScope = /\b(biblioteca|corpus|paginas?|proyectos?|tareas?|frontmatter|metadatos|ontologia|relaciones?|bitacora|doctorado|talleres?)\b/.test(said);
   const determined = /\b(busca|encuentra|localiza|recupera|rastrea|cita|verifica|comprueba|transcribe|copia|enlaza|vincula|ordena|reordena|formatea|normaliza|clasifica|etiqueta|cataloga|inventaria)\b/.test(said) ||
@@ -110,19 +110,49 @@ export function librarianRequestDispositionFor(text: string): LibrarianRequestDi
     : { mode: 'challenge', practice };
 }
 
+export function librarianRoutineTimeFor(value: Date, timezone: string): { day: string; hour: number } {
+  const local = (): { day: string; hour: number } => {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return { day: `${year}-${month}-${day}`, hour: value.getHours() };
+  };
+  if (timezone === '' || timezone === 'local') return local();
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+    }).formatToParts(value);
+  } catch {
+    // Older releases accepted arbitrary strings. A stale value must not make
+    // the scheduler's interval throw outside the request boundary.
+    return local();
+  }
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((one) => one.type === type)?.value ?? '';
+  return { day: `${part('year')}-${part('month')}-${part('day')}`, hour: Number(part('hour')) };
+}
+
 /** Una investigación amplia del corpus no puede depender de que el modelo decida buscar. */
 export function librarianResearchQueryFor(text: string): string | null {
   const said = folded(text);
-  if (!/\b(biblioteca|corpus|paginas?|proyectos?|tareas?|frontmatter|metadatos|ontologia|relaciones?|bitacora|doctorado|talleres?)\b/.test(said)) return null;
   const linked = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/.exec(text)?.[1]?.trim();
   if (linked !== undefined && linked !== '') return linked;
-  const capital = text.match(/\b[\p{Lu}][\p{Lu}\p{N}._-]{2,}\b/u)?.[0];
   const quoted = /[“«"]([^”»"]{3,})[”»"]/.exec(text)?.[1]?.trim();
   if (quoted !== undefined && quoted !== '') return quoted;
+  const libraryScope = /\b(biblioteca|corpus|paginas?|proyectos?|tareas?|frontmatter|metadatos|ontologia|relaciones?|bitacora|doctorado|talleres?)\b/.test(said);
+  const explicitSearch = /\b(busca|buscar|encuentra|encontrar|localiza|localizar|recupera|recuperar|rastrea|rastrear|hay|existe|existen)\b/.test(said);
+  if (!libraryScope && !explicitSearch) return null;
+  const capital = text.match(/\b[\p{Lu}][\p{Lu}\p{N}._-]{2,}\b/u)?.[0];
   const ignored = new Set([
-    'biblioteca', 'corpus', 'pagina', 'paginas', 'metadatos', 'ontologia', 'relaciones', 'bitacora',
+    'biblioteca', 'corpus', 'pagina', 'paginas', 'proyecto', 'proyectos', 'tarea', 'tareas', 'frontmatter',
+    'metadatos', 'ontologia', 'relacion', 'relaciones', 'bitacora',
     'explica', 'resume', 'sintesis', 'propuesta', 'reordenamiento', 'etiquetado', 'todas', 'todos',
-    'contexto', 'derivados', 'quiero', 'hagas', 'especifico',
+    'contexto', 'derivados', 'quiero', 'hagas', 'especifico', 'busca', 'buscar', 'encuentra', 'localiza',
+    'encontrar', 'localizar', 'recupera', 'recuperar', 'rastrea', 'rastrear', 'sobre', 'acerca', 'datos',
+    'informacion', 'en', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'por',
+    'con', 'sin', 'que', 'puedes', 'puede', 'podrias', 'hay', 'existe', 'existen', 'algo',
   ]);
   const capitalKey = capital === undefined ? null : folded(capital);
   const terms = significantTerms(text).filter((term) => !ignored.has(term) && term !== capitalKey);
@@ -300,6 +330,9 @@ export function saveLibrarianRuntimeConfiguration(store: Store, input: {
   if (!Number.isInteger(input.routine.hour) || input.routine.hour < 0 || input.routine.hour > 23) {
     throw new Error('la hora de la ronda debe estar entre 0 y 23');
   }
+  const routineTimezone = input.routine.timezone.trim() || 'local';
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: routineTimezone === 'local' ? undefined : routineTimezone }).format(); }
+  catch { throw new Error('la zona horaria de la ronda no es reconocible'); }
   const context = input.context ?? { budgetCharacters: 24_000, neighbourDepth: 1, searchLimit: 8 };
   if (!Number.isInteger(context.budgetCharacters) || context.budgetCharacters < 8_000 || context.budgetCharacters > 60_000) {
     throw new Error('el presupuesto de contexto debe estar entre 8000 y 60000 caracteres');
@@ -346,7 +379,7 @@ export function saveLibrarianRuntimeConfiguration(store: Store, input: {
       updated_by=excluded.updated_by,updated_at=excluded.updated_at`).run(
         binding.instance_id, binding.librarian_id, binding.agent_id, input.enabled ? 1 : 0, adapter, externalAgent, model,
         endpoint, secretReference, JSON.stringify(permissions), input.dialectic.enabled ? 1 : 0, input.routine.enabled ? 1 : 0,
-        input.routine.hour, input.routine.timezone.trim() || 'local', context.budgetCharacters,
+        input.routine.hour, routineTimezone, context.budgetCharacters,
         context.neighbourDepth, context.searchLimit, input.updatedBy, now,
       );
   return librarianRuntimeConfiguration(store)!;
