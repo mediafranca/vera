@@ -49,6 +49,17 @@ describe('entrega legible de una página', () => {
     assert.match(enrichment, /hadThread \|\| openTrail !== null[\s\S]*?void drawGraph\(\);/);
   });
 
+  it('renueva también lo derivado de una página retenida que ya existe en el corpus', () => {
+    const retained = main.slice(
+      main.indexOf("if (delivered.source === 'retained')"),
+      main.indexOf("} else {\n        needsEnrichment = true;", main.indexOf("if (delivered.source === 'retained')")),
+    );
+    assert.match(retained, /const canReadCanonical = navigator\.onLine/);
+    assert.match(retained, /localBirth\?\.id !== delivered\.page\.id/);
+    assert.match(retained, /validation = canReadCanonical \? delivered\.validation : null/);
+    assert.match(retained, /needsEnrichment = canReadCanonical/);
+  });
+
   it('conserva un testigo semántico al recomponer y recargar la página', () => {
     const opening = main.slice(main.indexOf('async function openPage('), main.indexOf('/** Abrir por título'));
     assert.match(opening, /const keptViewport = staying[\s\S]*holdTextViewport\(text\)/);

@@ -1269,9 +1269,25 @@ async function openPage(
         retained = delivered.page;
         fromKept = true;
         const localBirth = pendingPageCreation(outbox?.pending() ?? [], delivered.page.title);
-        validation = navigator.onLine && localBirth?.id !== delivered.page.id
-          ? delivered.validation
-          : null;
+        const canReadCanonical = navigator.onLine && localBirth?.id !== delivered.page.id;
+        validation = canReadCanonical ? delivered.validation : null;
+        /*
+         * Una copia retenida conserva la escritura, no una fotografía eterna de
+         * las lecturas derivadas.
+         *
+         * Antes sólo se enriquecían las páginas que ganaban la carrera desde el
+         * servidor. Una PWA que ya tuviera la página en IndexedDB podía abrirla
+         * siempre desde allí, validar que su texto seguía igual y no volver a
+         * pedir dominios, referencias ni relaciones. Así sobrevivió en Andrei
+         * un `es lo mismo que` con dominio vacío incluso después de renovar el
+         * armazón: el service worker era nuevo, pero la página retenida seguía
+         * siendo anterior al autocompletado.
+         *
+         * Si la página ya existe en el corpus, leer su enriquecimiento en
+         * paralelo repara esa copia y la vuelve a guardar. Una creación todavía
+         * local queda fuera: pedirla al servidor sólo produciría un falso fallo.
+         */
+        needsEnrichment = canReadCanonical;
       } else {
         needsEnrichment = true;
       }
