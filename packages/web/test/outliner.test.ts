@@ -76,12 +76,14 @@ describe('vocabularios de propiedades', () => {
   it('incorpora el dominio referencial que llega después de dibujar la página', () => {
     const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
     const editor = source.slice(
-      source.indexOf("if (input === 'texto autocomplete'"),
+      source.indexOf('const editValue = (): void =>'),
       source.indexOf("if (property.href !== undefined)"),
     );
     assert.match(editor, /api\.pageEnrichment\(page\.id\)/);
     assert.match(editor, /completion\.offer\(choicesFrom\(arrived\)\)/);
-    assert.match(editor, /const known = page\.domains\?\.\[property\.key\] \?\? offered/);
+    assert.match(editor, /const currentOffered = page\.domains\?\.\[property\.key\] \?\? offered/);
+    assert.match(editor, /isChoosable\(currentOffered\)/);
+    assert.match(editor, /const known = currentOffered/);
   });
 });
 

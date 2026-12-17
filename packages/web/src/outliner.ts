@@ -5567,6 +5567,12 @@ export function renderOutliner(
     const openVocabulary = property.key === corpusNames().topic;
     const external = field === 'url' || schema === undefined ? outward(property.value) : null;
     const editValue = (): void => {
+      /*
+       * El outliner puede seguir montado mientras la página retenida incorpora
+       * dominios canónicos. Leerlos al abrir el editor —y no al dibujar la
+       * propiedad— evita que su manejador cierre para siempre sobre `[]`.
+       */
+      const currentOffered = page.domains?.[property.key] ?? offered;
       if (input === 'lugar' || field === 'posición geográfica') {
         void pickGeographicPosition(property.value, (next) => void answer(next));
         return;
@@ -5594,7 +5600,7 @@ export function renderOutliner(
       if (input === 'selector') {
         if (schema?.many === true) {
           const selected = new Set(answers.map(titleKey));
-          openBlockMenu(value, [offeredPropertyOptions(offered).map((option) => ({
+          openBlockMenu(value, [offeredPropertyOptions(currentOffered).map((option) => ({
             label: selected.has(titleKey(option.value)) ? `${option.value} ·` : option.value,
             run: () => void answer(togglePropertyAnswer(property.value, option.value)),
           }))]);
@@ -5604,7 +5610,7 @@ export function renderOutliner(
           value,
           property.value,
           `valor de ${property.key}`,
-          offered.map((option) => ({
+          currentOffered.map((option) => ({
             value: option.value,
             hint: option.uses === 1 ? '1 página' : `${option.uses} páginas`,
           })),
@@ -5612,7 +5618,7 @@ export function renderOutliner(
         );
         return;
       }
-      if (input === 'texto autocomplete' || (input === null && (referential || field === 'una de' || openVocabulary || isChoosable(offered)))) {
+      if (input === 'texto autocomplete' || (input === null && (referential || field === 'una de' || openVocabulary || isChoosable(currentOffered)))) {
         const selected = new Set(answers.map(titleKey));
         const choicesFrom = (domain: typeof offered) => domain
           .filter((option) => !selected.has(titleKey(option.value)))
@@ -5630,7 +5636,7 @@ export function renderOutliner(
          * sugerencias. `completeInPlace.offer` existe precisamente para que una
          * lista tardía se incorpore sin bloquear el campo ni redibujar la página.
          */
-        const known = page.domains?.[property.key] ?? offered;
+        const known = currentOffered;
         const completion = completeInPlace(value, `valor de ${property.key}`, answer, {
           initial: property.value,
           choices: choicesFrom(known),
