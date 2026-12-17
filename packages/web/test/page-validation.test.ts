@@ -39,6 +39,17 @@ describe('retained page validation', () => {
     assert.equal(sameReadablePage(page('cuaderno'), page('cuaderno', 11)), false);
   });
 
+  it('renueva dominios canónicos aunque el texto retenido siga igual', () => {
+    const unchanged = main.slice(
+      main.indexOf('if (!force && sameReadablePage(retained as PageView, canonical))'),
+      main.indexOf('// Se descarta la llave vieja'),
+    );
+    assert.match(unchanged, /openView\.domains = canonical\.domains/);
+    assert.match(unchanged, /held\.keepPage\(openView\)/);
+    assert.match(unchanged, /hasLiveWritingSurface\(\)/);
+    assert.match(unchanged, /renderOutliner\(text, openView/);
+  });
+
   it('conserva una copia incompleta hasta recuperar la canónica y permite reintentar', () => {
     assert.doesNotMatch(main, /summary\.blockCount !== kept\.blocks\.length[\s\S]{0,120}forgetPage/);
     assert.match(main, /Recuperar desde el corpus/);
