@@ -385,11 +385,14 @@ export interface ReloadOptions {
   replaceRoute?: boolean;
 }
 
-/** Renombrar alcanza fuera de la réplica de una página y exige volver al corpus. */
+/** Los cambios diferidos exigen volver al corpus en vez de repintar la réplica anterior. */
 export function reloadOptionsFor(change: Change): ReloadOptions | undefined {
-  return change.kind === 'rename_page'
-    ? { fromCorpus: true, replaceRoute: true }
-    : undefined;
+  if (change.kind === 'rename_page') return { fromCorpus: true, replaceRoute: true };
+  if (
+    change.kind === 'set_property' &&
+    titleKey(change.propertyKey) === titleKey(corpusNames().same_as_page)
+  ) return { fromCorpus: true };
+  return undefined;
 }
 
 /**
