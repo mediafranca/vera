@@ -234,6 +234,7 @@ function holds(replica: Replica, change: Change): boolean {
         ? graph.block(change.block) !== undefined
         : change.page !== undefined && graph.page(change.page) !== undefined;
     case 'remove_property':
+      if (titleKey(change.propertyKey) === titleKey(graph.propertyNames.same_as_page)) return false;
       // Cualquier página que esta réplica sostenga, no sólo la abierta: al crear
       // una, la propiedad que dice cuándo nació cuelga de la recién nacida.
       return change.block !== undefined
@@ -296,8 +297,22 @@ export function blockPropertiesOf(replica: Replica): Record<string, { key: strin
 }
 
 /** Y las propiedades de la página, para que un visto bueno se vea al instante. */
-export function pagePropertiesOf(replica: Replica): { key: string; value: string }[] {
-  return replica.graph
+export function pagePropertiesOf(
+  replica: Replica,
+  canonical: readonly { key: string; value: string }[] = [],
+): { key: string; value: string }[] {
+  const local = replica.graph
     .propertiesOf(replica.page)
     .map((one) => ({ key: one.key, value: one.value }));
+  /*
+   * La equivalencia no puede sembrarse en una réplica de una sola página: el
+   * dominio exige comprobar destinos que aquí no existen. Eso no autoriza a
+   * borrarla de la vista al recomponer bloques y propiedades locales.
+   */
+  const sameAs = titleKey(replica.graph.propertyNames.same_as_page);
+  for (const property of canonical) {
+    if (titleKey(property.key) !== sameAs) continue;
+    if (!local.some((one) => titleKey(one.key) === sameAs)) local.push({ key: property.key, value: property.value });
+  }
+  return local;
 }

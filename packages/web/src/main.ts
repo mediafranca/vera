@@ -1441,7 +1441,7 @@ async function openPage(
   }
   page.blocks = blocksOf(replica);
   page.blockProperties = blockPropertiesOf(replica);
-  page.properties = pagePropertiesOf(replica);
+  page.properties = pagePropertiesOf(replica, page.properties);
   page.visibility = replica.graph.page(replica.page)?.visibility ?? page.visibility;
 
   /*

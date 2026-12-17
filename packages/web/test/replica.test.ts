@@ -240,6 +240,22 @@ describe('aplicar en casa', () => {
     assert.equal(said.kind, 'defer');
   });
 
+  it('conserva la equivalencia canónica al recomponer la página local', () => {
+    const canonical = view({
+      properties: [{ key: 'es lo mismo que', value: 'Página canónica' }],
+    });
+    const replica = seed(canonical);
+    assert.deepEqual(pagePropertiesOf(replica, canonical.properties), [
+      { key: 'es lo mismo que', value: 'Página canónica' },
+    ]);
+    assert.equal(
+      applyLocally(replica, {
+        kind: 'remove_property', page: 'page:1', propertyKey: 'es lo mismo que',
+      }, 'local:remove-equivalence').kind,
+      'defer',
+    );
+  });
+
   it('la visibilidad de la página cambia en la réplica antes de repintar', () => {
     const replica = seed(view());
     const said = applyLocally(
