@@ -50,7 +50,10 @@
 // v17 fija D4 como anillo ego-céntrico y reemplaza el orden por resortes por
 // capas deterministas; controles y geometría deben renovarse juntos.
 // v18 ancla las etiquetas a la ruta evaluada y repliega los abanicos densos.
-const SHELL = 'vera-shell-v18';
+// v19 renueva las instalaciones que conservaron el editor anterior a los
+// dominios tardíos: el servidor ya ofrecía las páginas equivalentes, pero un
+// worker idéntico no instalaba un armazón nuevo en la PWA.
+const SHELL = 'vera-shell-v19';
 const ASSETS = [
   '/',
   '/map-frame.html',
