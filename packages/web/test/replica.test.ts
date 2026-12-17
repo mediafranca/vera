@@ -225,6 +225,21 @@ describe('aplicar en casa', () => {
     assert.deepEqual(pagePropertiesOf(replica), [{ key: 'concepto', value: 'Vera' }]);
   });
 
+  it('difiere la equivalencia porque sólo el corpus sabe si el destino existe', () => {
+    const replica = seed(view());
+    const said = applyLocally(
+      replica,
+      {
+        kind: 'set_property',
+        page: 'page:1',
+        propertyKey: 'es lo mismo que',
+        propertyValue: 'Pontificia Universidad Católica de Valparaíso',
+      },
+      'local:equivalence',
+    );
+    assert.equal(said.kind, 'defer');
+  });
+
   it('la visibilidad de la página cambia en la réplica antes de repintar', () => {
     const replica = seed(view());
     const said = applyLocally(

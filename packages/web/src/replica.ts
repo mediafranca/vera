@@ -19,7 +19,7 @@
 // referencias, cruces, medios. Eso sigue viniendo del servidor y se pone al día
 // aparte, fuera del camino del gesto. Ver `staleAfter`.
 
-import { VeraGraph, type Change } from '@vera/core';
+import { titleKey, VeraGraph, type Change } from '@vera/core';
 import type { BlockView, PageView } from './api.ts';
 
 /** Quién escribe, mientras las personas no se autentiquen ante Vera. */
@@ -222,6 +222,17 @@ function holds(replica: Replica, change: Change): boolean {
       // que es justamente lo que ella no puede representar.
       return graph.block(change.block) !== undefined && change.page === page;
     case 'set_property':
+      /*
+       * La réplica de una página no contiene las demás páginas del corpus.
+       * Por eso no puede decidir si los destinos de una equivalencia existen:
+       * aplicar aquí el dominio completo inventa «needs existing pages» incluso
+       * cuando el autocompletado eligió una página canónica real. Se difiere al
+       * servidor, que sí sostiene el índice entero.
+       */
+      if (titleKey(change.propertyKey) === titleKey(graph.propertyNames.same_as_page)) return false;
+      return change.block !== undefined
+        ? graph.block(change.block) !== undefined
+        : change.page !== undefined && graph.page(change.page) !== undefined;
     case 'remove_property':
       // Cualquier página que esta réplica sostenga, no sólo la abierta: al crear
       // una, la propiedad que dice cuándo nació cuelga de la recién nacida.
