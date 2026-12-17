@@ -316,6 +316,18 @@ describe('redibujar después de escribir', () => {
     );
   });
 
+  it('una equivalencia aceptada vuelve al corpus porque la réplica la difirió', () => {
+    assert.deepEqual(
+      reloadOptionsFor({
+        kind: 'set_property',
+        page: 'page:1',
+        propertyKey: 'es lo mismo que',
+        propertyValue: 'Página canónica',
+      }),
+      { fromCorpus: true },
+    );
+  });
+
   it('una transformación escrita por el servidor vuelve al corpus', () => {
     assert.deepEqual(reloadAfterServerWriting(), { fromCorpus: true });
   });
