@@ -1506,6 +1506,32 @@ async function openPage(
       // identidad canónica anulaba precisamente la recuperación por título.
       if (opening !== thisOpening || workspace.activePage !== page.id || openView === null) return;
       if (!force && sameReadablePage(retained as PageView, canonical)) {
+        /*
+         * Que el texto sea el mismo no significa que la composición retenida
+         * esté completa. Los dominios son lectura derivada y las versiones
+         * anteriores de la PWA guardaron páginas con `domains: {}`. Si sólo se
+         * cambia aquí el rótulo a «actual», esa copia vacía sigue gobernando el
+         * editor y un valor controlado rechaza incluso páginas existentes.
+         *
+         * La entrega legible ya trae los dominios indispensables; se incorporan
+         * sin sustituir texto ni trabajo local. El redibujado espera una
+         * escritura viva igual que el enriquecimiento posterior.
+         */
+        openView.domains = canonical.domains;
+        if (!isAnybody()) void held.keepPage(openView);
+        const finishReadableDerivations = (): void => {
+          if (opening !== thisOpening || workspace.activePage !== canonical.id || openView === null) return;
+          if (hasLiveWritingSurface()) {
+            window.setTimeout(finishReadableDerivations, 500);
+            return;
+          }
+          const viewport = holdTextViewport(text);
+          renderOutliner(text, openView, callbacksFor(openView), null, workspace.focusRoot, isReadOnly(),
+            isAnybody() && corpus?.transparentBlockTraceability === true);
+          showSharedProposalReview(text, openView);
+          restoreTextViewport(text, viewport);
+        };
+        finishReadableDerivations();
         showingKept = false;
         markShowing(text, true, 'current');
         return;
