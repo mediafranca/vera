@@ -11961,7 +11961,24 @@ export function createVeraServer(options: ServerOptions): VeraServer {
             lastEditedAt: graph.lastEditedAt(page.id),
             properties: propertyViewsOf(page.id),
             sharedProposals: pendingSharedProposals,
-            domains: {},
+            /*
+             * La equivalencia se valida contra identidades existentes, de modo
+             * que su selector no puede depender de que una segunda composición
+             * alcance a reemplazar la página que ya se está editando.
+             *
+             * Los demás dominios siguen en el enriquecimiento. Éste cruza antes
+             * porque es parte de la capacidad mínima de escribir correctamente:
+             * una copia retenida antigua o una edición abierta durante el segundo
+             * viaje deben poder reconocer una página existente sin adivinar su
+             * título exacto.
+             */
+            domains: publicAccess
+              ? {}
+              : Object.fromEntries(
+                  domainKeysOf(page.id)
+                    .filter((key) => titleKey(key) === titleKey(graph.propertyNames.same_as_page))
+                    .map((key) => [key, domainOf(key, isReadablePage, page.id)]),
+                ),
             blocks: pageBlocks.map((block) => ({
               stableId: block.stableId,
               parent: block.parent,
