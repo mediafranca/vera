@@ -430,7 +430,9 @@ contract BlockManipulation {
         -- blank separators, indented continuations and common typographic bullets
         -- without consulting an AI model. The edit of the receiving block and
         -- every created block form one atomic batch: a failed paste never leaves
-        -- half a document behind.
+        -- half a document behind. The complete clipboard text enters the local
+        -- draft before that batch is attempted, so a new or temporarily offline
+        -- receiving block never turns a structural failure into an empty paste.
 
     @invariant OneParagraphStillPastesAsText
         -- One paragraph, including soft line breaks, remains text in the current

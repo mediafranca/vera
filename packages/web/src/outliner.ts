@@ -10580,14 +10580,46 @@ function startEditing(
       return;
     }
 
-    const outline = parseOutlineClipboard(event.clipboardData?.getData('text/plain') ?? '');
+    const clipboardText = event.clipboardData?.getData('text/plain') ?? '';
+    const outline = parseOutlineClipboard(clipboardText);
     if (outline === null) return;
     event.preventDefault();
 
+    // El texto aparece primero y la estructuración ocurre después. El bloque
+    // puede ser nuevo y existir todavía sólo en la réplica local: enviar el
+    // lote canónico inmediatamente competiría con su creación y, al haber
+    // cancelado el pegado nativo, dejaría a la persona sin nada. Conservar el
+    // texto completo en el borrador hace que cualquier rechazo sea fail-open.
+    const selectionStart = editor.selectionStart;
+    const selectionEnd = editor.selectionEnd;
+    const head = editor.value.slice(0, selectionStart);
+    const tail = editor.value.slice(selectionEnd);
+    editor.setRangeText(clipboardText, selectionStart, selectionEnd, 'end');
+    session.type(editor.value);
+    preserveDraft();
+    autosize();
+
     void (async () => {
-      const head = editor.value.slice(0, editor.selectionStart);
-      const tail = editor.value.slice(editor.selectionEnd);
       const firstContent = `${head}${outline[0]?.content ?? ''}${tail}`;
+
+      // Una creación local se entrega por la outbox. Esperar brevemente evita
+      // adelantar el lote; si no llega a ser canónica, el texto completo ya
+      // está visible y durable como borrador ordinario.
+      let canonical = false;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        try {
+          await api.history(block.stableId);
+          canonical = true;
+          break;
+        } catch {
+          await new Promise((resolve) => window.setTimeout(resolve, 100));
+        }
+      }
+      if (!canonical) {
+        toast('pegué el texto completo; la separación en bloques esperará a que el bloque se sincronice');
+        return;
+      }
+
       const parentAtDepth: string[] = [block.stableId];
       const nextPosition = new Map<string | null, number>([
         [context.near.parent, context.near.index + 1],
@@ -10618,11 +10650,11 @@ function startEditing(
       }
       const written = await api.submitCanonicalBatch(changes);
       if (written.status === 'rejected') {
-        toast(`no se pudo pegar: ${written.reason}`);
+        toast(`pegué el texto completo, pero no pude separarlo en bloques: ${written.reason}`);
         return;
       }
       callbacks.onReload({ block: lastCreated, at: Number.MAX_SAFE_INTEGER });
-    })().catch(() => toast('no se pudo pegar: sin conexión con el servidor'));
+    })().catch(() => toast('pegué el texto completo; lo separaré en bloques cuando vuelva la conexión'));
   });
 
   editor.addEventListener('dragover', (event) => {
