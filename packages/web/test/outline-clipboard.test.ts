@@ -67,6 +67,45 @@ describe('portapapeles estructural', () => {
     ]);
   });
 
+  it('convierte párrafos y listas del mismo texto en bloques independientes', () => {
+    const source = `Les escribo para que consideren a Casiopea en la planificación del próximo año, y les traigo una propuesta.
+
+Me incomoda tener que plantearlo yo, porque podría leerse como la defensa de algo propio. Lo hago por el cuidado de lo que la wiki sostiene: el registro público en común.
+
+Son tres cosas:
+
+1. **Registro**: el rigor del recorrido, la comprensión del estudio como una continuidad. Es una dimensión formativa fundamental, vinculada con la memoria, la documentación y la capacidad de elaborar un discurso propio.
+2. **Lo público**: el exponerse, como aquello que la escuela se propuso hacer cada diez años y que ahora es permanente. Y es un exponer, no un exhibir, porque muchas veces se llega a la profundidad íntima del decurso que llega a proposición.
+3. **Lo en común**: lo que nos permite participar de algo mayor e incidir horizontalmente, cuidando una forma hecha por todos.
+
+—-`;
+    assert.deepEqual(parseOutlineClipboard(source), [
+      { content: 'Les escribo para que consideren a Casiopea en la planificación del próximo año, y les traigo una propuesta.', depth: 0 },
+      { content: 'Me incomoda tener que plantearlo yo, porque podría leerse como la defensa de algo propio. Lo hago por el cuidado de lo que la wiki sostiene: el registro público en común.', depth: 0 },
+      { content: 'Son tres cosas:', depth: 0 },
+      { content: '**Registro**: el rigor del recorrido, la comprensión del estudio como una continuidad. Es una dimensión formativa fundamental, vinculada con la memoria, la documentación y la capacidad de elaborar un discurso propio.', depth: 0 },
+      { content: '**Lo público**: el exponerse, como aquello que la escuela se propuso hacer cada diez años y que ahora es permanente. Y es un exponer, no un exhibir, porque muchas veces se llega a la profundidad íntima del decurso que llega a proposición.', depth: 0 },
+      { content: '**Lo en común**: lo que nos permite participar de algo mayor e incidir horizontalmente, cuidando una forma hecha por todos.', depth: 0 },
+      { content: '—-', depth: 0 },
+    ]);
+  });
+
+  it('separa párrafos aunque no contengan una lista', () => {
+    assert.deepEqual(parseOutlineClipboard('primer párrafo\n\nsegundo párrafo'), [
+      { content: 'primer párrafo', depth: 0 },
+      { content: 'segundo párrafo', depth: 0 },
+    ]);
+  });
+
+  it('conserva títulos, citas y cercados como unidades propias', () => {
+    assert.deepEqual(parseOutlineClipboard('# Título\nProsa seguida\n\n> una cita\n> continuada\n\n```js\nconst uno = 1;\n```'), [
+      { content: '# Título', depth: 0 },
+      { content: 'Prosa seguida', depth: 0 },
+      { content: '> una cita\n> continuada', depth: 0 },
+      { content: '```js\nconst uno = 1;\n```', depth: 0 },
+    ]);
+  });
+
   it('no confunde texto corriente ni un guion aislado con un outline', () => {
     assert.equal(parseOutlineClipboard('una frase\ncon otra línea'), null);
     assert.equal(parseOutlineClipboard('- un solo guion que pertenece al texto'), null);

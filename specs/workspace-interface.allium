@@ -418,22 +418,24 @@ contract BlockManipulation {
         -- and descendants, makes it a root block there, and places it after the
         -- destination page's existing root blocks.
 
-    @invariant CopyAndPasteRoundTripsAnOutline
+    @invariant CopyAndPastePreservesMarkdownBlocks
         -- Copying one block or a selected range writes portable Markdown whose
         -- indentation represents the visible parent-child structure. Pasting
-        -- that Markdown into Vera creates one block per item and reconstructs
-        -- the same relative hierarchy and order; descendant bullets never
-        -- become literal hyphen-prefixed lines inside one large block. The
-        -- parser is mechanical: it accepts tabs, ordinary two- or four-space
-        -- Markdown indentation, blank separators, indented continuations and
-        -- common typographic bullets without consulting an AI model. The edit
-        -- of the receiving block and every created descendant form one atomic
-        -- batch: a failed paste never leaves half an outline behind.
+        -- structured text into Vera creates one block per semantic Markdown
+        -- unit: each blank-separated paragraph, list item, heading, quotation
+        -- or fenced source. List indentation reconstructs the same relative
+        -- hierarchy and order; descendant bullets never become literal
+        -- hyphen-prefixed lines inside one large block. The parser is mechanical:
+        -- it accepts tabs, ordinary two- or four-space Markdown indentation,
+        -- blank separators, indented continuations and common typographic bullets
+        -- without consulting an AI model. The edit of the receiving block and
+        -- every created block form one atomic batch: a failed paste never leaves
+        -- half a document behind.
 
-    @invariant PlainTextStillPastesAsText
-        -- Text that does not unambiguously describe an outline remains the text
-        -- of the current block. Structural paste is recognised from structure,
-        -- not guessed from every hyphen or indented paragraph in ordinary prose.
+    @invariant OneParagraphStillPastesAsText
+        -- One paragraph, including soft line breaks, remains text in the current
+        -- block. Structural paste begins only when the clipboard contains more
+        -- than one Markdown unit, not from every hyphen or wrapped prose line.
 
     @invariant OnlyEmptyBlocksAreDiscarded
         -- Discarding by emptying removes a block only when its content is empty.
