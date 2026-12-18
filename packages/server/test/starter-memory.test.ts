@@ -156,6 +156,12 @@ describe('memoria inicial distribuida', () => {
     );
     const properties = readPropertyDeclarations(declared('VERA: Propiedades'));
     const objects = readObjectDeclarations(declared('VERA: Objetos'));
+    assert.ok(properties.every((property) => property.labels.es !== undefined));
+    assert.ok(properties.every((property) => property.labels.en !== undefined));
+    assert.deepEqual(properties.find((one) => one.name === 'es lo mismo que')?.labels, {
+      es: 'es lo mismo que',
+      en: 'same as',
+    });
     assert.deepEqual(properties.find((one) => one.name === 'tema')?.range, []);
     const language = properties.find((one) => one.name === 'idioma');
     assert.equal(language?.field, 'una de');
@@ -262,6 +268,24 @@ describe('memoria inicial distribuida', () => {
     });
     assert.equal(historicProperties.status, 'applied');
     if (historicProperties.status === 'applied') recordOperation(store, graph, historicProperties.operation);
+    const historicAuthor = graph.submitOperation({
+      originId: 'import:historic-author-property', participant: owner.id, channel: 'import',
+      change: {
+        kind: 'create_block', stableId: 'block:historic-author-property',
+        page: 'page:historic-properties', parent: null, position: 0, content: 'autor',
+      },
+    });
+    assert.equal(historicAuthor.status, 'applied');
+    if (historicAuthor.status === 'applied') recordOperation(store, graph, historicAuthor.operation);
+    const historicAuthorLabel = graph.submitOperation({
+      originId: 'import:historic-author-label', participant: owner.id, channel: 'import',
+      change: {
+        kind: 'set_property', block: 'block:historic-author-property',
+        propertyKey: 'label en', propertyValue: 'writer',
+      },
+    });
+    assert.equal(historicAuthorLabel.status, 'applied');
+    if (historicAuthorLabel.status === 'applied') recordOperation(store, graph, historicAuthorLabel.operation);
     store.close();
 
     const report = initializeStarterMemory({ databasePath, owner });
@@ -281,6 +305,14 @@ describe('memoria inicial distribuida', () => {
     assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.field, 'enlace');
     assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.role, 'same_as_page');
     assert.equal(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.many, true);
+    assert.deepEqual(historicDeclarations.find((one) => one.name === 'es lo mismo que')?.labels, {
+      es: 'es lo mismo que',
+      en: 'same as',
+    });
+    assert.deepEqual(historicDeclarations.find((one) => one.name === 'autor')?.labels, {
+      en: 'writer',
+      es: 'autor',
+    });
     assert.ok(upgraded.pageTitled('Formateo de página'));
     assert.ok(upgraded.pageTitled('VERA: Diagnóstico'));
     assert.equal(upgraded.pageTitled('VERA — Primeros pasos'), undefined);

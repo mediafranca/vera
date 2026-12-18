@@ -14,7 +14,7 @@ import {
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
 
-export const STARTER_MEMORY_VERSION = 10;
+export const STARTER_MEMORY_VERSION = 11;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -124,6 +124,57 @@ function migrateSameAsPageRole(
   return { applied: 1, duplicates: 0 };
 }
 
+/**
+ * Añade el piso bilingüe a declaraciones ya existentes sin cambiar su nombre
+ * canónico ni reemplazar rótulos que la biblioteca haya elegido.
+ *
+ * Las instalaciones históricas pueden conservar IDs importados, por eso se
+ * reconoce primero el bloque estable de la distribución y luego el nombre
+ * vigente en español. Una declaración renombrada localmente queda intacta.
+ */
+function migrateStarterPropertyLabels(
+  store: ReturnType<typeof openStore>,
+  graph: VeraGraph,
+): { applied: number; duplicates: number } {
+  const page = graph.pageTitled('VERA: Propiedades');
+  if (page === undefined) return { applied: 0, duplicates: 0 };
+  const declarations = graph.blocksOf(page.id);
+  let applied = 0;
+  let duplicates = 0;
+  for (const definition of STARTER_PROPERTY_DEFINITIONS) {
+    const declaration = declarations.find((block) =>
+      block.stableId === `block:starter-property-${definition.id}`
+    ) ?? declarations.find((block) => titleKey(block.content) === titleKey(definition.name));
+    if (declaration === undefined) continue;
+    const properties = graph.propertiesOf(declaration.stableId);
+    for (const [language, label] of Object.entries(definition.labels)) {
+      const present = properties.some((property) => {
+        const matched = /^(?:rótulo|rotulo|label)\s+(.+)$/iu.exec(property.key.trim());
+        return matched?.[1]?.trim().toLocaleLowerCase() === language;
+      });
+      if (present) continue;
+      const propertyKey = language === 'en' ? 'label en' : `rótulo ${language}`;
+      const outcome = graph.submitOperation({
+        originId: `starter-memory:v11:property-${definition.id}:label-${language}`,
+        participant: DISTRIBUTION_PARTICIPANT,
+        channel: 'agent_generation',
+        change: {
+          kind: 'set_property', block: declaration.stableId,
+          propertyKey, propertyValue: label,
+        },
+      });
+      if (outcome.status === 'rejected') {
+        throw new Error(`no se pudo añadir ${propertyKey} a ${definition.name}: ${outcome.reason}`);
+      }
+      if (outcome.status === 'applied') {
+        recordOperation(store, graph, outcome.operation);
+        applied += 1;
+      } else duplicates += 1;
+    }
+  }
+  return { applied, duplicates };
+}
+
 const page = (id: string, title: string): StarterChange => ({
   id: `page:${id}`,
   change: { kind: 'create_page', stableId: `page:starter-${id}`, title, visibility: 'private' },
@@ -182,6 +233,8 @@ const GOVERNANCE_STARTER_CHANGES: readonly StarterChange[] = [
     const id = `property-${definition.id}`;
     return [
       { ...block('properties', id, index + 2, definition.name), version: 2 },
+      blockProperty(id, 'rótulo es', definition.labels.es),
+      blockProperty(id, 'label en', definition.labels.en),
       ...(definition.subject === undefined ? [] : [blockProperty(id, 'sujeto', definition.subject)]),
       ...(definition.field === undefined ? [] : [blockProperty(id, 'campo', definition.field)]),
       ...(definition.input === undefined ? [] : [blockProperty(id, 'entrada', definition.input)]),
@@ -568,6 +621,9 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
     const redirectionMigration = migrateSameAsPageRole(store, graph);
     applied += redirectionMigration.applied;
     duplicates += redirectionMigration.duplicates;
+    const labelMigration = migrateStarterPropertyLabels(store, graph);
+    applied += labelMigration.applied;
+    duplicates += labelMigration.duplicates;
 
     if (newGraph) {
       const librarian = activeOwnerLibrarian(store);
