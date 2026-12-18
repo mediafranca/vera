@@ -45,7 +45,7 @@ describe('Vera Conecta dentro de Desktop', () => {
         ? Response.json({ codigo: 'una-vez' }, { status: 201 })
         : Response.json({ id_publico: 'instalacion-1', secreto_de_enlace: 'secreto' }, { status: 201 });
     }) as typeof fetch;
-    let socket: FakeSocket | null = null;
+    let socket = null as FakeSocket | null;
     globalThis.WebSocket = class {
       constructor(url: string | URL) {
         socket = new FakeSocket(String(url));
@@ -88,7 +88,7 @@ describe('Vera Conecta dentro de Desktop', () => {
     store.state = {
       relayUrl: 'https://conecta.example', installationId: 'instalacion-1', linkSecret: 'secreto-enlace', credentials: {},
     };
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, init });
@@ -133,7 +133,7 @@ describe('Vera Conecta dentro de Desktop', () => {
       relayUrl: 'https://conecta.example', installationId: 'instalacion-1',
       linkSecret: 'secreto-enlace', credentials: {},
     };
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(input), init });
       if (init?.method === 'POST') return Response.json({ estado: 'aprobada' });
@@ -160,7 +160,7 @@ describe('Vera Conecta dentro de Desktop', () => {
     store.state = {
       relayUrl: 'https://conecta.example', installationId: 'i', linkSecret: 's', credentials: {},
     };
-    let socket: FakeSocket | null = null;
+    let socket = null as FakeSocket | null;
     globalThis.WebSocket = class {
       constructor(url: string | URL) {
         socket = new FakeSocket(String(url));

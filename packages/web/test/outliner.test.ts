@@ -57,7 +57,7 @@ describe('vocabularios de propiedades', () => {
   });
 
   it('limita a doce respuestas la cola de un vocabulario inferido', () => {
-    const offered = Array.from({ length: 17 }, (_, index) => ({
+    const offered: { value: string; uses: number; declared?: boolean }[] = Array.from({ length: 17 }, (_, index) => ({
       value: `Uso ${index + 1}`,
       uses: 17 - index,
     }));
@@ -376,7 +376,7 @@ describe('menú encadenado', () => {
     const order: string[] = [];
     invokeMenuAction(
       { stopPropagation: () => order.push('stop') },
-      { run: () => order.push('run') },
+      { run: () => { order.push('run'); } },
     );
     assert.deepEqual(order, ['stop', 'run']);
   });
@@ -389,7 +389,7 @@ describe('videos de YouTube', () => {
       'YouTube no ofrece subtítulos publicados ni automáticos para este video',
     );
     assert.equal(unavailableTranscriptReason([{
-      source: 'published', language: 'es', label: 'Español', translated: false,
+      source: 'published', language: 'es', label: 'Español', translated: false, originalLanguage: null,
     }]), null);
   });
 
@@ -749,7 +749,8 @@ describe('buscar la página a la que se mueve un bloque', () => {
 });
 
 describe('buildNeighbourhoods', () => {
-  const nodo = (id: string, children: ReturnType<typeof nodo>[] = []) => ({
+  interface Nodo { block: { stableId: string; parent: null; position: number; content: string }; children: Nodo[] }
+  const nodo = (id: string, children: Nodo[] = []): Nodo => ({
     block: { stableId: id, parent: null, position: 0, content: id },
     children,
   });
@@ -797,5 +798,14 @@ describe('buildNeighbourhoods', () => {
     assert.equal(near.get('a')?.hasChildren, true);
     assert.equal(near.get('b')?.hasChildren, false);
     assert.equal(near.get('b')?.previousVisible?.hasChildren, false);
+  });
+});
+
+describe('bloque de proceso', () => {
+  it('no interpola en marcado la presentación que viene del contenido del bloque', () => {
+    // `nombre` y `familia` los escribe quien escribió el bloque; como HTML serían una inyección.
+    const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /innerHTML\s*\+?=[^;]*\$\{presentation\./);
+    assert.match(source, /textContent = presentation\.name/);
   });
 });

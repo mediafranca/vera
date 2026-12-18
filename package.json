@@ -26,7 +26,7 @@
     "upstream:check": "node scripts/check-upstream.mjs --fetch",
     "preflight": "npm run upstream:check && npm run traceability:check",
     "test": "bash scripts/check-specs.test.sh && node --test scripts/context-baseline.test.mjs \"packages/*/test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p packages/web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p packages/web && tsc --noEmit -p packages/web/test",
     "security:mcp": "node scripts/check-mcp-security.mjs",
     "build": "npm run build --workspace @vera/web",
     "build:desktop": "npm run build:desktop --workspace @vera/web && node scripts/build-desktop.mjs",
@@ -68,7 +68,7 @@
     "electron": "^44.1.1",
     "electron-builder": "27.0.0-alpha.17",
     "esbuild": "^0.28.2",
-    "fast-check": "^4.1.1",
+    "fast-check": "^5.0.1",
     "typescript": "^5.9.0"
   },
   "build": {

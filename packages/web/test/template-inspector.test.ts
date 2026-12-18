@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 
 const ontology: OntologyView = {
   properties: [
-    { block: 'p:tipo', name: 'tipo', labels: { es: 'tipo', en: 'type' }, labelKeys: {}, field: 'una de', many: false, role: 'kind', subject: 'página', values: [], global: true, says: null, uses: 2 },
-    { block: 'p:concepto', name: 'concepto', labels: { es: 'concepto', en: 'topic' }, labelKeys: {}, field: 'enlace', many: true, role: null, subject: 'página', values: [], global: true, says: null, uses: 2 },
-    { block: 'p:url', name: 'url', labels: { es: 'url', en: 'website' }, labelKeys: {}, field: 'texto', many: false, role: null, subject: 'página', values: [], global: false, says: null, uses: 1 },
+    { block: 'p:tipo', name: 'tipo', labels: { es: 'tipo', en: 'type' }, labelKeys: {}, field: 'una de', input: null, range: [], many: false, role: 'kind', subject: 'página', values: [], global: true, says: null, uses: 2 },
+    { block: 'p:concepto', name: 'concepto', labels: { es: 'concepto', en: 'topic' }, labelKeys: {}, field: 'enlace', input: null, range: [], many: true, role: null, subject: 'página', values: [], global: true, says: null, uses: 2 },
+    { block: 'p:url', name: 'url', labels: { es: 'url', en: 'website' }, labelKeys: {}, field: 'texto', input: null, range: [], many: false, role: null, subject: 'página', values: [], global: false, says: null, uses: 1 },
   ],
   objects: [{ block: 'o:org', name: 'Organización', labels: { es: 'Organización', en: 'Organization' }, labelKeys: {}, properties: ['url'], carrier: 'página', composition: null, stageProperty: null, capability: null, role: null, says: null }],
   relations: [{ block: 'r:part', name: 'forma parte de', labels: { es: 'forma parte de' }, labelKeys: {}, inverse: 'comprende', domain: ['Organización'], range: ['Organización'], symmetric: false, transitive: false, status: 'aprobada', function: 'descriptiva', scope: 'directo', inheritedThrough: null, verifiedBy: null, says: null, external: [] }],
@@ -55,7 +55,7 @@ describe('inspector de plantilla', () => {
 
   it('deriva fecha sólo desde el título canónico de una bitácora', () => {
     const date: OntologyView['properties'][number] = {
-      block: 'p:fecha', name: 'fecha', labels: { es: 'fecha' }, labelKeys: {}, field: 'fecha',
+      block: 'p:fecha', name: 'fecha', labels: { es: 'fecha' }, labelKeys: {}, field: 'fecha', input: null, range: [],
       many: false, role: null, subject: 'página', values: [], global: false, says: null, uses: 1,
     };
     assert.deepEqual(

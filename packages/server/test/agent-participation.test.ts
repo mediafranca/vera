@@ -333,6 +333,40 @@ describe('credenciales', () => {
   });
 });
 
+describe('preferencias visuales por identidad', () => {
+  it('cada participante recupera sus propias elecciones en cualquier cliente', async () => {
+    const agent = 'participant:visual-agent';
+    const admitted = await call('/agents', {
+      method: 'POST',
+      body: { id: agent, name: 'Agente visual' },
+    });
+    assert.equal(admitted.status, 201, JSON.stringify(admitted.json));
+    const issued = await call('/agents/credentials', {
+      method: 'POST',
+      body: { participant: agent, scopes: ['read'], label: 'preferencias' },
+    });
+    const secret = issued.json['secret'] as string;
+
+    const ownerSaved = await call('/workspace', {
+      method: 'PUT',
+      body: { graphJournals: false, frontMatterOpen: true },
+    });
+    assert.equal(ownerSaved.status, 200, JSON.stringify(ownerSaved.json));
+    const agentSaved = await call('/workspace', {
+      method: 'PUT', secret,
+      body: { graphJournals: true, frontMatterOpen: false },
+    });
+    assert.equal(agentSaved.status, 200, JSON.stringify(agentSaved.json));
+
+    const ownerWorkspace = await call('/workspace');
+    const agentWorkspace = await call('/workspace', { secret });
+    assert.equal(ownerWorkspace.json['graphJournals'], false);
+    assert.equal(ownerWorkspace.json['frontMatterOpen'], true);
+    assert.equal(agentWorkspace.json['graphJournals'], true);
+    assert.equal(agentWorkspace.json['frontMatterOpen'], false);
+  });
+});
+
 describe('la identidad sale de la credencial', () => {
   let secret: string;
 

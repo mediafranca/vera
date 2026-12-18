@@ -43,6 +43,7 @@ import { createOutbox, durableOrNot, inOrder, type Outbox } from './outbox.ts';
 import { editBlockExternally, editPageExternally } from './external-editing-dialog.ts';
 import {
   allowEmbedsFrom,
+  applyFrontMatterMode,
   externalDestination,
   focusAfterChange,
   foldsWhileRevealing,
@@ -450,8 +451,22 @@ function reconcilePresentation(forceApply = false): void {
     workspace.layout = session.layout();
     workspace.graphView = isAnybody() ? session.publicGraphView() : session.graphView();
     workspace.divider = session.divider();
+    workspace.depth = session.reach();
+    workspace.graphJournals = session.graphJournals();
+    workspace.graphAutoRotate = session.graphAutoRotate();
     applyTokens(tokens, workspace.scheme);
+    applyFrontMatterMode(document, session.frontMatterOpen());
     applyLayout();
+    showGraphReach();
+    const journalSwitch = document.querySelector<HTMLInputElement>('#map-journals');
+    if (journalSwitch !== null) journalSwitch.checked = workspace.graphJournals;
+    const autoRotateSwitch = document.querySelector<HTMLInputElement>('#map-auto-rotate');
+    if (autoRotateSwitch !== null) {
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      autoRotateSwitch.checked = !reducedMotion && workspace.graphAutoRotate;
+      setGraph3DAutoRotate(!reducedMotion && workspace.graphAutoRotate);
+    }
+    void refreshGraph();
   });
 }
 

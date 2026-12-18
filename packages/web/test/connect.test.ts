@@ -25,6 +25,7 @@ const connect = (overrides: Partial<MCPConnect> = {}): MCPConnect => ({
   cwd: '/home/quien/vera',
   url: 'http://127.0.0.1:4173',
   reachableAt: 'https://vera.una-tailnet.ts.net',
+  publicMcp: null,
   node: 'v24.18.0',
   login: 'quien@maquina',
   remoteCredential: null,

@@ -4653,7 +4653,7 @@ export function isFencedCodeContent(source: string): boolean {
 /**
  * Aplica el modo de metadatos a todas las páginas contenidas en una superficie.
  *
- * La elección vive en el cliente, no en cada página. Una lectura continua puede
+ * La elección vive en el participante, no en cada página. Una lectura continua puede
  * tener varios encabezados montados a la vez: todos deben responder al mismo
  * gesto para que «con metadatos» y «sin metadatos» sean modos de la vista.
  */
@@ -5704,12 +5704,31 @@ export function renderOutliner(
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = property.value;
-      link.title = 'abrir fuera de Vera · doble clic para editar';
+      link.title = 'abrir fuera de Vera';
       link.addEventListener('dblclick', (event) => {
         event.preventDefault();
         editValue();
       });
-      value.append(link);
+
+      /*
+       * Una dirección sigue siendo enlace y sigue siendo respuesta editable.
+       *
+       * El doble clic sirve con ratón, pero no es un control descubrible ni un
+       * gesto disponible en pantalla táctil o por teclado. La edición explícita
+       * mantiene separados los dos actos: la dirección abre su destino y el
+       * lápiz cambia lo que la página tiene escrito.
+       */
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'property-edit';
+      edit.innerHTML = icon('edit-2');
+      edit.setAttribute('aria-label', `editar ${property.key}`);
+      edit.title = `editar ${property.key}`;
+      edit.addEventListener('click', (event) => {
+        event.stopPropagation();
+        editInPlace(value, property.value, `valor de ${property.key}`, answer);
+      });
+      value.append(link, edit);
     } else {
 
     /*
@@ -6478,7 +6497,10 @@ export function renderOutliner(
     const presentation = presentationOf(invocation);
     const pictos = invocation.definition === 'pictos/frase-visual';
     const pictosStep = invocation.definition.startsWith('pictos/') && !pictos;
-    identity.innerHTML = `<span class="process-mark" aria-hidden="true">λ</span><span><small>/proceso · ${presentation.family}</small><strong>${presentation.name}</strong></span>`;
+    // Nombre y familia vienen del contenido del bloque: entran como texto, nunca como marcado.
+    identity.innerHTML = '<span class="process-mark" aria-hidden="true">λ</span><span><small></small><strong></strong></span>';
+    identity.querySelector('small')!.textContent = `/proceso · ${presentation.family}`;
+    identity.querySelector('strong')!.textContent = presentation.name;
     const inputLabel = document.createElement('span');
     inputLabel.className = 'process-input';
     inputLabel.textContent = input === undefined

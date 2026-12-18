@@ -157,6 +157,9 @@ if (app.isPackaged) {
 
 let running: { close(): Promise<void> } | null = null;
 let window: BrowserWindow | null = null;
+// Electron no acepta `undefined` como ventana: sin ventana, el diálogo va suelto.
+const showMessage = (options: Electron.MessageBoxOptions) =>
+  window === null ? dialog.showMessageBox(options) : dialog.showMessageBox(window, options);
 let updateTimer: NodeJS.Timeout | null = null;
 let installDownloadedUpdate: (() => void) | null = null;
 let installOnQuit = false;
@@ -225,14 +228,14 @@ async function showDesktopUpdateDialog(): Promise<void> {
   try {
     const result = await checkLatestDesktopRelease();
     if (!result.updateAvailable) {
-      await dialog.showMessageBox(window ?? undefined, {
+      await showMessage({
         type: 'info', title: 'Vera está al día',
         message: `Vera ${result.currentVersion} es la última versión estable.`,
         buttons: ['Entendido'], noLink: true,
       });
       return;
     }
-    const choice = await dialog.showMessageBox(window ?? undefined, {
+    const choice = await showMessage({
       type: 'info', title: 'Actualización disponible',
       message: `Vera ${result.latestVersion} está disponible.`,
       detail: 'La memoria está separada del programa y no será reemplazada al actualizar.',
@@ -240,7 +243,7 @@ async function showDesktopUpdateDialog(): Promise<void> {
     });
     if (choice.response === 0) await shell.openExternal(result.releaseUrl);
   } catch (error) {
-    await dialog.showMessageBox(window ?? undefined, {
+    await showMessage({
       type: 'warning', title: 'No se pudo buscar la actualización',
       message: 'Vera no pudo consultar la última release estable.',
       detail: error instanceof Error ? error.message : 'Error desconocido',
@@ -659,7 +662,7 @@ async function enableAutomaticUpdates(): Promise<void> {
     console.error('No se pudo actualizar VERA:', error);
     if (downloadingUpdate) {
       downloadingUpdate = false;
-      void dialog.showMessageBox(window ?? undefined, {
+      void showMessage({
         type: 'warning',
         title: 'La actualización no se descargó',
         message: 'Vera sigue funcionando con la versión instalada.',
@@ -673,7 +676,7 @@ async function enableAutomaticUpdates(): Promise<void> {
     window?.setProgressBar(Math.max(0, Math.min(1, percent / 100)));
   });
   autoUpdater.on('update-available', async ({ version }) => {
-    const choice = await dialog.showMessageBox(window ?? undefined, {
+    const choice = await showMessage({
       type: 'info',
       title: 'Actualización disponible',
       message: `Vera ${version} está disponible`,
@@ -697,7 +700,7 @@ async function enableAutomaticUpdates(): Promise<void> {
     downloadingUpdate = false;
     window?.setProgressBar(-1);
     installDownloadedUpdate = () => autoUpdater.quitAndInstall(false, true);
-    const choice = await dialog.showMessageBox(window ?? undefined, {
+    const choice = await showMessage({
       type: 'info',
       title: 'Actualización preparada',
       message: `Vera ${version} está lista para instalarse`,
@@ -760,7 +763,7 @@ async function handleVeraLink(raw: string): Promise<void> {
   const requestId = url.searchParams.get('request');
   if (requestId === null || !/^[A-Za-z0-9_-]{32,128}$/.test(requestId)) return;
   if (!databaseExists()) {
-    await dialog.showMessageBox(window ?? undefined, {
+    await showMessage({
       type: 'warning', title: 'VERA todavía no está preparada',
       message: 'Termina la instalación de VERA antes de autorizar una aplicación.',
     });
@@ -770,7 +773,7 @@ async function handleVeraLink(raw: string): Promise<void> {
   window?.show();
   window?.focus();
   if (conecta === null || conecta.status().installationId === null) {
-    await dialog.showMessageBox(window ?? undefined, {
+    await showMessage({
       type: 'warning', title: 'Activa VERA Conecta',
       message: 'Activa VERA Conecta en Conexiones y vuelve a intentarlo.',
     });
@@ -782,7 +785,7 @@ async function handleVeraLink(raw: string): Promise<void> {
       scope === 'read' ? 'leer tu biblioteca' : scope === 'write' ? 'escribir con identidad y procedencia'
         : scope === 'delete' ? 'descartar contenido autorizado' : scope
     ).join('\n• ');
-    const choice = await dialog.showMessageBox(window ?? undefined, {
+    const choice = await showMessage({
       type: 'question',
       title: 'Autorizar acceso a VERA',
       message: `${pending.label} solicita acceso a esta VERA`,
@@ -795,7 +798,7 @@ async function handleVeraLink(raw: string): Promise<void> {
     if (choice.response === 2) return;
     await conecta.decideOAuth(requestId, choice.response === 0 ? 'aprobar' : 'denegar');
   } catch (error) {
-    await dialog.showMessageBox(window ?? undefined, {
+    await showMessage({
       type: 'error', title: 'No pudimos autorizar la aplicación',
       message: error instanceof Error ? error.message : String(error),
     });
@@ -929,9 +932,7 @@ ipcMain.handle('vera:initialize', async (_event, rawInput: unknown) => {
 
 ipcMain.handle('vera:system-name', () => userInfo().username);
 ipcMain.handle('vera:setup-capabilities', async () => {
-  const existingVoice = await transcriberDiagnosis({
-    model: process.platform === 'win32' ? 'small' : undefined,
-  });
+  const existingVoice = await transcriberDiagnosis(process.platform === 'win32' ? { model: 'small' } : {});
   return {
     secureStorage: secureSecretStorageAvailable(),
     localVoiceInstaller: process.platform !== 'win32' && existsSync(join(voiceSetupRoot, 'setup-local-voice.sh')),

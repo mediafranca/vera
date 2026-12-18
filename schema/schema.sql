@@ -1324,6 +1324,14 @@ CREATE TABLE IF NOT EXISTS workspaces (
     -- cantidad de nodos: la pregunta es «qué tan lejos de aquí», que es un hecho
     -- del grafo y no de la pantalla.
     graph_reach             INTEGER,
+    -- Preferencias visuales estables del participante. La cámara, el zoom y
+    -- los paneles transitorios no viven aquí: describen una sesión concreta.
+    front_matter_open       INTEGER NOT NULL DEFAULT 0
+                                CHECK (front_matter_open IN (0, 1)),
+    graph_journals          INTEGER NOT NULL DEFAULT 0
+                                CHECK (graph_journals IN (0, 1)),
+    graph_auto_rotate       INTEGER NOT NULL DEFAULT 0
+                                CHECK (graph_auto_rotate IN (0, 1)),
     PRIMARY KEY (participant_id, graph_id)
 ) STRICT;
 

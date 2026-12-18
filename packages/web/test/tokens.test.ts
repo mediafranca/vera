@@ -28,6 +28,7 @@ import {
 } from '../src/tokens.ts';
 
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 
@@ -39,7 +40,34 @@ class MemoryStorage {
 }
 
 const previous = globalThis.localStorage;
-afterEach(() => { globalThis.localStorage = previous; });
+const previousFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.localStorage = previous;
+  globalThis.fetch = previousFetch;
+});
+
+describe('preferencias visuales entre aparatos', () => {
+  it('adopta todas las elecciones estables recordadas para el participante', async () => {
+    const storage = new MemoryStorage();
+    globalThis.localStorage = storage as unknown as Storage;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      layout: 'graph_only', dividerPosition: 0.7, graphView: 'graph_3d',
+      colourScheme: 'dark', designTokens: null, graphReach: 3,
+      frontMatterOpen: true, graphJournals: true,
+      graphAutoRotate: true,
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+    assert.equal(await syncPresentation(), true);
+    assert.equal(session.layout(), 'graph_only');
+    assert.equal(session.divider(), 0.7);
+    assert.equal(session.graphView(), 'graph_3d');
+    assert.equal(session.scheme(), 'dark');
+    assert.equal(session.reach(), 3);
+    assert.equal(session.frontMatterOpen(), true);
+    assert.equal(session.graphJournals(), true);
+    assert.equal(session.graphAutoRotate(), true);
+  });
+});
 
 describe('vista del mapa publicado', () => {
   it('reconcilia la biblioteca pública después de conocer la autoridad anybody', () => {
@@ -101,6 +129,14 @@ describe('despliegue del front matter', () => {
   it('parte las direcciones largas sin añadir desplazamiento horizontal', () => {
     assert.match(styles, /\.property-external\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere[^}]*word-break:\s*break-word/s);
     assert.match(styles, /\.property-value:has\(\.property-external\)\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/s);
+  });
+
+  it('separa abrir una dirección de editar el valor escrito', () => {
+    const external = outliner.match(/if \(external !== null\) \{([\s\S]*?)\n    \} else \{/)?.[1] ?? '';
+    assert.match(external, /link\.title = 'abrir fuera de Vera'/);
+    assert.match(external, /edit\.className = 'property-edit'/);
+    assert.match(external, /edit\.setAttribute\('aria-label', `editar \$\{property\.key\}`\)/);
+    assert.match(external, /value\.append\(link, edit\)/);
   });
 });
 

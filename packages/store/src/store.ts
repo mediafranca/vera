@@ -1833,6 +1833,9 @@ export interface Workspace {
   designTokens: string | null;
   /** Cuántos saltos alcanza el mapa desde la página en foco. */
   graphReach: number;
+  frontMatterOpen: boolean;
+  graphJournals: boolean;
+  graphAutoRotate: boolean;
 }
 
 interface WorkspaceRow {
@@ -1842,6 +1845,9 @@ interface WorkspaceRow {
   colour_scheme: Workspace['colourScheme'];
   design_tokens: string | null;
   graph_reach: number | null;
+  front_matter_open: number;
+  graph_journals: number;
+  graph_auto_rotate: number;
 }
 
 /** Lo recordado de este participante, o los valores de partida si no hay nada. */
@@ -1859,6 +1865,9 @@ export function workspaceOf(store: Store, participant: string): Workspace {
       colourScheme: 'dark',
       designTokens: null,
       graphReach: 2,
+      frontMatterOpen: false,
+      graphJournals: false,
+      graphAutoRotate: false,
     };
   }
   return {
@@ -1868,6 +1877,9 @@ export function workspaceOf(store: Store, participant: string): Workspace {
     colourScheme: row.colour_scheme,
     designTokens: row.design_tokens,
     graphReach: row.graph_reach ?? 2,
+    frontMatterOpen: row.front_matter_open === 1,
+    graphJournals: row.graph_journals === 1,
+    graphAutoRotate: row.graph_auto_rotate === 1,
   };
 }
 
@@ -1889,15 +1901,19 @@ export function saveWorkspace(
     .prepare(
       `INSERT INTO workspaces (
          participant_id, graph_id, layout, split_divider_position, graph_view,
-         colour_scheme, design_tokens, graph_reach
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         colour_scheme, design_tokens, graph_reach, front_matter_open,
+         graph_journals, graph_auto_rotate
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (participant_id, graph_id) DO UPDATE SET
          layout = excluded.layout,
          split_divider_position = excluded.split_divider_position,
          graph_view = excluded.graph_view,
          colour_scheme = excluded.colour_scheme,
          design_tokens = excluded.design_tokens,
-         graph_reach = excluded.graph_reach`,
+         graph_reach = excluded.graph_reach,
+         front_matter_open = excluded.front_matter_open,
+         graph_journals = excluded.graph_journals,
+         graph_auto_rotate = excluded.graph_auto_rotate`,
     )
     .run(
       participant,
@@ -1908,6 +1924,9 @@ export function saveWorkspace(
       next.colourScheme,
       next.designTokens,
       next.graphReach,
+      next.frontMatterOpen ? 1 : 0,
+      next.graphJournals ? 1 : 0,
+      next.graphAutoRotate ? 1 : 0,
     );
   return next;
 }

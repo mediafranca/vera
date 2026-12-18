@@ -24,6 +24,8 @@ import {
   saveSite,
   searchPageSummaries,
   searchStore,
+  saveWorkspace,
+  workspaceOf,
 } from '../src/store.ts';
 
 const OWNER = 'participant:herbert';
@@ -49,6 +51,34 @@ function freshStore() {
   };
   return { store, graph, write };
 }
+
+describe('preferencias visuales por participante', () => {
+  it('conserva elecciones estables separadas para cada participante', () => {
+    const { store } = freshStore();
+    const cotito = 'participant:cotito';
+    saveParticipant(store, { id: cotito, name: 'Cotito', kind: 'agent' });
+
+    saveWorkspace(store, OWNER, {
+      frontMatterOpen: true,
+      graphJournals: true,
+      graphAutoRotate: true,
+    });
+
+    assert.deepEqual(workspaceOf(store, OWNER), {
+      layout: 'split', dividerPosition: 0.5, graphView: 'graph_2d',
+      colourScheme: 'dark', designTokens: null, graphReach: 2,
+      frontMatterOpen: true, graphJournals: true,
+      graphAutoRotate: true,
+    });
+    assert.deepEqual(workspaceOf(store, cotito), {
+      layout: 'split', dividerPosition: 0.5, graphView: 'graph_2d',
+      colourScheme: 'dark', designTokens: null, graphReach: 2,
+      frontMatterOpen: false, graphJournals: false,
+      graphAutoRotate: false,
+    });
+    store.close();
+  });
+});
 
 const count = (store: ReturnType<typeof openStore>, table: string): number =>
   (store.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n;

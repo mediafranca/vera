@@ -72,7 +72,7 @@ describe('resolver una edición local cuya página fue borrada', () => {
 
   it('envía el linaje de cada operación en el lote canónico', async () => {
     const previousFetch = globalThis.fetch;
-    let body: Record<string, unknown> | null = null;
+    let body = null as Record<string, unknown> | null;
     globalThis.fetch = async (_input, init) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return new Response(JSON.stringify({ status: 'applied', operations: [] }), {

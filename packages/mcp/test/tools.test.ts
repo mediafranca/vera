@@ -292,8 +292,9 @@ describe('escribir por lote', () => {
     assert.ok(tool !== undefined);
     const said = await tool.run({ origen: 'claude:lote:1', cambios: changes }, ask, undefined, batch);
     assert.deepEqual(calls, [{ origin: 'claude:lote:1', changes }]);
-    assert.match(said, /2 cambios/);
-    assert.match(said, /80–81/);
+    const text = typeof said === 'string' ? said : said.text;
+    assert.match(text, /2 cambios/);
+    assert.match(text, /80–81/);
   });
 });
 
@@ -341,7 +342,7 @@ describe('descartar', () => {
     const calls: {
       origin: string;
       changes: readonly Record<string, unknown>[];
-      ifRevisions?: Readonly<Record<string, string>>;
+      ifRevisions: Readonly<Record<string, string>> | undefined;
     }[] = [];
     const batch: WriteBatch = async (origin, changes, ifRevisions) => {
       calls.push({ origin, changes, ifRevisions });
@@ -437,7 +438,7 @@ describe('consultar', () => {
         nextCursor: 2,
         more: 1,
         pages: [{ id: 'page:1', title: 'Uno' }, { id: 'page:2', title: 'Dos' }],
-      };
+      } as never;
     };
     const said = await run(
       'vera_consultar',
@@ -475,7 +476,7 @@ describe('contexto verificable', () => {
         },
         continuation: null,
         selection: { budgetCharacters: 8000, allowedRelations: ['respalda'], maxDegree: 7 },
-      };
+      } as never;
     };
     const tool = toolNamed('vera_contexto')!;
     const result = await tool.run({
@@ -498,7 +499,7 @@ describe('contexto verificable', () => {
 
 describe('resolución de entidades', () => {
   it('deja las coincidencias únicas en revisión y conserva las ambigüedades', async () => {
-    const calls: Array<{ path: string; body?: Record<string, unknown> }> = [];
+    const calls: Array<{ path: string; body: Record<string, unknown> | undefined }> = [];
     const action: Action = async (path, body) => {
       calls.push({ path, body });
       return {

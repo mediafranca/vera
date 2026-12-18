@@ -40,7 +40,7 @@ describe('internacionalización español–inglés', () => {
   it('cada traducción declarativa del shell apunta a una clave del catálogo', async () => {
     const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
     const declared = [...html.matchAll(/data-i18n(?:-title|-aria|-placeholder)?="([^"]+)"/g)]
-      .map((match) => match[1]);
+      .map((match) => match[1] ?? '');
     assert.ok(declared.length > 20);
     for (const key of declared) assert.ok(key in messages, `falta la clave ${key}`);
   });

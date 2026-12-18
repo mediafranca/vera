@@ -3,7 +3,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { looksLikeQuery, readQuery, writeQuery } from '@vera/core';
 import type { QueryExpression, QuerySource, QueryUnreadable } from '@vera/core';

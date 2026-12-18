@@ -146,6 +146,9 @@ describe('cuando el almacén falla', () => {
     byTitle: async () => {
       throw new Error('no se puede leer');
     },
+    ids: async () => {
+      throw new Error('no se puede leer');
+    },
     count: async () => {
       throw new Error('no se puede leer');
     },

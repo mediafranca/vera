@@ -4,6 +4,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
 
 import { connectionFrom } from './client.ts';
@@ -39,7 +40,7 @@ function bearer(request: IncomingMessage): string | null {
   const authorization = request.headers.authorization;
   const alternate = request.headers['x-auth-token'];
   const bearerMatch = authorization === undefined ? null : /^Bearer\s+(.+)$/i.exec(authorization);
-  const bearerToken = bearerMatch?.[1].trim() ?? null;
+  const bearerToken = bearerMatch?.[1]?.trim() ?? null;
   const alternateToken = typeof alternate === 'string' ? alternate.trim() : null;
 
   if (bearerToken !== null && bearerToken !== '') {
@@ -111,7 +112,7 @@ async function handleMCP(
     VERA_URL: veraUrl,
     VERA_CLIENT: client,
     VERA_TOKEN: token,
-  });
+  }, () => { throw new Error('La puerta HTTP no lee credenciales desde archivo.'); });
 
   // Se valida la credencial antes de inicializar MCP. Una credencial rota no
   // alcanza siquiera el catálogo y jamás cae a la identidad del loopback.
@@ -149,11 +150,11 @@ async function handleMCP(
   }
 
   const transport = new StreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
   const server = mcpServer(connection);
-  await server.connect(transport);
+  // Los tipos del SDK no declaran `| undefined` en sus opcionales.
+  await server.connect(transport as Transport);
   try {
     await transport.handleRequest(request, response, body);
   } finally {
