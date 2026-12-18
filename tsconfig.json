@@ -25,6 +25,10 @@
     "packages/core/**/*.ts",
     "packages/store/**/*.ts",
     "packages/server/**/*.ts",
-    "packages/importer/**/*.ts"
+    "packages/importer/**/*.ts",
+    "packages/mcp/**/*.ts",
+    "packages/desktop/**/*.ts",
+    "packages/agent-plugin/**/*.ts",
+    "scripts/**/*.ts"
   ]
 }

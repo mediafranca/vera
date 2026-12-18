@@ -3,7 +3,7 @@ export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000;
 export interface UpdateEnvironment {
   readonly isPackaged: boolean;
   readonly platform: NodeJS.Platform;
-  readonly portableRoot?: string;
+  readonly portableRoot?: string | undefined;
   readonly releaseChannel?: 'stable' | 'legacy';
 }
 

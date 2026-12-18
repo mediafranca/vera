@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 import { createMCPHandler, handlePublicMCP } from '../src/http.ts';
 
@@ -92,7 +93,7 @@ describe('la puerta MCP pública', () => {
     const transport = new StreamableHTTPClientTransport(new URL(door), {
       requestInit: { headers: { authorization: 'Bearer bueno', 'x-vera-client': 'codex-public-test' } },
     });
-    await client.connect(transport);
+    await client.connect(transport as Transport);
     assert.equal((await client.listTools()).tools.length, 22);
     await client.close();
   });
