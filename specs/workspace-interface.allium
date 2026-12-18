@@ -433,6 +433,9 @@ contract BlockManipulation {
         -- half a document behind. The complete clipboard text enters the local
         -- draft before that batch is attempted, so a new or temporarily offline
         -- receiving block never turns a structural failure into an empty paste.
+        -- Vera shows the raw text and says that it is separating blocks before
+        -- the transformation, so repeating the paste is never the only visible
+        -- way to ask whether the first gesture was received.
 
     @invariant OneParagraphStillPastesAsText
         -- One paragraph, including soft line breaks, remains text in the current
