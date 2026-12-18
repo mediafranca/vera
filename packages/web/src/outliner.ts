@@ -52,6 +52,7 @@ import {
 import { scrollDeltaFor, sourceOffsetFor } from './caret.ts';
 import { librarianReceiptRows, librarianReceiptSummary } from './librarian-receipt.ts';
 import { parseOutlineClipboard } from './outline-clipboard.ts';
+import { clipboardDataImages, filesFromClipboardDataImages } from './clipboard-media.ts';
 import { selectedSiblingMove } from './selection-movement.ts';
 import {
   mountMarkdownTableEditor,
@@ -10581,6 +10582,21 @@ function startEditing(
     }
 
     const clipboardText = event.clipboardData?.getData('text/plain') ?? '';
+    const encodedImages = clipboardDataImages(
+      clipboardText,
+      event.clipboardData?.getData('text/html') ?? '',
+    );
+    if (encodedImages.length > 0) {
+      event.preventDefault();
+      void filesFromClipboardDataImages(encodedImages).then((decoded) => {
+        if (decoded.length !== encodedImages.length) {
+          toast('no pude leer todas las imágenes del portapapeles');
+          return;
+        }
+        void attach(decoded);
+      });
+      return;
+    }
     const outline = parseOutlineClipboard(clipboardText);
     if (outline === null) return;
     event.preventDefault();

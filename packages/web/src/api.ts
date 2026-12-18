@@ -1091,8 +1091,7 @@ export interface LibrarianRuntimeView {
     librarian: string;
     agent: string;
     enabled: boolean;
-    adapter: 'embedded_model' | 'external_agent';
-    externalAgent: string | null;
+    adapter: 'embedded_model';
     model: string | null;
     endpoint: string | null;
     secretReference: string | null;
@@ -2251,7 +2250,7 @@ export const api = {
   }),
 
   configureLibrarianRuntime: (configuration: {
-    enabled: boolean; adapter: 'embedded_model' | 'external_agent'; externalAgent: string | null;
+    enabled: boolean;
     model: string | null; endpoint: string | null; secretReference: string | null;
     permissions: LibrarianRuntimePermission[];
     dialectic: { enabled: boolean };

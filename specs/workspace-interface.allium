@@ -442,6 +442,13 @@ contract BlockManipulation {
         -- block. Structural paste begins only when the clipboard contains more
         -- than one Markdown unit, not from every hyphen or wrapped prose line.
 
+    @invariant EncodedClipboardImagesBecomeLibraryMedia
+        -- When a clipboard carries only one or more data-image values as HTML or
+        -- Markdown, Vera decodes and uploads each image through the ordinary media
+        -- path, then inserts portable asset references. Base64 transport bytes
+        -- never become visible block prose. Mixed prose and images stay untouched
+        -- rather than risking silent loss of the neighbouring text.
+
     @invariant OnlyEmptyBlocksAreDiscarded
         -- Discarding by emptying removes a block only when its content is empty.
         -- Text is never lost to a keystroke that was meant to delete a character.
@@ -1921,11 +1928,11 @@ surface VeraWorkspace {
         -- accesible anunciado en vivo. Nunca parece una página vacía o detenida.
 
     @guarantee LibrarianExecutionPathsAreExplicit
-        -- Los recibos observados distinguen el runtime embebido de Vera y el
-        -- agente externo de OpenClaw como dos caminos de ejecución del mismo
-        -- bibliotecario. Ambos son evidencia de sólo lectura. Un agente elegible
-        -- como sucesor no se presenta como runtime ni se confunde con quien
-        -- ocupa actualmente el oficio.
+        -- Los recibos observados muestran el runtime residente de Vera, el
+        -- proveedor y el modelo efectivos. OpenClaw, Cotito y cualquier otro
+        -- agente externo aparecen como participantes separados, nunca como un
+        -- camino alternativo de ejecución de la bibliotecaria. Un agente elegible
+        -- como sucesor tampoco se presenta como runtime.
 
     @guarantee ConnectionsDeclareTheirDirection
         -- Conexiones distingue las salidas de Vera hacia otras aplicaciones,

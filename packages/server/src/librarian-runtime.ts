@@ -11,7 +11,7 @@ export const LIBRARIAN_RUNTIME_ID = 'vera:embedded-librarian';
 export const LIBRARIAN_RUNTIME_LABEL = 'Vera · agente de biblioteca embebido';
 
 export type LibrarianRuntimePermission = 'read_request_context' | 'reply' | 'daily_round';
-export type LibrarianExecutionAdapter = 'embedded_model' | 'external_agent';
+export type LibrarianExecutionAdapter = 'embedded_model';
 export type LibrarianRuntimeStatus = 'unconstituted' | 'stopped' | 'ready' | 'degraded' | 'working';
 export type FormativePractice = 'reading' | 'selection' | 'interpretation' | 'comparison' | 'synthesis' | 'conclusion';
 export type LibrarianDialecticGateStatus = 'open' | 'responding' | 'fulfilled' | 'bypassed';
@@ -26,7 +26,6 @@ export interface LibrarianRuntimeConfiguration {
   agent: string;
   enabled: boolean;
   adapter: LibrarianExecutionAdapter;
-  externalAgent: string | null;
   model: string | null;
   endpoint: string | null;
   secretReference: string | null;
@@ -262,12 +261,11 @@ function parsePermissions(value: string): LibrarianRuntimePermission[] {
 export function librarianRuntimeConfiguration(store: Store): LibrarianRuntimeConfiguration | null {
   const binding = activeBinding(store);
   if (binding === null) return null;
-  const row = store.db.prepare(`SELECT enabled,execution_adapter,external_agent_id,model_id,endpoint,secret_reference,permissions_json,
+  const row = store.db.prepare(`SELECT enabled,model_id,endpoint,secret_reference,permissions_json,
       dialectic_enabled,routine_enabled,routine_hour,routine_timezone,
       context_budget_characters,context_neighbour_depth,context_search_limit,updated_by,updated_at
     FROM librarian_runtime_configs WHERE instance_id=?`).get(binding.instance_id) as {
-      enabled: number; execution_adapter: LibrarianExecutionAdapter; external_agent_id: string | null;
-      model_id: string | null; endpoint: string | null; secret_reference: string | null;
+      enabled: number; model_id: string | null; endpoint: string | null; secret_reference: string | null;
       permissions_json: string; dialectic_enabled: number; routine_enabled: number; routine_hour: number; routine_timezone: string;
       context_budget_characters: number; context_neighbour_depth: number; context_search_limit: number;
       updated_by: string; updated_at: number;
@@ -278,8 +276,7 @@ export function librarianRuntimeConfiguration(store: Store): LibrarianRuntimeCon
     librarian: binding.librarian_id,
     agent: binding.agent_id,
     enabled: row.enabled === 1,
-    adapter: row.execution_adapter,
-    externalAgent: row.external_agent_id,
+    adapter: 'embedded_model',
     model: row.model_id,
     endpoint: row.endpoint,
     secretReference: row.secret_reference,
@@ -299,8 +296,6 @@ export function librarianRuntimeConfiguration(store: Store): LibrarianRuntimeCon
 export function saveLibrarianRuntimeConfiguration(store: Store, input: {
   updatedBy: string;
   enabled: boolean;
-  adapter?: LibrarianExecutionAdapter;
-  externalAgent?: string | null;
   model: string | null;
   endpoint: string | null;
   secretReference: string | null;
@@ -351,17 +346,6 @@ export function saveLibrarianRuntimeConfiguration(store: Store, input: {
     throw new Error('activar la ronda exige el permiso daily_round');
   }
   const now = Date.now();
-  const adapter = input.adapter ?? 'embedded_model';
-  if (!['embedded_model', 'external_agent'].includes(adapter)) {
-    throw new Error('el adaptador del runtime no es reconocible');
-  }
-  if (adapter === 'external_agent' && input.routine.enabled) {
-    throw new Error('la ronda programada todavía requiere el runtime embebido');
-  }
-  const externalAgent = input.externalAgent?.trim() || null;
-  if (input.enabled && adapter === 'external_agent' && externalAgent === null) {
-    throw new Error('elige el agente que ejecutará el runtime externo');
-  }
   store.db.prepare(`INSERT INTO librarian_runtime_configs
     (instance_id,librarian_id,agent_id,enabled,execution_adapter,external_agent_id,model_id,endpoint,secret_reference,permissions_json,
       dialectic_enabled,routine_enabled,routine_hour,routine_timezone,
@@ -377,7 +361,7 @@ export function saveLibrarianRuntimeConfiguration(store: Store, input: {
       context_budget_characters=excluded.context_budget_characters,
       context_neighbour_depth=excluded.context_neighbour_depth,context_search_limit=excluded.context_search_limit,
       updated_by=excluded.updated_by,updated_at=excluded.updated_at`).run(
-        binding.instance_id, binding.librarian_id, binding.agent_id, input.enabled ? 1 : 0, adapter, externalAgent, model,
+        binding.instance_id, binding.librarian_id, binding.agent_id, input.enabled ? 1 : 0, 'embedded_model', null, model,
         endpoint, secretReference, JSON.stringify(permissions), input.dialectic.enabled ? 1 : 0, input.routine.enabled ? 1 : 0,
         input.routine.hour, routineTimezone, context.budgetCharacters,
         context.neighbourDepth, context.searchLimit, input.updatedBy, now,

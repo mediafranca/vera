@@ -1079,25 +1079,23 @@ describe('runtime embebido de la bibliotecaria', () => {
     }
   });
 
-  it('usa un agente externo con identidad propia y puede volver al runtime embebido', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'vera-librarian-runtime-bridge-'));
+  it('reserva las solicitudes de Lucienne al runtime residente y no cae al hook externo', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'vera-librarian-runtime-resident-'));
     directories.push(directory);
     const databasePath = join(directory, 'vera.sqlite');
-    const owner = { id: 'participant:bridge-owner', name: 'Persona' };
+    const owner = { id: 'participant:resident-owner', name: 'Persona' };
     initializeStarterMemory({ databasePath, owner, ownerLibrarianName: 'Lucienne' });
     let wake = '';
-    let wakeEnvelope: Record<string, unknown> = {};
     const hook = createHttpServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk.toString();
-      wakeEnvelope = JSON.parse(body) as Record<string, unknown>;
-      wake = String(wakeEnvelope['requestId'] ?? '');
+      wake = String((JSON.parse(body) as Record<string, unknown>)['requestId'] ?? '');
       response.writeHead(202).end();
     });
     const inference = createHttpServer(async (request, response) => {
       for await (const _chunk of request) { /* consume body */ }
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ output_text: 'Respondió Lucienne desde el runtime residente.' }));
+      response.end(JSON.stringify({ output_text: 'Respondió Lucienne desde Vera.' }));
     });
     await new Promise<void>((resolve) => hook.listen(4396, '127.0.0.1', resolve));
     await new Promise<void>((resolve) => inference.listen(4389, '127.0.0.1', resolve));
@@ -1114,215 +1112,57 @@ describe('runtime embebido de la bibliotecaria', () => {
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       });
-      return { status: response.status, json: await response.json() as Record<string, unknown> };
+      return { status: response.status, json: await response.json() as Record<string, any> };
     };
     try {
       const constituted = await call('/librarian/runtime/constitute', { method: 'POST', body: {} });
-      const lucienne = (constituted.json['librarian'] as Record<string, string>).agent;
-      assert.ok(lucienne);
+      const lucienne = constituted.json.librarian.agent as string;
       const issued = await call('/agents/credentials', {
-        method: 'POST', body: { participant: lucienne, scopes: ['read', 'write', 'discard'], label: 'runtime externo' },
+        method: 'POST', body: { participant: lucienne, scopes: ['read', 'write'], label: 'prueba de frontera' },
       });
-      const secret = issued.json['secret'] as string;
-      const external = await call('/librarian/runtime', { method: 'PUT', body: {
-        enabled: true, adapter: 'external_agent', externalAgent: 'lucienne',
-        model: 'openai:gpt-5.6-sol', endpoint: null,
-        secretReference: null, permissions: ['read_request_context', 'reply'],
-        dialectic: { enabled: true }, routine: { enabled: false, hour: 9, timezone: 'local' },
-      } });
-      assert.equal(external.status, 200, JSON.stringify(external.json));
-      assert.equal((external.json['configuration'] as Record<string, unknown>)['adapter'], 'external_agent');
-      assert.equal((external.json['configuration'] as Record<string, unknown>)['externalAgent'], 'lucienne');
-      assert.equal((external.json['configuration'] as Record<string, unknown>)['model'], 'openai:gpt-5.6-sol');
+      const secret = issued.json.secret as string;
       const made = await call('/operations', { method: 'POST', body: {
-        originId: 'bridge-test:page', participant: owner.id,
-        change: { kind: 'create_page', title: 'Puente transparente', visibility: 'private' },
+        originId: 'resident-test:page', participant: owner.id,
+        change: { kind: 'create_page', title: 'Runtime residente', visibility: 'private' },
       } });
-      const page = made.json['subjectId'] as string;
-      const requested = await call('/librarian/requests', { method: 'POST', body: {
-        pageId: page, text: 'Responde por el puente y escribe el resultado en la Bitácora de hoy.',
+      const page = made.json.subjectId as string;
+
+      const stopped = await call('/librarian/requests', { method: 'POST', body: {
+        pageId: page, text: 'Esta solicitud debe esperar a Vera.',
       } });
-      const requestId = requested.json['id'] as string;
-      for (let attempt = 0; attempt < 50 && wake === ''; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      assert.equal(wake, requestId);
-      assert.deepEqual(wakeEnvelope, { requestId },
-        'el despertar no debe transportar corpus ni un resumen derivado');
-      const claimed = await call(`/librarian/requests/${encodeURIComponent(requestId)}/claim`, {
+      const stoppedId = stopped.json.id as string;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(wake, '', 'el hook externo recibió una solicitud de la bibliotecaria residente');
+      const stolen = await call(`/librarian/requests/${encodeURIComponent(stoppedId)}/claim`, {
         method: 'POST', secret,
       });
-      assert.equal(claimed.status, 200);
-      const bridgeExposures = await call(`/exposures?participant=${encodeURIComponent(lucienne)}`);
-      const bridgeContext = (bridgeExposures.json['exposures'] as Array<Record<string, unknown>>)
-        .find((one) => one['surface'] === 'external-librarian/context' && one['subject'] === requestId);
-      assert.equal(bridgeContext?.['volume'], String(claimed.json['contextSnapshot']).length);
-      assert.equal(bridgeContext?.['deliveredCount'],
-        librarianContextExposure(String(claimed.json['contextSnapshot'])).delivered.length);
-      assert.deepEqual(claimed.json['contextReceipt'],
-        librarianSelectionReceipt(String(claimed.json['contextSnapshot'])),
-        'el worker debe poder justificar exactamente el snapshot autorizado que reclamó');
-      const malformedMove = await call(`/librarian/requests/${encodeURIComponent(requestId)}/reply`, {
-        method: 'POST', secret, body: {
-          text: 'Moví el bloque.', blocks: [], lineageRelation: 'direct',
-          changes: [{ kind: 'move_block', page, parent: null, position: 0 }],
-          ifRevisions: {}, removals: [],
-        },
-      });
-      assert.equal(malformedMove.status, 422, JSON.stringify(malformedMove.json));
-      assert.match(String(malformedMove.json['error']), /move_block.*malformed|malformada/i);
-      const answered = await call(`/librarian/requests/${encodeURIComponent(requestId)}/reply`, {
-        method: 'POST', secret, body: {
-          text: 'Organicé la respuesta en la Bitácora de Lucienne.',
-          lineageRelation: 'direct',
-          blocks: [
-            { key: 'respuesta', page: 'bitacora_hoy', content: 'PICTOS en el doctorado' },
-            { key: 'cobertura', parent: 'respuesta', position: 0, content: 'Cobertura investigada' },
-            { key: 'talleres', parent: 'respuesta', position: 1, content: 'Talleres de diseño participativo' },
-            { key: 'logistica', parent: 'talleres', content: 'Planificación y coordinación logística' },
-            { key: 'conclusion', parent: 'respuesta', position: 2, content: 'Conclusión' },
-          ],
-          changes: [], ifRevisions: {}, removals: [],
-        },
-      });
-      assert.equal(answered.status, 201, JSON.stringify(answered.json));
-      assert.equal((answered.json['reply'] as Record<string, unknown>)['answeredBy'], lucienne);
-      const daily = running.vera.graph.pages().find((candidate) =>
-        running.vera.graph.blocksOf(candidate.id)
-          .some((block) => block.content === '**Bitácora de Lucienne:**'));
-      assert.ok(daily, 'el runtime externo no creó el apartado diario de Lucienne');
-      const root = running.vera.graph.blocksOf(daily.id)
-        .find((block) => block.content === '**Bitácora de Lucienne:**')!;
-      const response = running.vera.graph.blocksOf(daily.id).find((block) =>
-        block.parent === root.stableId && block.content === 'PICTOS en el doctorado');
-      assert.ok(response, 'la salida no quedó como hija de la bitácora de Lucienne');
-      const workshops = running.vera.graph.blocksOf(daily.id).find((block) =>
-        block.parent === response.stableId && block.content === 'Talleres de diseño participativo');
-      assert.ok(workshops, 'la salida perdió su segundo nivel jerárquico');
-      assert.deepEqual(
-        running.vera.graph.blocksOf(daily.id)
-          .filter((block) => block.parent === response.stableId)
-          .sort((a, b) => a.position - b.position)
-          .map((block) => block.content),
-        ['Cobertura investigada', 'Talleres de diseño participativo', 'Conclusión'],
-        'la inscripción perdió el orden semántico declarado por el agente',
-      );
-      assert.ok(running.vera.graph.blocksOf(daily.id).some((block) =>
-        block.parent === workshops.stableId && block.content === 'Planificación y coordinación logística'));
-      assert.equal((answered.json['reply'] as Record<string, unknown>)['text'],
-        'Organicé la respuesta en la Bitácora de Lucienne.');
-      const observed = await call('/librarian/runtime');
-      const externalRun = (observed.json['runs'] as Array<Record<string, unknown>>)
-        .find((run) => run['request'] === requestId);
-      assert.equal(externalRun?.['status'], 'completed');
-      assert.equal(typeof externalRun?.['queueMilliseconds'], 'number');
-      assert.equal(typeof externalRun?.['workMilliseconds'], 'number');
-      assert.equal(typeof externalRun?.['totalMilliseconds'], 'number');
+      assert.equal(stolen.status, 409);
+      assert.match(String(stolen.json.error), /sólo las ejecuta el runtime de Vera/);
 
-      const rootRevision = running.vera.graph.operations().filter((operation) => operation.subjectId === root.stableId).at(-1)?.id;
-      const protectedRoot = await call('/operations', { method: 'POST', secret, body: {
-        originId: 'bridge-test:mutate-daily-root',
-        ifRevision: rootRevision,
-        change: { kind: 'edit_block', block: root.stableId, content: '**Bitácora alterada:**' },
-      } });
-      assert.equal(protectedRoot.status, 403, JSON.stringify(protectedRoot.json));
-
-      const corruptedRoot = await call('/operations', { method: 'POST', body: {
-        originId: 'bridge-test:corrupt-daily-root', participant: owner.id,
-        ifRevision: rootRevision,
-        change: {
-          kind: 'edit_block', block: root.stableId,
-          content: '**Bitácora de Lucienne:**\n\tTexto que no pertenece al encabezado',
-        },
-      } });
-      assert.equal(corruptedRoot.status, 201, JSON.stringify(corruptedRoot.json));
-      const corruptedRevision = running.vera.graph.operations()
-        .filter((operation) => operation.subjectId === root.stableId).at(-1)?.id;
-      const restoredRoot = await call('/operations', { method: 'POST', secret, body: {
-        originId: 'bridge-test:restore-own-daily-root',
-        ifRevision: corruptedRevision,
-        change: { kind: 'edit_block', block: root.stableId, content: '**Bitácora de Lucienne:**' },
-      } });
-      assert.equal(restoredRoot.status, 201, JSON.stringify(restoredRoot.json));
-      assert.equal(running.vera.graph.block(root.stableId)?.content, '**Bitácora de Lucienne:**');
-
-      const legacyChildId = `${root.stableId}:legacy-child`;
-      const legacyChild = await call('/operations', { method: 'POST', body: {
-        originId: 'bridge-test:create-legacy-daily-child', participant: owner.id,
-        change: {
-          kind: 'create_block', stableId: legacyChildId, page: daily.id,
-          parent: root.stableId, position: 0, content: 'Resumen heredado',
-        },
-      } });
-      assert.equal(legacyChild.status, 201, JSON.stringify(legacyChild.json));
-      const legacyChildRevision = running.vera.graph.operations()
-        .filter((operation) => operation.subjectId === legacyChildId).at(-1)?.id;
-      const removedLegacyChild = await call('/operations', { method: 'POST', secret, body: {
-        originId: 'bridge-test:remove-legacy-daily-child',
-        ifRevision: legacyChildRevision,
-        change: { kind: 'remove_block', block: legacyChildId },
-      } });
-      assert.equal(removedLegacyChild.status, 201, JSON.stringify(removedLegacyChild.json));
-      assert.equal(running.vera.graph.block(legacyChildId), undefined);
-
-      const disposable = await call('/operations', { method: 'POST', body: {
-        originId: 'bridge-test:disposable', participant: owner.id,
-        change: { kind: 'create_block', page, parent: null, position: 0, content: 'Bloque descartable' },
-      } });
-      const disposableBlock = disposable.json['subjectId'] as string;
-      const deletion = await call('/librarian/requests', { method: 'POST', body: {
-        pageId: page, conversationId: answered.json['conversationId'],
-        text: 'Retira el bloque descartable y deja constancia.',
-      } });
-      const deletionId = deletion.json['id'] as string;
-      assert.equal((await call(`/librarian/requests/${encodeURIComponent(deletionId)}/claim`, {
-        method: 'POST', secret,
-      })).status, 200);
-      const silentRemoval = await call(`/librarian/requests/${encodeURIComponent(deletionId)}/reply`, {
-        method: 'POST', secret, body: {
-          text: 'Listo.', blocks: [], lineageRelation: 'direct',
-          changes: [{ kind: 'remove_block', block: disposableBlock }],
-          ifRevisions: {}, removals: [],
-        },
-      });
-      assert.equal(silentRemoval.status, 422, JSON.stringify(silentRemoval.json));
-      assert.ok(running.vera.graph.block(disposableBlock), 'el retiro silencioso alcanzó a borrar el bloque');
-      const revision = running.vera.graph.operations().filter((operation) => operation.subjectId === disposableBlock).at(-1)?.id;
-      const declaredRemoval = await call(`/librarian/requests/${encodeURIComponent(deletionId)}/reply`, {
-        method: 'POST', secret, body: {
-          text: `Retiré ${disposableBlock}: era un bloque descartable de prueba.`, blocks: [], lineageRelation: 'direct',
-          changes: [{ kind: 'remove_block', block: disposableBlock }],
-          ifRevisions: { [disposableBlock]: revision },
-          removals: [{ subject: disposableBlock, reason: 'era un bloque descartable de prueba' }],
-        },
-      });
-      assert.equal(declaredRemoval.status, 201, JSON.stringify(declaredRemoval.json));
-      assert.equal(running.vera.graph.block(disposableBlock), undefined);
-      assert.ok(running.vera.graph.blocksOf(daily.id).some((block) =>
-        block.parent === root.stableId && block.content.includes(`Retiro declarado: ${disposableBlock}`)));
-      const conversation = await call('/librarian/conversation');
-      assert.equal((conversation.json['agent'] as Record<string, unknown>)['id'], lucienne);
-
+      await call(`/librarian/requests/${encodeURIComponent(stoppedId)}/cancel`, { method: 'POST' });
       const configured = await call('/librarian/runtime', { method: 'PUT', body: {
-        enabled: true, adapter: 'embedded_model', model: 'openai:test', endpoint: 'http://127.0.0.1:4389/v1',
+        enabled: true, adapter: 'external_agent', externalAgent: 'lucienne',
+        model: 'openai:test', endpoint: 'http://127.0.0.1:4389/v1',
         secretReference: 'VERA_TEST_LIBRARIAN_KEY', permissions: ['read_request_context', 'reply'],
-        dialectic: { enabled: true }, routine: { enabled: false, hour: 9, timezone: 'local' },
+        dialectic: { enabled: false }, routine: { enabled: false, hour: 9, timezone: 'local' },
       } });
       assert.equal(configured.status, 200, JSON.stringify(configured.json));
-      wake = '';
+      assert.equal(configured.json.configuration.adapter, 'embedded_model');
+      assert.equal(configured.json.configuration.externalAgent, undefined);
+
       const resident = await call('/librarian/requests', { method: 'POST', body: {
-        pageId: page, text: 'Ordena esta referencia.',
+        pageId: page, text: 'Responde desde el runtime residente.',
       } });
-      const residentId = resident.json['id'] as string;
-      let residentAnswer: Record<string, any> | null = null;
+      const residentId = resident.json.id as string;
+      let answered: Record<string, any> | null = null;
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const current = await call(`/librarian/requests/${encodeURIComponent(residentId)}`);
-        if (current.json['status'] === 'answered') { residentAnswer = current.json; break; }
+        if (current.json.status === 'answered') { answered = current.json; break; }
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      assert.ok(residentAnswer, 'Lucienne no atendió la solicitud cuando su runtime estaba listo');
-      assert.equal(wake, '', 'el puente no compite con el runtime residente');
-      assert.equal(residentAnswer.reply.answeredBy, lucienne);
+      assert.ok(answered, 'Lucienne no respondió desde el runtime residente');
+      assert.equal(answered.reply.answeredBy, lucienne);
+      assert.equal(wake, '', 'OpenClaw compitió con el runtime residente');
     } finally {
       await running.close();
       await new Promise<void>((resolve, reject) => hook.close((error) => error === undefined ? resolve() : reject(error)));

@@ -153,8 +153,8 @@ contract ResidentLibrarianExecution {
     @invariant IdentitySurvivesRuntimeAndProviderChanges
         -- The librarian's participant, office, conversations, harness, authorship and
         -- history do not belong to Qwen, Codex, OpenClaw or any other runtime or
-        -- model provider. The owner may replace either execution adapter or
-        -- provider without replacing the librarian.
+        -- model provider. The owner may replace the provider without replacing
+        -- the librarian; an external agent remains another participant.
 
     @invariant RemoteInferenceIsExplicitAndStateless
         -- A hosted provider receives only the bounded context of the current
@@ -163,15 +163,15 @@ contract ResidentLibrarianExecution {
         -- discloses materially different data treatment on a free tier.
 
     @invariant TheConfiguredRuntimeIsTheOnlyRuntime
-        -- A request is dispatched only through the execution adapter and model
-        -- chosen by the owner. Failure leaves the durable request recoverable;
-        -- Vera never falls back silently from Codex to a local model, from one
-        -- provider to another, or from an external agent to embedded inference.
+        -- A request for the resident librarian is dispatched only through Vera's
+        -- embedded runtime and the model chosen by the owner. Failure leaves the
+        -- durable request recoverable; Vera never lends the librarian identity
+        -- to OpenClaw, Cotito or another external agent and never falls back
+        -- silently from one provider to another.
 }
 
 enum LibrarianRunKind { request | routine }
 enum LibrarianRunState { running | completed | failed }
-enum LibrarianExecutionAdapter { embedded_model | external_agent }
 enum LibrarianRuntimePermission { read_request_context | reply | daily_round }
 enum FormativePractice { reading | selection | interpretation | comparison | synthesis | conclusion }
 enum DialecticGateStatus { open | responding | fulfilled | bypassed }
@@ -208,8 +208,6 @@ entity LibrarianRemovalDeclaration {
 entity LibrarianRuntimeConfiguration {
     librarian: harnesses/OwnerLibrarian
     enabled: Boolean
-    adapter: LibrarianExecutionAdapter
-    external_agent_id: String?
     model_id: String?
     endpoint: String?
     secret_reference: String?
@@ -339,10 +337,9 @@ rule ComposeLibrarianContextReceipt {
 }
 
 rule OwnerConfiguresResidentRuntime {
-    when: ConfigureLibrarianRuntime(owner, librarian, enabled, adapter, external_agent_id, model_id, endpoint, secret_reference, permissions, dialectic_enabled, routine_enabled, routine_hour, routine_timezone, context_budget_characters, context_neighbour_depth, context_search_limit)
+    when: ConfigureLibrarianRuntime(owner, librarian, enabled, model_id, endpoint, secret_reference, permissions, dialectic_enabled, routine_enabled, routine_hour, routine_timezone, context_budget_characters, context_neighbour_depth, context_search_limit)
     requires: librarian.owner = owner
     requires: not enabled or model_id != null
-    requires: not enabled or adapter != external_agent or external_agent_id != null
     requires: routine_hour >= 0 and routine_hour <= 23
     requires: context_budget_characters >= 8000 and context_budget_characters <= 60000
     requires: context_neighbour_depth >= 0 and context_neighbour_depth <= 2
@@ -352,8 +349,6 @@ rule OwnerConfiguresResidentRuntime {
     ensures: LibrarianRuntimeConfiguration.created(
         librarian: librarian,
         enabled: enabled,
-        adapter: adapter,
-        external_agent_id: external_agent_id,
         model_id: model_id,
         endpoint: endpoint,
         secret_reference: secret_reference,
@@ -578,19 +573,20 @@ surface LibrarianRuntimeAdministration {
             run.error
 
     provides:
-        ConfigureLibrarianRuntime(owner, configuration.librarian, enabled, adapter, external_agent_id, model_id, endpoint, secret_reference, permissions, dialectic_enabled, routine_enabled, routine_hour, routine_timezone, context_budget_characters, context_neighbour_depth, context_search_limit)
+        ConfigureLibrarianRuntime(owner, configuration.librarian, enabled, model_id, endpoint, secret_reference, permissions, dialectic_enabled, routine_enabled, routine_hour, routine_timezone, context_budget_characters, context_neighbour_depth, context_search_limit)
         RunLibrarianRoutine(owner, configuration)
 
     contracts:
         fulfils ResidentLibrarianExecution
 
     @guarantee RuntimeIdentityIsTheConstitutedLibrarian
-        -- La bibliotecaria responde con su participante. Cotito puede seguir
-        -- operando por el puente externo, pero nunca firma como Lucienne.
+        -- La bibliotecaria responde con su participante desde el runtime de
+        -- Vera. Cotito y otros agentes externos conservan su identidad y nunca
+        -- firman ni reclaman solicitudes como Lucienne.
 
-    @guarantee OneClaimHasOneWinner
-        -- El runtime embebido y un puente externo pueden coexistir. La primera
-        -- reclamación atómica gana y la otra recibe que el turno ya no está en cola.
+    @guarantee ResidentRequestsNeverFallThroughToAnExternalBridge
+        -- Si el runtime está detenido, incompleto o falla, la solicitud queda
+        -- recuperable. Vera no la entrega a OpenClaw ni a otro participante.
 
     @guarantee ActivationRequiresAnExplicitHumanAct
         -- Constituir una bibliotecaria o migrar una instalación no inicia un
