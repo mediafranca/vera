@@ -7,7 +7,7 @@
 // Nothing here is implemented yet. Every test in this directory is red until
 // packages/core/src/index.ts exists.
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   VeraGraph,
   type Change,
