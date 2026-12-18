@@ -17,7 +17,7 @@ export interface StarterPropertyDefinition {
   readonly name: string;
   readonly subject?: 'página' | 'bloque';
   readonly field?: 'texto' | 'número' | 'fecha' | 'enlace' | 'participante' | 'url' | 'sí/no' | 'una de' | 'posición geográfica';
-  readonly input?: 'selector' | 'texto autocomplete' | 'lugar';
+  readonly input?: 'selector' | 'texto autocomplete' | 'textarea' | 'número' | 'fecha' | 'color' | 'lugar';
   readonly many?: boolean;
   readonly range?: readonly string[];
   readonly role?: string;
@@ -85,7 +85,7 @@ export const STARTER_PROPERTY_DEFINITIONS: readonly StarterPropertyDefinition[] 
   { id: 'isbn', name: 'isbn', labels: { es: 'isbn', en: 'isbn' }, field: 'texto', says: 'identificador ISBN' },
   { id: 'accessed', name: 'consultado', labels: { es: 'consultado', en: 'accessed' }, field: 'texto', says: 'instante ISO 8601 en que se consultó la fuente web' },
   { id: 'keyword', name: 'palabra clave', labels: { es: 'palabra clave', en: 'keyword' }, field: 'texto', many: true, says: 'término descriptivo declarado por la fuente' },
-  { id: 'summary', name: 'resumen', labels: { es: 'resumen', en: 'summary' }, field: 'texto', says: 'síntesis bibliográfica declarada por la fuente' },
+  { id: 'summary', name: 'resumen', labels: { es: 'resumen', en: 'summary' }, field: 'texto', input: 'textarea', says: 'síntesis bibliográfica declarada por la fuente' },
   { id: 'presence', name: 'presencia', labels: { es: 'presencia', en: 'presence' }, field: 'una de', values: ['en Zotero', 'huérfana'], says: 'si el ítem continúa presente en el servicio de origen' },
   { id: 'service', name: 'servicio', labels: { es: 'servicio', en: 'service' }, field: 'una de', says: 'con qué servicio externo habla una página de servicio' },
   { id: 'library', name: 'biblioteca', labels: { es: 'biblioteca', en: 'library' }, field: 'texto', says: 'con qué biblioteca o cuenta de ese servicio' },

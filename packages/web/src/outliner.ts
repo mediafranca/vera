@@ -2802,7 +2802,7 @@ async function processPage(
     try {
       const response = await fetch('/processing/models');
       const catalog = await response.json() as {
-        models?: { id: string; name: string; provider: 'local' | 'openai'; location: string }[];
+        models?: { id: string; name: string; provider: 'local' | 'openai' | 'gemini' | 'codex'; location: string }[];
       };
       for (const model of catalog.models ?? []) {
         const option = document.createElement('option');
@@ -5663,7 +5663,14 @@ export function renderOutliner(
       editFieldInPlace(value, property.value, `valor de ${property.key}`, field, answer, input);
     };
 
-    if (property.href !== undefined) {
+    if (field === 'texto') {
+      const rich = document.createElement('span');
+      rich.className = 'property-text-markdown';
+      const empty = property.value.trim() === '';
+      rich.innerHTML = empty ? 'sin valor' : renderMarkdown(property.value, options);
+      if (empty) value.classList.add('property-empty');
+      value.append(rich);
+    } else if (property.href !== undefined) {
       const link = document.createElement('a');
       link.className = 'property-word property-internal';
       link.href = property.href;

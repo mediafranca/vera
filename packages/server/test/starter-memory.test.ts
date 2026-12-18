@@ -155,6 +155,7 @@ describe('memoria inicial distribuida', () => {
       ['Persona'],
     );
     const properties = readPropertyDeclarations(declared('VERA: Propiedades'));
+    assert.equal(properties.find((one) => one.name === 'resumen')?.input, 'textarea');
     const objects = readObjectDeclarations(declared('VERA: Objetos'));
     assert.ok(properties.every((property) => property.labels.es !== undefined));
     assert.ok(properties.every((property) => property.labels.en !== undefined));

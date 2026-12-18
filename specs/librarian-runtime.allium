@@ -156,6 +156,12 @@ contract ResidentLibrarianExecution {
         -- model provider. The owner may replace the provider without replacing
         -- the librarian; an external agent remains another participant.
 
+    @invariant CodexIsAProviderNotASecondAgent
+        -- Codex may supply inference inside Vera's resident runtime without
+        -- becoming the librarian or an OpenClaw agent. Its invocation is
+        -- ephemeral and cannot execute Codex tools: corpus reads, searches,
+        -- proposals and writes remain governed Vera tool calls with receipts.
+
     @invariant RemoteInferenceIsExplicitAndStateless
         -- A hosted provider receives only the bounded context of the current
         -- governed turn. Vera requests stateless processing when the provider

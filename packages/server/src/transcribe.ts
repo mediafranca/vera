@@ -48,6 +48,7 @@ const DEFAULTS = {
 // dependa de cómo se arrancó el proceso.
 const EXTRA_DIRS = [
   join(home, '.local', 'bin'),
+  join(home, '.npm-global', 'bin'),
   join(home, 'bin'),
   '/usr/local/bin',
   '/opt/homebrew/bin',

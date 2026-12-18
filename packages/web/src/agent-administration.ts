@@ -320,12 +320,24 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   const model = document.createElement('select');
   const noModel = document.createElement('option'); noModel.value = ''; noModel.textContent = 'Elegir un modelo conectado';
   model.append(noModel);
+  const groups = {
+    codex: document.createElement('optgroup'),
+    local: document.createElement('optgroup'),
+    external: document.createElement('optgroup'),
+  };
+  groups.codex.label = 'Codex en este equipo';
+  groups.local.label = 'Modelos locales';
+  groups.external.label = 'Servicios externos';
   for (const offered of modelCatalog.models) {
     const option = document.createElement('option'); option.value = offered.id;
     option.label = `${offered.name} · ${offered.location === 'external' ? 'externo' : 'en este equipo'}`;
     option.textContent = option.label; option.dataset['endpoint'] = offered.endpoint ?? '';
-    model.append(option);
+    option.dataset['provider'] = offered.provider; option.dataset['location'] = offered.location;
+    const group = offered.provider === 'codex' ? groups.codex
+      : offered.location === 'external' ? groups.external : groups.local;
+    group.append(option);
   }
+  for (const group of Object.values(groups)) if (group.children.length > 0) model.append(group);
   if (config.model !== null && ![...model.options].some((option) => option.value === config.model)) {
     const current = document.createElement('option'); current.value = config.model;
     current.textContent = `${config.model} · configuración vigente`; model.append(current);
@@ -337,9 +349,14 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   reference.pattern = '[A-Z][A-Z0-9_]{2,63}';
   model.addEventListener('change', () => {
     const selected = model.selectedOptions[0];
-    if (selected?.dataset['endpoint'] !== undefined && selected.dataset['endpoint'] !== '') {
-      endpoint.value = selected.dataset['endpoint'];
-      reference.value = '';
+    const provider = selected?.dataset['provider'];
+    if (provider === 'codex' || provider === 'local') {
+      endpoint.value = ''; reference.value = '';
+    } else if (selected?.dataset['location'] === 'this_device') {
+      endpoint.value = selected.dataset['endpoint'] ?? ''; reference.value = '';
+    } else if (provider !== undefined) {
+      endpoint.value = selected?.dataset['endpoint'] ?? '';
+      if (reference.value.trim() === '') reference.value = 'VERA_LIBRARIAN_API_KEY';
     }
   });
   const enabled = document.createElement('input'); enabled.type = 'checkbox'; enabled.checked = config.enabled;
@@ -361,7 +378,7 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   const privacy = document.createElement('p'); privacy.className = 'settings-note';
   privacy.textContent = 'Gemini admite claves gratuitas de Google AI Studio. En el nivel gratuito, Google puede usar entradas y salidas para mejorar sus productos. Vera solicita inferencia sin estado (store:false).';
   const portability = document.createElement('p'); portability.className = 'settings-note agent-runtime-portability';
-  portability.textContent = 'El modelo, el endpoint, los permisos, el horario y el contexto viajan con la biblioteca. La clave privada se guarda sólo en este dispositivo y se solicita una vez en cada equipo. El presupuesto se mide en caracteres que Vera entrega; no cambia la ventana de tokens con que LM Studio u Ollama cargaron el modelo.';
+  portability.textContent = 'Puedes cambiar de proveedor sin cambiar a Lucienne, sus conversaciones ni su autoría. La elección del modelo, los permisos, el horario y el contexto viajan con la biblioteca; las sesiones y claves privadas permanecen en cada dispositivo.';
 
   const permissionList = document.createElement('fieldset');
   const legend = document.createElement('legend'); legend.textContent = 'Permisos del runtime'; permissionList.append(legend);
@@ -389,13 +406,26 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   contractText.textContent = `Cada turno recibe la página y el bloque de origen, más una vecindad y búsqueda acotadas de la biblioteca. La respuesta separa el recibo breve de los bloques nativos y declara si es de ${view.librarian.name}, ${view.ownerName} por ${view.librarian.name}, ${view.librarian.name} a partir de ${view.ownerName} o ${view.ownerName} con ${view.librarian.name}.`;
   contract.append(contractHeading, contractText);
   const effective = document.createElement('p'); effective.className = 'settings-note agent-runtime-effective';
+  const endpointField = field('Endpoint de inferencia', endpoint);
+  const referenceField = field('Referencia del secreto', reference);
+  const keyField = field('Clave (sólo Desktop)', key);
   const describeEffectiveRuntime = (): void => {
-    effective.textContent = `Configuración efectiva: Vera · inferencia embebida · proveedor/modelo ${model.value.trim() || 'sin elegir'}. No existe fallback a OpenClaw.`;
+    const selected = model.selectedOptions[0];
+    const provider = selected?.dataset['provider'] ?? model.value.split(':')[0] ?? '';
+    const local = selected?.dataset['location'] === 'this_device';
+    const managesLocally = provider === 'codex' || provider === 'local' || local;
+    endpointField.hidden = provider === 'codex' || provider === 'local';
+    referenceField.hidden = managesLocally;
+    keyField.hidden = desktop === undefined || managesLocally;
+    privacy.hidden = provider !== 'gemini';
+    effective.textContent = model.value.trim() === ''
+      ? 'Configuración efectiva: falta elegir un proveedor y modelo.'
+      : `Configuración efectiva: Vera · ${provider || 'proveedor'} · ${selected?.textContent ?? model.value} · ${local ? 'este equipo' : 'servicio externo'}. No existe fallback a OpenClaw.`;
   };
   model.addEventListener('input', describeEffectiveRuntime);
   form.append(
-    resident, field('Proveedor y modelo', model), field('Endpoint de inferencia', endpoint),
-    field('Referencia del secreto', reference), field('Clave (sólo Desktop)', key),
+    resident, field('Proveedor y modelo', model), endpointField,
+    referenceField, keyField,
     privacy, portability, effective, contract, field('Presupuesto de contexto (caracteres)', contextBudget),
     field('Profundidad de vecindad', contextDepth), field('Resultados de búsqueda', contextSearch),
     permissionList, activeLabel, dialecticLabel, dialecticNote, routineLabel, field('Hora local de la ronda', hour),

@@ -2237,7 +2237,7 @@ export const api = {
   }),
 
   processingModels: () => json<{ models: {
-    id: string; name: string; provider: 'local' | 'openai' | 'gemini'; location: 'this_device' | 'external';
+    id: string; name: string; provider: 'local' | 'openai' | 'gemini' | 'codex'; location: 'this_device' | 'external';
     endpoint: string | null;
   }[] }>('/processing/models'),
 

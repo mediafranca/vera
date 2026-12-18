@@ -7,6 +7,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   lastObjectIn,
@@ -19,6 +22,8 @@ import {
   READING_PROMPT_CHARS,
   ask,
   compatibleModelError,
+  processingModels,
+  readCodexOutput,
 } from '../src/model.ts';
 
 describe('salida del runtime local', () => {
@@ -38,6 +43,42 @@ describe('salida del runtime local', () => {
   it('conserva una respuesta ordinaria después de retirar el eco del prompt', () => {
     assert.deepEqual(readLocalModelOutput('prompt breve\nRespuesta útil.\nExiting...', 'prompt breve'), {
       text: 'Respuesta útil.',
+    });
+  });
+});
+
+describe('proveedor Codex residente', () => {
+  it('ofrece Codex como proveedor intercambiable y conserva las herramientas en Vera', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'vera-codex-test-'));
+    const binary = join(directory, 'codex');
+    await writeFile(binary, `#!/bin/sh
+cat >/dev/null
+printf '%s\\n' '{"type":"thread.started"}' '{"type":"item.completed","item":{"type":"agent_message","text":"Respuesta de Codex."}}' '{"type":"turn.completed"}'
+`);
+    await chmod(binary, 0o700);
+    const previousBinary = process.env['VERA_CODEX'];
+    const previousModels = process.env['VERA_CODEX_MODELS'];
+    process.env['VERA_CODEX'] = binary;
+    process.env['VERA_CODEX_MODELS'] = 'codex-prueba';
+    try {
+      assert.ok((await processingModels()).some((model) =>
+        model.id === 'codex:codex-prueba' && model.provider === 'codex' && model.location === 'this_device'));
+      assert.deepEqual(await ask('Lee la biblioteca', { model: 'codex:codex-prueba' }), {
+        text: 'Respuesta de Codex.',
+      });
+    } finally {
+      if (previousBinary === undefined) delete process.env['VERA_CODEX']; else process.env['VERA_CODEX'] = previousBinary;
+      if (previousModels === undefined) delete process.env['VERA_CODEX_MODELS']; else process.env['VERA_CODEX_MODELS'] = previousModels;
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rechaza una ejecución que intenta usar herramientas propias de Codex', () => {
+    assert.deepEqual(readCodexOutput([
+      '{"type":"item.completed","item":{"type":"command_execution","command":"cat /etc/passwd"}}',
+      '{"type":"item.completed","item":{"type":"agent_message","text":"texto"}}',
+    ].join('\n')), {
+      error: 'Codex intentó actuar fuera del runtime de Vera (command_execution)', fatal: true,
     });
   });
 });
