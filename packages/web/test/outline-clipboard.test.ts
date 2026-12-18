@@ -139,6 +139,7 @@ Son tres cosas:
     assert.ok(preserveAt >= 0 && preserveAt < batchAt);
     assert.match(paste, /session\.type\(editor\.value\)/);
     assert.match(paste, /preserveDraft\(\)/);
+    assert.match(paste, /texto pegado; separando en bloques…/);
     assert.match(paste, /api\.history\(block\.stableId\)/);
     assert.match(paste, /pegué el texto completo/);
   });

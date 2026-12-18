@@ -10598,6 +10598,7 @@ function startEditing(
     session.type(editor.value);
     preserveDraft();
     autosize();
+    toast('texto pegado; separando en bloques…');
 
     void (async () => {
       const firstContent = `${head}${outline[0]?.content ?? ''}${tail}`;
