@@ -423,7 +423,12 @@ contract BlockManipulation {
         -- indentation represents the visible parent-child structure. Pasting
         -- that Markdown into Vera creates one block per item and reconstructs
         -- the same relative hierarchy and order; descendant bullets never
-        -- become literal hyphen-prefixed lines inside one large block.
+        -- become literal hyphen-prefixed lines inside one large block. The
+        -- parser is mechanical: it accepts tabs, ordinary two- or four-space
+        -- Markdown indentation, blank separators, indented continuations and
+        -- common typographic bullets without consulting an AI model. The edit
+        -- of the receiving block and every created descendant form one atomic
+        -- batch: a failed paste never leaves half an outline behind.
 
     @invariant PlainTextStillPastesAsText
         -- Text that does not unambiguously describe an outline remains the text
