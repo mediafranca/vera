@@ -127,4 +127,19 @@ Son tres cosas:
     assert.match(paste, /await api\.submitCanonicalBatch\(changes\)/);
     assert.doesNotMatch(paste, /await api\.submit\(/);
   });
+
+  it('conserva inmediatamente el texto completo si la estructuración no puede salir', () => {
+    const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+    const paste = outliner.slice(
+      outliner.indexOf("editor.addEventListener('paste'"),
+      outliner.indexOf("editor.addEventListener('dragover'"),
+    );
+    const preserveAt = paste.indexOf("editor.setRangeText(clipboardText");
+    const batchAt = paste.indexOf('await api.submitCanonicalBatch(changes)');
+    assert.ok(preserveAt >= 0 && preserveAt < batchAt);
+    assert.match(paste, /session\.type\(editor\.value\)/);
+    assert.match(paste, /preserveDraft\(\)/);
+    assert.match(paste, /api\.history\(block\.stableId\)/);
+    assert.match(paste, /pegué el texto completo/);
+  });
 });
