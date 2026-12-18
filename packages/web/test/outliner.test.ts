@@ -799,3 +799,12 @@ describe('buildNeighbourhoods', () => {
     assert.equal(near.get('b')?.previousVisible?.hasChildren, false);
   });
 });
+
+describe('bloque de proceso', () => {
+  it('no interpola en marcado la presentación que viene del contenido del bloque', () => {
+    // `nombre` y `familia` los escribe quien escribió el bloque; como HTML serían una inyección.
+    const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /innerHTML\s*\+?=[^;]*\$\{presentation\./);
+    assert.match(source, /textContent = presentation\.name/);
+  });
+});

@@ -6478,7 +6478,10 @@ export function renderOutliner(
     const presentation = presentationOf(invocation);
     const pictos = invocation.definition === 'pictos/frase-visual';
     const pictosStep = invocation.definition.startsWith('pictos/') && !pictos;
-    identity.innerHTML = `<span class="process-mark" aria-hidden="true">λ</span><span><small>/proceso · ${presentation.family}</small><strong>${presentation.name}</strong></span>`;
+    // Nombre y familia vienen del contenido del bloque: entran como texto, nunca como marcado.
+    identity.innerHTML = '<span class="process-mark" aria-hidden="true">λ</span><span><small></small><strong></strong></span>';
+    identity.querySelector('small')!.textContent = `/proceso · ${presentation.family}`;
+    identity.querySelector('strong')!.textContent = presentation.name;
     const inputLabel = document.createElement('span');
     inputLabel.className = 'process-input';
     inputLabel.textContent = input === undefined
