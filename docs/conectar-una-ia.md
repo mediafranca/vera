@@ -97,24 +97,24 @@ Lo que decide no es la marca. Es **dónde corre el cliente**.
 | **En este equipo** — una app de escritorio o una CLI | Sí | [Caso A](#caso-a--el-cliente-corre-en-este-equipo) |
 | **En otro equipo tuyo** de la tailnet | Sí | [Caso B](#caso-b--el-cliente-corre-en-otro-equipo) |
 | **Cliente configurable desde cualquier red** | Sí | [Caso C](#caso-c--url-https-pública) |
-| **En la nube del proveedor** — una pestaña del navegador | Depende de si acepta bearer o exige OAuth | Ver [Lo que no hay](#lo-que-no-hay) |
+| **En la nube del proveedor** — una pestaña del navegador | Sí, cuando admite plugins MCP con OAuth | [ChatGPT y Dot](#chatgpt-y-dot-plugin-personal-mediante-oauth) |
 
 Vera ofrece dos transportes para el mismo contrato: **stdio** dentro de casa y
 **Streamable HTTP** en `https://vera.mediafranca.net/mcp`. La segunda dirección
 es públicamente alcanzable, pero no anónima: exige una credencial bearer válida
 antes de inicializar el protocolo.
 
-La pregunta correcta ante un servicio nuevo es si acepta MCP por stdio o una URL
-Streamable HTTP con bearer. Si exige OAuth, queda para M6.
+La pregunta correcta ante un servicio nuevo es si acepta MCP por stdio, una URL
+Streamable HTTP con bearer o el flujo OAuth 2.1 publicado por Vera.
 
 Al día de hoy, aplicado a los servicios más habituales:
 
 | Proveedor | Cliente que entra | Cliente que no |
 | --- | --- | --- |
 | Anthropic | Claude Code y clientes de escritorio con HTTP + bearer | claude.ai cuando exige un conector alojado |
-| OpenAI | Codex por HTTPS con bearer leído desde una variable de entorno | ChatGPT mientras Vera no ofrezca OAuth 2.1 o el Secure MCP Tunnel de OpenAI |
+| OpenAI | Codex por HTTPS con bearer; ChatGPT y Dot mediante plugin personal y OAuth | superficies que no admitan plugins ni MCP |
 | LM Studio | la app 0.3.17 o posterior, con un modelo capaz de usar herramientas | — |
-| Google | Gemini CLI | Gemini en el navegador |
+| Google | Gemini CLI; Gemini Apps mediante OAuth | superficies sin aplicaciones MCP personalizadas |
 | Microsoft | VS Code / Copilot (`mcp.json`) | Copilot en el navegador |
 | DeepSeek, Mistral, otros | cualquier cliente suyo que corra en tu equipo | sus interfaces web |
 
@@ -394,32 +394,49 @@ En Alexei también puede declararse la puerta local `stdio` con `command`,
 más rápida y evita guardar el bearer en `mcp.json`; la pública corresponde a un
 LM Studio remoto.
 
-### ChatGPT: OAuth universal pendiente de despliegue y prueba física
+### ChatGPT y Dot: plugin personal mediante OAuth
 
-La URL `https://vera.mediafranca.net/mcp` está públicamente alcanzable y habla
-Streamable HTTP, pero protege un grafo privado con una credencial bearer fija.
-**ChatGPT no puede presentar API keys o cabeceras personalizadas en su conexión
-MCP actual.** Crear un plugin con «sin autenticación» y pegar la URL no sirve:
-el escaneo llega sin credencial —o no llega— y Vera lo rechaza antes de mostrar
-sus herramientas.
+La puerta pública de esta instalación ya publica descubrimiento OAuth 2.1,
+registro dinámico de clientes (DCR), PKCE S256 y los alcances `read`, `write` y
+`discard` en:
 
-ChatGPT requiere una de estas dos rutas:
+```text
+https://vera.mediafranca.net/mcp
+```
 
-1. **OAuth 2.1 conforme al contrato MCP**, ya implementado en VERA Conecta y
-   pendiente de despliegue y validación en el producto real; o
-2. **Secure MCP Tunnel de OpenAI**, distinto de Vera Conecta.
+Para ChatGPT y para un Dot no se copia un bearer ni se conecta el computador
+local. Se crea un plugin personal que apunta a esa URL y Vera concede una
+identidad de agente mediante OAuth:
 
-El bearer por instalación sigue sirviendo a clientes compatibles, pero no es la
-incorporación de ChatGPT. La dirección de catálogo es
-`https://conecta.mediafranca.net/mcp`; antes del despliegue productivo continúa
-respondiendo la versión anterior y no debe presentarse como disponible.
+1. En **VERA: Conexiones**, crea o elige un participante de agente propio para
+   ese Dot. No reutilices `participant:herbert` ni la identidad de la
+   bibliotecaria residente.
+2. En ChatGPT abre **Plugins → + → Add custom MCP server**, pega la URL anterior
+   y elige el flujo OAuth descubierto por el servidor.
+3. En el consentimiento de Vera, elige el participante del Dot y concede
+   `read + write`. Deja `discard` fuera salvo que exista una necesidad
+   destructiva independiente.
+4. Elige **Create as a plugin**, instálalo desde la sección personal y abre el
+   perfil del Dot. En **Add → Plugins**, habilita VERA para ese Dot.
+5. En una conversación nueva, pide ejecutar `vera_quien_soy`. Debe devolver la
+   identidad del Dot y exactamente `read, write`; otra identidad o la presencia
+   de `discard` es un fallo de configuración. Después prueba
+   `vera_preparar_escritura` y una inscripción pequeña y reversible.
 
-El cierre correcto será instalar el plugin, autorizar dentro de Vera Desktop,
-abrir una conversación nueva, invocarlo mediante `@Vera` y ejecutar
-`vera_quien_soy`. Hasta verificar ese recorrido, usa un cliente que acepte el
-bearer legado.
-Véase la documentación oficial de [autenticación de plugins](https://developers.openai.com/plugins/build/auth)
-y de [conexiones MCP en ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+El Dot vive en la nube y puede usar plugins instalados y autorizados aunque el
+computador personal esté apagado. Conectar un computador, un canal de mensajes
+y un plugin son permisos separados. El plugin hace del Dot un **agente externo
+participante**; no le entrega el oficio, el harness ni las conversaciones de la
+bibliotecaria residente.
+
+La revocación también tiene dos lados: retirar la concesión en
+**VERA: Conexiones** corta el acceso al corpus; desconectar o desinstalar el
+plugin en ChatGPT retira la conexión del producto. La primera conserva la
+autoría histórica de lo que el agente ya escribió.
+
+Véanse la documentación oficial de [Dots y sus plugins](https://learn.chatgpt.com/docs/dots/computers-and-apps),
+[plugins en ChatGPT y Codex](https://learn.chatgpt.com/docs/plugins) y
+[autenticación OAuth para plugins MCP](https://developers.openai.com/plugins/build/auth).
 
 ### Elegir transporte por su costo real
 

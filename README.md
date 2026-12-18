@@ -118,6 +118,14 @@ scopes it connected with before letting it read or write. A Conecta URL does
 not open the library on its own; each client needs its own revocable
 credential.
 
+The ontology has three deliberately separate layers. VERA's kernel supplies
+stable identity, provenance, validation and history. A governed starter
+ontology provides an understandable, editable vocabulary instead of an empty
+schema; its properties have stable declaration identities plus Spanish and
+English labels. Each library then grows its local ontology in place. Updating
+VERA may add missing starter labels, but never overwrites labels or definitions
+the library has already chosen.
+
 There are two ways to install, depending on what you need.
 
 ### Desktop application (recommended)

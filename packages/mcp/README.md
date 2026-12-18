@@ -291,23 +291,16 @@ El secreto vive en el equipo cliente como variable protegida; no se escribe en
 `config.toml`. La URL es pública, el corpus no: sin bearer válido la puerta
 responde `401` antes de inicializar MCP o enumerar herramientas.
 
-OpenAI puede compartir la configuración de plugins y aplicaciones entre Codex y
-ChatGPT. Un formulario con `STDIO`, comando y variables no demuestra por sí solo
-que la conexión sea exclusiva de Codex. Para la puerta remota se usa
-`https://vera.mediafranca.net/mcp`, autenticación `Ninguna` y la cabecera
-`authorization` con valor `Bearer <TOKEN_EXCLUSIVO_DE_CHATGPT>`. Después de
-guardar o escanear la aplicación hay que confirmar que esté habilitada en el
-mismo espacio/proyecto, abrir un chat nuevo y seleccionarla en **+ → Más** o
-invocarla con `@Vera`. Configurarla y exponerla en una conversación son pasos
-distintos. No añadas `x-vera-client`; Vera deriva la
-identidad del token. La guía completa está en
+ChatGPT y los Dots usan la misma puerta mediante un plugin personal y OAuth; no
+reciben el bearer fijo de Codex. En **Plugins → + → Add custom MCP server**,
+registra `https://vera.mediafranca.net/mcp`, completa el consentimiento de Vera
+con una identidad de agente exclusiva y concede `read + write`, sin `discard`.
+Elige **Create as a plugin**, instálalo y habilítalo desde **Add → Plugins** en
+el perfil del Dot. La primera llamada debe ser `vera_quien_soy` y devolver ese
+agente y esos dos alcances. Un Dot conectado sigue siendo participante externo:
+instalar el plugin no le concede el oficio ni el harness de la bibliotecaria
+residente. La guía y la revocación están en
 [docs/conectar-una-ia.md](../../docs/conectar-una-ia.md).
-
-El token lo genera Vera al crear la conexión en «VERA: Conexiones» y se muestra
-una sola vez. Para la conexión ya existente «Codex en Andrei» hay una copia
-cifrada en Alexei; no hace falta emitir otra. Si el secreto se pierde, no se
-recupera: se revoca la credencial y se crea una nueva. La instalación pública en
-Andrei queda pendiente hasta tener acceso a ese equipo.
 
 **Gemini CLI** — en `~/.gemini/settings.json`:
 
@@ -330,9 +323,10 @@ del agente.
 
 Los clientes configurables ya pueden conectarse por Streamable HTTP.
 «Públicamente alcanzable» no significa publicar la aplicación privada ni
-permitir lecturas anónimas. OAuth sigue siendo M6 para los servicios alojados
-que lo exijan; no es requisito de Codex, Claude Code ni ChatGPT cuando el
-formulario permite proporcionar el bearer como cabecera propia.
+permitir lecturas anónimas. Codex y Claude Code pueden usar un bearer propio;
+ChatGPT, Dot y Gemini Apps usan OAuth 2.1 con DCR y una concesión revocable de
+Vera. Los tres recorridos deben terminar en `vera_quien_soy`, no en una
+suposición basada en el nombre del cliente.
 
 ## Latencia: pública no significa local
 
