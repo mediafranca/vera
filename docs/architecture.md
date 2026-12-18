@@ -340,7 +340,11 @@ y abrir una fuente o documento identificado. Un proveedor concreto de búsqueda
 o recuperación es reemplazable y su ausencia se informa. La bibliotecaria se
 ejecuta exclusivamente en el runtime residente de Vera; OpenClaw, Cotito y otros
 agentes conectados conservan participantes y autorías propios y nunca reciben
-prestada su identidad.
+prestada su identidad. Dentro de ese runtime, Codex, un modelo local u otro
+servicio de inferencia son proveedores intercambiables gobernados desde el
+Centro de Vera: cambiar uno no cambia a la bibliotecaria, su historia ni sus
+permisos. Codex se ejecuta como proveedor residente efímero y sin herramientas
+propias; sólo Vera lee el corpus y ejecuta su catálogo gobernado.
 
 Buscar o leer fuera no autoriza a actuar en sitios. Cada excursión responde a un
 encargo o automatización explícitos, trata el contenido externo como evidencia

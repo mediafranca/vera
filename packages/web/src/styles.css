@@ -3334,6 +3334,19 @@ tr.adopted { opacity: 0.58; }
   word-break: break-word;
 }
 
+/* `texto` es contenido, no un destino. Su Markdown puede contener énfasis y
+   enlaces propios, pero la frase completa nunca se disfraza de hipervínculo. */
+.property-text-markdown {
+  display: block;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.property-text-markdown > :first-child { margin-top: 0; }
+.property-text-markdown > :last-child { margin-bottom: 0; }
+.property-text-markdown a { color: var(--accent); }
+
 .property-choose {
   display: inline-flex;
   align-items: center;

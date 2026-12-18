@@ -140,6 +140,7 @@ describe('modo global del front matter', () => {
 describe('front matter habitable', () => {
   it('separa navegar de editar y toma el control desde el tipo declarado', () => {
     const source = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.match(source, /property-edit property-edit-visible/);
     assert.match(source, /editFieldInPlace\(value, property\.value/);
     assert.match(source, /field === 'posición geográfica'/);
@@ -148,6 +149,9 @@ describe('front matter habitable', () => {
     assert.match(source, /selectInPlace\(/);
     assert.match(source, /participantProfilePath\(property\.value\)/);
     assert.match(source, /renderTemplateInspector\([\s\S]*submitAndReload\(change, callbacks\),\s*\{/);
+    assert.match(source, /field === 'texto'[\s\S]*property-text-markdown[\s\S]*renderMarkdown\(property\.value, options\)/);
+    assert.match(source, /input === 'texto autocomplete'[\s\S]*input === null/);
+    assert.match(styles, /\.property-text-markdown/);
   });
 
   it('hace de la conversación una página bajo la barra con pestañas cerrables y detención real', () => {

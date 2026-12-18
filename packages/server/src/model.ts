@@ -10,9 +10,9 @@
 // cambiar de modelo es cambiar una ruta, y cambiar de motor —a Ollama, a lo que
 // venga— es escribir otro módulo con esta misma forma.
 
-import { execFile } from 'node:child_process';
-import { access, readFile, readdir, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { execFile, spawn } from 'node:child_process';
+import { access, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { findTool } from './transcribe.ts';
@@ -26,20 +26,35 @@ import {
 const home = homedir();
 const LOCAL_MODEL_TIMEOUT_MS = 120_000;
 const LOCAL_MODEL_KILL_GRACE_MS = 5_000;
+const CODEX_KILL_GRACE_MS = 5_000;
 const LOCAL_MODEL_RESERVE_BYTES = 1280 * 1024 * 1024;
 let localModelBusy = false;
 
 const DEFAULT_MODEL = join(home, '.local', 'share', 'llama', 'qwen2.5-3b-instruct-q4_k_m.gguf');
 const NAMES = ['llama-cli'];
+const CODEX_NAMES = ['codex'];
+const CODEX_DEFAULT_MODEL = 'gpt-6.3-astra';
 
 export interface ProcessingModel {
   id: string;
   name: string;
-  provider: 'local' | 'openai' | 'gemini';
+  provider: 'local' | 'openai' | 'gemini' | 'codex';
   location: 'this_device' | 'external';
   /** Endpoint ya conectado por esta instalación; nunca contiene credenciales. */
   endpoint: string | null;
 }
+
+const codexModels = (): ProcessingModel[] => {
+  if (findTool(CODEX_NAMES, process.env['VERA_CODEX']) === null) return [];
+  const configured = process.env['VERA_CODEX_MODELS'] ?? process.env['VERA_CODEX_MODEL'] ?? CODEX_DEFAULT_MODEL;
+  return configured.split(',').map((one) => one.trim()).filter((one) => one !== '').map((model) => ({
+    id: `codex:${model}`,
+    name: `Codex · ${model}`,
+    provider: 'codex' as const,
+    location: 'this_device' as const,
+    endpoint: null,
+  }));
+};
 
 async function ollamaModels(): Promise<ProcessingModel[]> {
   const configured = process.env['VERA_OLLAMA_ENDPOINT']?.trim();
@@ -123,7 +138,7 @@ export async function processingModels(): Promise<ProcessingModel[]> {
     location: 'external' as const,
     endpoint: null,
   }));
-  return [...local, ...ollama, ...remote, ...gemini];
+  return [...codexModels(), ...local, ...ollama, ...remote, ...gemini];
 }
 
 async function selectedModel(id?: string, remoteKey?: string): Promise<{ descriptor: ProcessingModel; path?: string } | null> {
@@ -214,6 +229,82 @@ export function compatibleModelError(message: string): string {
   return message;
 }
 
+const CODEX_FORBIDDEN_ITEMS = new Set([
+  'command_execution', 'file_change', 'mcp_tool_call', 'web_search', 'computer_use', 'collaboration_tool_call',
+]);
+
+/** Codex aporta inferencia; las herramientas y la autoridad siguen en Vera. */
+export function readCodexOutput(stdout: string): { text: string } | ModelFailure {
+  let final = '';
+  const attempted = new Set<string>();
+  for (const line of stdout.split('\n')) {
+    if (line.trim() === '') continue;
+    let event: { type?: string; item?: { type?: string; text?: string } };
+    try { event = JSON.parse(line) as typeof event; }
+    catch { continue; }
+    const itemType = event.item?.type;
+    if (itemType !== undefined && CODEX_FORBIDDEN_ITEMS.has(itemType)) attempted.add(itemType);
+    const itemText = event.item?.text?.trim();
+    if (event.type === 'item.completed' && itemType === 'agent_message' && itemText !== undefined && itemText !== '') {
+      final = itemText;
+    }
+  }
+  if (attempted.size > 0) {
+    return { error: `Codex intentó actuar fuera del runtime de Vera (${[...attempted].join(', ')})`, fatal: true };
+  }
+  return final === '' ? { error: 'Codex no devolvió una respuesta final' } : { text: final };
+}
+
+async function runCodexModel(binary: string, model: string, prompt: string, timeoutMs: number): Promise<string> {
+  const cwd = await mkdtemp(join(tmpdir(), 'vera-codex-'));
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn(binary, [
+        'exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
+        '--sandbox', 'read-only', '-c', 'web_search="disabled"', '-m', model, '-C', cwd, '--json', '-',
+      ], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+      let stdout = '';
+      let stderr = '';
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (error?: Error): void => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        if (error !== undefined) reject(error); else resolve(stdout);
+      };
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk: string) => {
+        stdout += chunk;
+        if (stdout.length > 8 * 1024 * 1024) {
+          child.kill('SIGKILL'); finish(new Error('Codex excedió el límite de salida'));
+        }
+      });
+      child.stderr.on('data', (chunk: string) => { stderr = `${stderr}${chunk}`.slice(-2_000); });
+      child.on('error', (error) => finish(error));
+      child.on('close', (code) => code === 0
+        ? finish()
+        : finish(new Error(stderr.trim() || `Codex terminó con código ${String(code)}`)));
+      child.stdin.end([
+        'Eres el motor de inferencia dentro del runtime residente de Vera.',
+        'No uses herramientas de Codex, no inspecciones archivos y no ejecutes acciones.',
+        'Las herramientas descritas en la solicitud pertenecen a Vera: si necesitas una, devuelve exactamente la llamada textual solicitada.',
+        'Devuelve sólo la respuesta pedida por la solicitud siguiente.',
+        '', prompt,
+      ].join('\n'));
+      timer = setTimeout(() => {
+        child.kill('SIGTERM');
+        setTimeout(() => child.kill('SIGKILL'), CODEX_KILL_GRACE_MS).unref();
+        finish(new Error(`Codex agotó el límite de ${Math.ceil(timeoutMs / 1_000)} s`));
+      }, timeoutMs);
+      timer.unref();
+    });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}
+
 export function readLocalModelOutput(stdout: string, prompt: string): { text: string } | ModelFailure {
   let text = stdout;
   const echoed = text.lastIndexOf(prompt);
@@ -291,6 +382,20 @@ export async function ask(
   options: AskOptions = {},
 ): Promise<{ text: string } | ModelFailure> {
   const selected = await selectedModel(options.model, options.apiKey);
+  if (selected?.descriptor.provider === 'codex') {
+    const binary = findTool(CODEX_NAMES, process.env['VERA_CODEX']);
+    if (binary === null) return { error: 'Codex no está instalado en este dispositivo', fatal: true };
+    try {
+      return readCodexOutput(await runCodexModel(
+        binary,
+        selected.descriptor.id.slice('codex:'.length),
+        prompt,
+        options.timeoutMs ?? 300_000,
+      ));
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Codex no pudo responder', fatal: true };
+    }
+  }
   if (selected?.descriptor.provider === 'gemini') {
     const base = options.endpoint ?? 'https://generativelanguage.googleapis.com/v1beta';
     const endpoint = base.endsWith('/interactions') ? base : `${base.replace(/\/$/, '')}/interactions`;

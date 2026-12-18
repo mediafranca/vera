@@ -742,6 +742,12 @@ contract PageFrontMatter {
         -- word into navigation must never leave the answer impossible to revise
         -- or extend.
 
+    @invariant ATextAnswerIsMarkdownNotADestination
+        -- A property declared as text —including `resumen`— is rendered as
+        -- readable Markdown. Emphasis and links written inside remain active,
+        -- but Vera never turns the complete value into one inferred hyperlink.
+        -- Editing remains a separate visible gesture.
+
     @invariant APropertyAnswerKeepsItsQuestion
         -- Following a front matter answer opens a semantic value page rather
         -- than reducing the answer to an untyped note. The page names every
@@ -1933,6 +1939,12 @@ surface VeraWorkspace {
         -- agente externo aparecen como participantes separados, nunca como un
         -- camino alternativo de ejecución de la bibliotecaria. Un agente elegible
         -- como sucesor tampoco se presenta como runtime.
+
+    @guarantee LibrarianProviderCanBeChangedInTheInterface
+        -- La persona dueña elige Codex, un modelo local u otro servicio conectado
+        -- desde grupos legibles del Centro de Vera. La superficie explica si el
+        -- proveedor vive en el equipo o es externo, solicita endpoint o clave sólo
+        -- cuando corresponden y conserva identidad, historia y permisos al cambiarlo.
 
     @guarantee ConnectionsDeclareTheirDirection
         -- Conexiones distingue las salidas de Vera hacia otras aplicaciones,

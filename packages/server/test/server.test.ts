@@ -934,9 +934,9 @@ describe('modelos de procesamiento', () => {
     };
     assert.ok(Array.isArray(result.models));
     for (const model of result.models) {
-      assert.match(model.id, /^(local|openai):/);
+      assert.match(model.id, /^(codex|local|openai):/);
       assert.ok(model.name.length > 0);
-      assert.ok(['local', 'openai'].includes(model.provider));
+      assert.ok(['codex', 'local', 'openai', 'gemini'].includes(model.provider));
       assert.ok(['this_device', 'external'].includes(model.location));
       assert.equal(model.path, undefined);
       assert.equal(model.key, undefined);

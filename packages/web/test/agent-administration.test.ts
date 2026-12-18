@@ -63,6 +63,13 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(administration, /Proveedor y modelo/);
     assert.match(administration, /Elegir un modelo conectado/);
     assert.match(administration, /document\.createElement\('select'\)/);
+    assert.match(administration, /Codex en este equipo/);
+    assert.match(administration, /Modelos locales/);
+    assert.match(administration, /Servicios externos/);
+    assert.match(administration, /Puedes cambiar de proveedor sin cambiar a Lucienne/);
+    assert.match(administration, /offered\.provider === 'codex'/);
+    assert.match(administration, /endpointField\.hidden = provider === 'codex' \|\| provider === 'local'/);
+    assert.match(administration, /referenceField\.hidden = managesLocally/);
     assert.doesNotMatch(administration, /librarian-models/);
     assert.match(administration, /No existe fallback a OpenClaw/);
     assert.doesNotMatch(administration, /external_agent/);
@@ -84,7 +91,7 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(administration, /saveButton\.disabled = !dirty/);
     assert.match(administration, /form\.addEventListener\('input', syncSaveState\)/);
     assert.match(administration, /saveState\.textContent = 'Lista para probar\.'/);
-    assert.match(administration, /El modelo, el endpoint, los permisos, el horario y el contexto viajan con la biblioteca/);
+    assert.match(administration, /Puedes cambiar de proveedor sin cambiar a Lucienne/);
     assert.doesNotMatch(administration, /await persist\(\); await refresh\(\)/);
     assert.match(styles, /\.agent-runtime-save-actions/);
   });
