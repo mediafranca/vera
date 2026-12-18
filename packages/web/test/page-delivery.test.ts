@@ -39,7 +39,7 @@ describe('entrega legible de una página', () => {
     );
     assert.equal(delivered.page, 'aparato');
     assert.equal(delivered.source, 'retained');
-    await assert.rejects(delivered.validation, /sin red/);
+    await assert.rejects(delivered.validation!, /sin red/);
   });
 
   it('enciende el hilo cuando el enriquecimiento revela que la página es un recorrido', () => {

@@ -304,7 +304,7 @@ describe('interacción de D4', () => {
     const relations = Array.from({ length: 6 }, (_, index) => ({
       id: `dense-${index}`,
       channel: '0:1',
-      label: `relación ${index}`,
+      label: `relación ${index}` as string | null,
     }));
     relations.push({ id: 'anonymous', channel: '0:1', label: null });
     relations.push({ id: 'sparse', channel: '-1:0', label: 'aislada' });

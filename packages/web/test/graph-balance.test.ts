@@ -41,8 +41,8 @@ describe('calibración continua del mapa', () => {
 
   it('mantiene tres recorridos sucesivos dentro del cuadro sin cambiar el zoom', () => {
     const nodes = [
-      { id: 'izquierda', name: 'Izquierda', x: 0, y: 0 },
-      { id: 'derecha', name: 'Derecha', x: 0, y: 0 },
+      { id: 'izquierda', name: 'Izquierda', x: 0, y: 0, central: false, degree: 0 },
+      { id: 'derecha', name: 'Derecha', x: 0, y: 0, central: false, degree: 0 },
     ];
     const dims = new Map([
       ['izquierda', { w: 80, h: 20 }],

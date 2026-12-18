@@ -8,7 +8,7 @@ describe('mesa argumental gobernada', () => {
     assert.deepEqual(governedArgumentMaturities({
       properties: [{ key: 'tipo', value: 'Ensayo' }],
       objectTemplates: [{
-        block: 'essay', name: 'Ensayo', properties: ['avance'], carrier: 'página',
+        block: 'essay', name: 'Ensayo', labels: {}, labelKeys: {}, properties: ['avance'], carrier: 'página',
         composition: { ordered: true, members: [] }, stageProperty: 'madurez argumental',
         capability: null, role: null, says: null,
       }],

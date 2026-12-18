@@ -53,7 +53,7 @@ describe('editor visual de tablas', () => {
   it('cambia las cabeceras de fila a columna sin perder ni duplicar celdas', () => {
     const original = {
       header: ['A', 'B'],
-      alignments: ['left', 'left'] as const,
+      alignments: ['left' as const, 'left' as const],
       rows: [['C', 'D']],
     };
     const column = changeTableHeaderAxis(original, 'column');

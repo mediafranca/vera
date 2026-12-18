@@ -24,6 +24,8 @@ const page = (content: string, lastEditedAt = 10): PageView => ({
   assets: [],
   blockRefs: [],
   folded: [],
+  spokenOrigins: [],
+  authorship: {},
 });
 
 describe('retained page validation', () => {

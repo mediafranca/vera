@@ -28,7 +28,7 @@ const ontology: OntologyView = {
   ],
   properties: [
     {
-      block: 'name', name: 'nombre', labels: {}, labelKeys: {}, field: 'texto', input: null, many: false, role: null, global: false,
+      block: 'name', name: 'nombre', labels: {}, labelKeys: {}, field: 'texto', input: null, range: [], many: false, role: null, global: false,
       subject: 'página', values: [], says: null, uses: 2,
     },
   ],
