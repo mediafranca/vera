@@ -39,7 +39,34 @@ class MemoryStorage {
 }
 
 const previous = globalThis.localStorage;
-afterEach(() => { globalThis.localStorage = previous; });
+const previousFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.localStorage = previous;
+  globalThis.fetch = previousFetch;
+});
+
+describe('preferencias visuales entre aparatos', () => {
+  it('adopta todas las elecciones estables recordadas para el participante', async () => {
+    const storage = new MemoryStorage();
+    globalThis.localStorage = storage as unknown as Storage;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      layout: 'graph_only', dividerPosition: 0.7, graphView: 'graph_3d',
+      colourScheme: 'dark', designTokens: null, graphReach: 3,
+      frontMatterOpen: true, graphJournals: true,
+      graphAutoRotate: true,
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+    assert.equal(await syncPresentation(), true);
+    assert.equal(session.layout(), 'graph_only');
+    assert.equal(session.divider(), 0.7);
+    assert.equal(session.graphView(), 'graph_3d');
+    assert.equal(session.scheme(), 'dark');
+    assert.equal(session.reach(), 3);
+    assert.equal(session.frontMatterOpen(), true);
+    assert.equal(session.graphJournals(), true);
+    assert.equal(session.graphAutoRotate(), true);
+  });
+});
 
 describe('vista del mapa publicado', () => {
   it('reconcilia la biblioteca pública después de conocer la autoridad anybody', () => {

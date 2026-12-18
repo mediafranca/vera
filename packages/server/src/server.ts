@@ -10379,7 +10379,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     }
 
     if (request.method === 'GET' && path === '/workspace') {
-      send(response, 200, workspaceOf(store, owner.id));
+      const participant = publicAccess ? owner.id : who.participant;
+      send(response, 200, workspaceOf(store, participant));
       return;
     }
 
@@ -10434,7 +10435,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           if (typeof body['graphReach'] === 'number' && Number.isFinite(body['graphReach'])) {
             patch.graphReach = Math.min(4, Math.max(1, Math.round(body['graphReach'])));
           }
-          send(response, 200, saveWorkspace(store, owner.id, patch));
+          if (typeof body['frontMatterOpen'] === 'boolean') patch.frontMatterOpen = body['frontMatterOpen'];
+          if (typeof body['graphJournals'] === 'boolean') patch.graphJournals = body['graphJournals'];
+          if (typeof body['graphAutoRotate'] === 'boolean') patch.graphAutoRotate = body['graphAutoRotate'];
+          const participant = publicAccess ? owner.id : who.participant;
+          send(response, 200, saveWorkspace(store, participant, patch));
         } catch {
           send(response, 400, { error: 'the body must be JSON' });
         }

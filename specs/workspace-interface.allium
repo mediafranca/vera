@@ -1773,23 +1773,27 @@ surface VeraWorkspace {
 
     @guarantee RememberedSessionPresentation
         -- Split view begins evenly divided for a participant with no saved
-        -- preference. Subsequent divider position, light or dark colour scheme
-        -- and edited design tokens are retained for that participant — not for
-        -- the browser they happened to use. What someone tuned to their own eye
-        -- is theirs, and having to tune it again on the next machine would say
-        -- it belongs to the machine.
+        -- preference. Subsequent divider position, light or dark colour scheme,
+        -- edited design tokens, front-matter visibility, map reach, journal
+        -- visibility, spatial auto-rotation and graph
+        -- dimension are retained for that participant — not for the browser
+        -- they happened to use. What someone tuned to their own eye is theirs,
+        -- and having to tune it again on the next machine would say it belongs
+        -- to the machine. Camera pose, zoom, open menus and anonymous publication
+        -- choices remain local because they describe a transient session or have
+        -- no participant.
         --
         -- The typefaces Vera offers travel with Vera as files, so a corpus read
         -- on a phone renders as it did on the desk. The remaining choices name
         -- the system's own faces on purpose: those are meant to differ per
         -- device, and resolving them differently is them working.
 
-    @guarantee FrontMatterVisibilityIsAClientMode
-        -- Showing or hiding front matter is one client preference, like colour
+    @guarantee FrontMatterVisibilityTravelsWithParticipant
+        -- Showing or hiding front matter is one participant preference, like colour
         -- scheme or layout, and never a property of an individual Page. The
         -- gesture changes every page currently visible in the workspace and the
         -- remembered choice applies to pages rendered later. It creates no graph
-        -- mutation and is not synchronized to another client.
+        -- mutation and is synchronized to the participant's other clients.
 
     @guarantee PresentationSurvivesTheServer
         -- Presentation is read and drawn from what the device already holds, and

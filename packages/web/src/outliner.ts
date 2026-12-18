@@ -4653,7 +4653,7 @@ export function isFencedCodeContent(source: string): boolean {
 /**
  * Aplica el modo de metadatos a todas las páginas contenidas en una superficie.
  *
- * La elección vive en el cliente, no en cada página. Una lectura continua puede
+ * La elección vive en el participante, no en cada página. Una lectura continua puede
  * tener varios encabezados montados a la vez: todos deben responder al mismo
  * gesto para que «con metadatos» y «sin metadatos» sean modos de la vista.
  */

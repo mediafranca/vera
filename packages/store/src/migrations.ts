@@ -2097,6 +2097,30 @@ const addOperationAuthorizations: Migration = {
   },
 };
 
+/** 59 — las elecciones visuales pertenecen al participante, no al aparato. */
+const addParticipantVisualPreferences: Migration = {
+  version: 59,
+  name: 'preferencias visuales por participante',
+  apply(db) {
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workspaces'",
+    ).get();
+    if (table === undefined) return;
+    const columns = new Set(
+      (db.prepare('PRAGMA table_info(workspaces)').all() as Array<{ name: string }>)
+        .map((column) => column.name),
+    );
+    const additions = [
+      ['front_matter_open', 'INTEGER NOT NULL DEFAULT 0 CHECK (front_matter_open IN (0, 1))'],
+      ['graph_journals', 'INTEGER NOT NULL DEFAULT 0 CHECK (graph_journals IN (0, 1))'],
+      ['graph_auto_rotate', 'INTEGER NOT NULL DEFAULT 0 CHECK (graph_auto_rotate IN (0, 1))'],
+    ] as const;
+    for (const [column, definition] of additions) {
+      if (!columns.has(column)) db.exec(`ALTER TABLE workspaces ADD COLUMN ${column} ${definition}`);
+    }
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2156,6 +2180,7 @@ export const MIGRATIONS: readonly Migration[] = [
   bindFederatedHumanIdentity,
   addMcpOAuth,
   addOperationAuthorizations,
+  addParticipantVisualPreferences,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

@@ -106,6 +106,44 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('añade preferencias visuales sin perder el espacio recordado', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`
+      CREATE TABLE graphs (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;
+      CREATE TABLE participants (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;
+      INSERT INTO graphs VALUES ('graph:1', 'Vera');
+      INSERT INTO participants VALUES ('participant:herbert', 'Herbert');
+      CREATE TABLE workspaces (
+        participant_id TEXT NOT NULL REFERENCES participants (id),
+        graph_id TEXT NOT NULL REFERENCES graphs (id),
+        active_page TEXT,
+        layout TEXT NOT NULL DEFAULT 'split',
+        split_divider_position REAL NOT NULL DEFAULT 0.5,
+        graph_view TEXT NOT NULL DEFAULT 'graph_2d',
+        colour_scheme TEXT NOT NULL DEFAULT 'light',
+        design_tokens TEXT,
+        graph_reach INTEGER,
+        PRIMARY KEY (participant_id, graph_id)
+      ) STRICT;
+      INSERT INTO workspaces VALUES (
+        'participant:herbert', 'graph:1', NULL, 'graph_only', 0.7,
+        'graph_3d', 'dark', NULL, 3
+      );
+      PRAGMA user_version = 41;
+    `);
+
+    migrate(db, false);
+    const row = db.prepare('SELECT * FROM workspaces').get() as Record<string, unknown>;
+    assert.equal(version(db), SCHEMA_VERSION);
+    assert.equal(row['layout'], 'graph_only');
+    assert.equal(row['graph_view'], 'graph_3d');
+    assert.equal(row['graph_reach'], 3);
+    assert.equal(row['front_matter_open'], 0);
+    assert.equal(row['graph_journals'], 0);
+    assert.equal(row['graph_auto_rotate'], 0);
+    db.close();
+  });
+
   it('una base nueva acepta el canal walked sin haber migrado nada', () => {
     const store = openStore({ path: ':memory:', graphName: 'mind' });
     saveParticipant(store, { id: 'participant:herbert', name: 'Herbert', kind: 'human' });

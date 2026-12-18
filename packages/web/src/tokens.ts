@@ -763,6 +763,9 @@ export interface RemotePresentation {
   colourScheme: ColourScheme;
   designTokens: string | null;
   graphReach?: number;
+  frontMatterOpen?: boolean;
+  graphJournals?: boolean;
+  graphAutoRotate?: boolean;
 }
 
 /**
@@ -849,6 +852,9 @@ export async function syncPresentation(): Promise<boolean> {
   adopt(VIEW_KEY, remote.graphView);
   adopt(DIVIDER_KEY, String(remote.dividerPosition));
   if (typeof remote.graphReach === 'number') adopt(REACH_KEY, String(remote.graphReach));
+  if (typeof remote.frontMatterOpen === 'boolean') adopt(FRONT_MATTER_KEY, String(remote.frontMatterOpen));
+  if (typeof remote.graphJournals === 'boolean') adopt(JOURNALS_KEY, String(remote.graphJournals));
+  if (typeof remote.graphAutoRotate === 'boolean') adopt(AUTO_ROTATE_KEY, String(remote.graphAutoRotate));
   return changed;
 }
 
@@ -882,7 +888,10 @@ export const session = {
   // Ausente significa cerrado, que sigue siendo el estado inicial sobrio. Una
   // vez tocado, nada salvo el mismo interruptor vuelve a decidir por ella.
   frontMatterOpen: (): boolean => localStorage.getItem(FRONT_MATTER_KEY) === 'true',
-  setFrontMatterOpen: (open: boolean) => localStorage.setItem(FRONT_MATTER_KEY, String(open)),
+  setFrontMatterOpen: (open: boolean) => {
+    localStorage.setItem(FRONT_MATTER_KEY, String(open));
+    void push({ frontMatterOpen: open });
+  },
 
   scheme: (): ColourScheme =>
     (localStorage.getItem(SCHEME_KEY) as ColourScheme | null) ??
@@ -934,12 +943,17 @@ export const session = {
 
   /** Los días no pueblan la vecindad; el interruptor sólo permite ver el día en foco. */
   graphJournals: (): boolean => localStorage.getItem(JOURNALS_KEY) === 'true',
-  setGraphJournals: (shown: boolean) => localStorage.setItem(JOURNALS_KEY, String(shown)),
+  setGraphJournals: (shown: boolean) => {
+    localStorage.setItem(JOURNALS_KEY, String(shown));
+    void push({ graphJournals: shown });
+  },
 
   /** La cámara 3D sólo gira sola cuando la persona lo ha pedido. */
   graphAutoRotate: (): boolean => localStorage.getItem(AUTO_ROTATE_KEY) === 'true',
-  setGraphAutoRotate: (rotating: boolean) =>
-    localStorage.setItem(AUTO_ROTATE_KEY, String(rotating)),
+  setGraphAutoRotate: (rotating: boolean) => {
+    localStorage.setItem(AUTO_ROTATE_KEY, String(rotating));
+    void push({ graphAutoRotate: rotating });
+  },
 
   /** La mezcla espacial recordada; migra las dos interfaces experimentales previas. */
   graphBalance: (): number => {
