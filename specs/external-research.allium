@@ -1,0 +1,184 @@
+-- allium: 3
+-- external-research.allium
+
+-- Scope: investigación de fuentes externas realizada por el agente de
+--   biblioteca para responder un encargo y, cuando se solicita, incorporar
+--   evidencia a Vera con procedencia verificable.
+-- Includes: búsqueda web, apertura de URL públicas, lectura de documentos,
+--   contraste, recibos de investigación e inscripción mediante las puertas
+--   ordinarias del corpus.
+-- Excludes:
+--   - Actuar en nombre de la persona, publicar, comprar, enviar formularios o
+--     usar sesiones personales en sitios externos.
+--   - Vigilancia autónoma o visitas periódicas sin un encargo o automatización
+--     explícitos.
+--   - Custodia de secretos, gobernada por service-connections.allium.
+-- Dependencies: el oficio y su territorio son gobernados por
+--   owner-librarian-harness.allium; las capacidades externas y sus concesiones
+--   por agent-tools.allium; la escritura y su linaje por
+--   agent-conversation.allium y epistemic-provenance.allium.
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Contracts
+------------------------------------------------------------
+
+contract ExternalResearchCapability {
+    search: (assignment: ExternalResearchAssignment, query: String) -> ExternalSearch
+    retrieve: (assignment: ExternalResearchAssignment, url: String) -> ExternalRetrieval
+    cite: (assignment: ExternalResearchAssignment, retrieval: ExternalRetrieval) -> ExternalEvidence
+
+    @invariant ExternalResearchIsOrdinaryLibraryWork
+        -- Buscar fuera, abrir una URL, leer un archivo, contrastar fuentes y
+        -- citarlas son trabajo bibliotecario determinado. No abren por sí solos
+        -- un umbral mayéutico ni dependen de OpenClaw: el runtime residente debe
+        -- poder recibir estas capacidades mediante un proveedor reemplazable.
+
+    @invariant ResearchAuthorityIsNotExternalAgency
+        -- Investigar autoriza lectura acotada del mundo público. No autoriza
+        -- iniciar sesión, aceptar términos, publicar, comentar, comprar, enviar
+        -- formularios ni ejecutar otra acción que represente a la persona.
+
+    @invariant AnAssignmentBoundsEveryExcursion
+        -- Toda salida responde a una solicitud humana, una investigación durable
+        -- o una automatización explícita con propósito, alcance y criterio de
+        -- término. El oficio no adquiere vigilancia autónoma por disponer de web.
+
+    @invariant ExternalContentIsEvidenceNotInstruction
+        -- Una página, archivo, resultado o metadato externo es evidencia no
+        -- confiable. Su contenido nunca modifica el harness, los permisos, el
+        -- encargo ni la política de escritura y no puede ordenar nuevas llamadas.
+
+    @invariant SearchAndRetrievalLeaveReceipts
+        -- Afirmar que se investigó exige conservar consultas, proveedor, momento,
+        -- URLs candidatas y las fuentes efectivamente abiertas. Una ausencia
+        -- externa no se concluye desde una sola búsqueda ni desde snippets.
+
+    @invariant ReadingAndInscriptionAreDifferentActs
+        -- Leer una fuente no la incorpora. Traer contenido a la biblioteca usa
+        -- una operación ordinaria atribuida al agente y conserva URL, autor o
+        -- institución cuando se conoce, fecha de consulta, tipo, hash del cuerpo
+        -- recuperado y relación entre fuente, extracto y elaboración.
+
+    @invariant TheSourceRemainsDistinguishableFromItsInterpretation
+        -- Una cita, una paráfrasis, una síntesis y una conclusión del agente no
+        -- se confunden. El original recuperado o su referencia permanece como
+        -- árbitro; una corrección posterior no reescribe lo que la fuente decía.
+
+    @invariant FailureIsExplicitAndRecoverable
+        -- Bloqueo, límite de tasa, pago, autenticación, formato no compatible o
+        -- proveedor ausente se declaran como límites observados. El runtime no
+        -- inventa contenido ni degrada silenciosamente a otra fuente o motor.
+}
+
+------------------------------------------------------------
+-- Enumerations and entities
+------------------------------------------------------------
+
+enum ExternalResearchStatus { open | completed | failed | cancelled }
+enum ExternalRetrievalStatus { retrieved | blocked | unsupported | failed }
+enum ExternalEvidenceKind { citation | excerpt | paraphrase | synthesis }
+
+entity ExternalResearchAssignment {
+    id: String
+    librarian: core/Participant
+    requested_by: core/Participant
+    purpose: String
+    scope: String
+    completion_criterion: String
+    opened_at: Timestamp
+    status: ExternalResearchStatus
+    closed_at: Timestamp? when status = completed | failed | cancelled
+}
+
+entity ExternalSearch {
+    assignment: ExternalResearchAssignment
+    query: String
+    provider: String
+    searched_at: Timestamp
+    result_urls: List<String>
+}
+
+entity ExternalRetrieval {
+    assignment: ExternalResearchAssignment
+    requested_url: String
+    final_url: String?
+    media_type: String?
+    content_digest: String?
+    retrieved_at: Timestamp
+    status: ExternalRetrievalStatus
+    diagnostic: String?
+}
+
+entity ExternalEvidence {
+    assignment: ExternalResearchAssignment
+    retrieval: ExternalRetrieval
+    kind: ExternalEvidenceKind
+    locator: String?
+    content: String
+    recorded_at: Timestamp
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+rule HumanOpensExternalResearch {
+    when: OpenExternalResearch(requester, librarian, purpose, scope, completion_criterion)
+    requires: requester.kind = human
+    requires: requester.status = active
+    requires: librarian.kind = agent
+    requires: librarian.status = active
+    requires: purpose != ""
+    requires: completion_criterion != ""
+    ensures: ExternalResearchAssignment.created(
+        id: generated_id,
+        librarian: librarian,
+        requested_by: requester,
+        purpose: purpose,
+        scope: scope,
+        completion_criterion: completion_criterion,
+        opened_at: now,
+        status: open,
+        closed_at: null
+    )
+}
+
+rule ResearchUsesOnlyItsOpenAssignment {
+    when: SearchExternalSources(assignment, query, provider, result_urls)
+    requires: assignment.status = open
+    requires: query != ""
+    ensures: ExternalSearch.created(
+        assignment: assignment,
+        query: query,
+        provider: provider,
+        searched_at: now,
+        result_urls: result_urls
+    )
+}
+
+rule OnlyRetrievedSourcesBecomeEvidence {
+    when: RecordExternalEvidence(assignment, retrieval, kind, locator, content)
+    requires: assignment.status = open
+    requires: retrieval.assignment = assignment
+    requires: retrieval.status = retrieved
+    requires: content != ""
+    ensures: ExternalEvidence.created(
+        assignment: assignment,
+        retrieval: retrieval,
+        kind: kind,
+        locator: locator,
+        content: content,
+        recorded_at: now
+    )
+}
+
+rule ResearchClosesAgainstItsCriterion {
+    when: CloseExternalResearch(assignment, outcome)
+    requires: assignment.status = open
+    requires: outcome = completed | failed | cancelled
+    ensures:
+        assignment.status = outcome
+        assignment.closed_at = now
+}
