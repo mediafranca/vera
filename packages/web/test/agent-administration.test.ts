@@ -57,16 +57,16 @@ describe('administración del bibliotecario embebido', () => {
     assert.match(administration, /view\.librarian\.name.*pide primero una tentativa/);
   });
 
-  it('elige runtime y proveedor sin fallback implícito', () => {
-    assert.match(administration, /OpenClaw · harness Codex/);
-    assert.match(administration, /Vera · modelo embebido/);
-    assert.match(administration, /adapter: adapter\.value === 'external_agent'/);
-    assert.match(administration, /Agente de OpenClaw/);
+  it('gobierna el proveedor del runtime residente sin prestar la identidad a OpenClaw', () => {
+    assert.match(administration, /se ejecuta exclusivamente en el runtime residente de Vera/);
+    assert.match(administration, /OpenClaw y sus agentes conservan identidades externas propias/);
     assert.match(administration, /Proveedor y modelo/);
     assert.match(administration, /Elegir un modelo conectado/);
     assert.match(administration, /document\.createElement\('select'\)/);
     assert.doesNotMatch(administration, /librarian-models/);
-    assert.match(administration, /No existe fallback implícito/);
+    assert.match(administration, /No existe fallback a OpenClaw/);
+    assert.doesNotMatch(administration, /external_agent/);
+    assert.doesNotMatch(administration, /Agente de OpenClaw/);
   });
 
   it('configura Ollama local sin exponer protocolo ni secreto técnico', () => {

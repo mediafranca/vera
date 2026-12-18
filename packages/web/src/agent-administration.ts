@@ -315,16 +315,8 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   }
   const modelCatalog = await api.processingModels().catch(() => ({ models: [] }));
   const form = document.createElement('form'); form.className = 'agent-runtime-form';
-  const adapter = document.createElement('select');
-  for (const [value, label] of [
-    ['external_agent', 'OpenClaw · harness Codex'],
-    ['embedded_model', 'Vera · modelo embebido'],
-  ] as const) {
-    const option = document.createElement('option'); option.value = value; option.textContent = label;
-    option.selected = config.adapter === value; adapter.append(option);
-  }
-  const externalAgent = document.createElement('input'); externalAgent.value = config.externalAgent ?? '';
-  externalAgent.placeholder = 'identificador del agente';
+  const resident = document.createElement('p'); resident.className = 'settings-note agent-runtime-resident';
+  resident.textContent = `${view.librarian.name} se ejecuta exclusivamente en el runtime residente de Vera. OpenClaw y sus agentes conservan identidades externas propias.`;
   const model = document.createElement('select');
   const noModel = document.createElement('option'); noModel.value = ''; noModel.textContent = 'Elegir un modelo conectado';
   model.append(noModel);
@@ -398,18 +390,11 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   contract.append(contractHeading, contractText);
   const effective = document.createElement('p'); effective.className = 'settings-note agent-runtime-effective';
   const describeEffectiveRuntime = (): void => {
-    const target = adapter.value === 'external_agent'
-      ? `OpenClaw · agente ${externalAgent.value.trim() || 'sin elegir'} · harness Codex`
-      : 'Vera · inferencia embebida';
-    effective.textContent = `Configuración efectiva: ${target} · proveedor/modelo ${model.value.trim() || 'sin elegir'}. No existe fallback implícito.`;
-    externalAgent.closest('label')?.toggleAttribute('hidden', adapter.value !== 'external_agent');
+    effective.textContent = `Configuración efectiva: Vera · inferencia embebida · proveedor/modelo ${model.value.trim() || 'sin elegir'}. No existe fallback a OpenClaw.`;
   };
-  adapter.addEventListener('change', describeEffectiveRuntime);
-  externalAgent.addEventListener('input', describeEffectiveRuntime);
   model.addEventListener('input', describeEffectiveRuntime);
   form.append(
-    field('Runtime de ejecución', adapter), field('Agente de OpenClaw', externalAgent),
-    field('Proveedor y modelo', model), field('Endpoint de inferencia (sólo modo embebido)', endpoint),
+    resident, field('Proveedor y modelo', model), field('Endpoint de inferencia', endpoint),
     field('Referencia del secreto', reference), field('Clave (sólo Desktop)', key),
     privacy, portability, effective, contract, field('Presupuesto de contexto (caracteres)', contextBudget),
     field('Profundidad de vecindad', contextDepth), field('Resultados de búsqueda', contextSearch),
@@ -422,8 +407,6 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
     }
     const next = await api.configureLibrarianRuntime({
       enabled: enabled.checked,
-      adapter: adapter.value === 'external_agent' ? 'external_agent' : 'embedded_model',
-      externalAgent: adapter.value === 'external_agent' ? externalAgent.value.trim() || null : null,
       model: model.value.trim() || null,
       endpoint: endpoint.value.trim() || null,
       secretReference: reference.value.trim() || null,
@@ -449,8 +432,6 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
   const saveButton = document.createElement('button'); saveButton.type = 'button'; saveButton.className = 'settings-action';
   const saveState = document.createElement('span'); saveState.className = 'settings-note'; saveState.setAttribute('aria-live', 'polite');
   const signature = (): string => JSON.stringify({
-    adapter: adapter.value,
-    externalAgent: externalAgent.value.trim(),
     model: model.value.trim(),
     endpoint: endpoint.value.trim(),
     reference: reference.value.trim(),
@@ -512,7 +493,6 @@ async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: ()
     connect.onclick = () => void (async () => {
       connect.disabled = true; ollamaNote.textContent = 'Comprobando y guardando el modelo local…';
       try {
-        adapter.value = 'embedded_model';
         const modelId = `openai:${localModels.value}`;
         if (![...model.options].some((option) => option.value === modelId)) {
           const option = document.createElement('option'); option.value = modelId;

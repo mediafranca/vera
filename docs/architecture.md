@@ -337,8 +337,10 @@ estructura, inspeccionar relaciones, ontología y esquemas, comprobar invariante
 responder, proponer una edición y aplicar una propuesta ya aprobada. La
 investigación externa añade dos capacidades explícitas: buscar fuentes públicas
 y abrir una fuente o documento identificado. Un proveedor concreto de búsqueda
-o recuperación es reemplazable y su ausencia se informa; OpenClaw puede aportar
-un adaptador, pero no constituye la capacidad ni es condición del oficio.
+o recuperación es reemplazable y su ausencia se informa. La bibliotecaria se
+ejecuta exclusivamente en el runtime residente de Vera; OpenClaw, Cotito y otros
+agentes conectados conservan participantes y autorías propios y nunca reciben
+prestada su identidad.
 
 Buscar o leer fuera no autoriza a actuar en sitios. Cada excursión responde a un
 encargo o automatización explícitos, trata el contenido externo como evidencia

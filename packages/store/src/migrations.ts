@@ -2121,6 +2121,21 @@ const addParticipantVisualPreferences: Migration = {
   },
 };
 
+/** 60 — el oficio residente no se ejecuta prestando la identidad a un agente externo. */
+const makeOwnerLibrarianRuntimeResident: Migration = {
+  version: 60,
+  name: 'runtime residente exclusivo del agente de biblioteca',
+  apply(db) {
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='librarian_runtime_configs'",
+    ).get();
+    if (table === undefined) return;
+    db.exec(`UPDATE librarian_runtime_configs
+      SET enabled=0, execution_adapter='embedded_model', external_agent_id=NULL
+      WHERE execution_adapter='external_agent'`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2181,6 +2196,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addMcpOAuth,
   addOperationAuthorizations,
   addParticipantVisualPreferences,
+  makeOwnerLibrarianRuntimeResident,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

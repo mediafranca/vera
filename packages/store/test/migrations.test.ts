@@ -483,6 +483,28 @@ describe('migraciones', () => {
     db.close();
   });
 
+  it('retira el adaptador externo del oficio residente sin fingir que quedó listo', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE librarian_runtime_configs (
+      instance_id TEXT PRIMARY KEY,
+      enabled INTEGER NOT NULL,
+      execution_adapter TEXT NOT NULL,
+      external_agent_id TEXT
+    ) STRICT;
+    INSERT INTO librarian_runtime_configs VALUES ('instance:one',1,'external_agent','lucienne');
+    INSERT INTO librarian_runtime_configs VALUES ('instance:two',1,'embedded_model',NULL);`);
+    const migration = MIGRATIONS.find((one) => one.version === 60);
+    assert.ok(migration);
+    migration.apply(db);
+    const rows = db.prepare(`SELECT instance_id,enabled,execution_adapter,external_agent_id
+      FROM librarian_runtime_configs ORDER BY instance_id`).all().map((row) => ({ ...row }));
+    assert.deepEqual(rows, [
+      { instance_id: 'instance:one', enabled: 0, execution_adapter: 'embedded_model', external_agent_id: null },
+      { instance_id: 'instance:two', enabled: 1, execution_adapter: 'embedded_model', external_agent_id: null },
+    ]);
+    db.close();
+  });
+
   it('la migración 25 tolera invitaciones que ya tienen identidad estable', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`
