@@ -5704,12 +5704,31 @@ export function renderOutliner(
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = property.value;
-      link.title = 'abrir fuera de Vera · doble clic para editar';
+      link.title = 'abrir fuera de Vera';
       link.addEventListener('dblclick', (event) => {
         event.preventDefault();
         editValue();
       });
-      value.append(link);
+
+      /*
+       * Una dirección sigue siendo enlace y sigue siendo respuesta editable.
+       *
+       * El doble clic sirve con ratón, pero no es un control descubrible ni un
+       * gesto disponible en pantalla táctil o por teclado. La edición explícita
+       * mantiene separados los dos actos: la dirección abre su destino y el
+       * lápiz cambia lo que la página tiene escrito.
+       */
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'property-edit';
+      edit.innerHTML = icon('edit-2');
+      edit.setAttribute('aria-label', `editar ${property.key}`);
+      edit.title = `editar ${property.key}`;
+      edit.addEventListener('click', (event) => {
+        event.stopPropagation();
+        editInPlace(value, property.value, `valor de ${property.key}`, answer);
+      });
+      value.append(link, edit);
     } else {
 
     /*

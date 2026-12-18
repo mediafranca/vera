@@ -28,6 +28,7 @@ import {
 } from '../src/tokens.ts';
 
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
 const settings = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 
@@ -128,6 +129,14 @@ describe('despliegue del front matter', () => {
   it('parte las direcciones largas sin añadir desplazamiento horizontal', () => {
     assert.match(styles, /\.property-external\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere[^}]*word-break:\s*break-word/s);
     assert.match(styles, /\.property-value:has\(\.property-external\)\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/s);
+  });
+
+  it('separa abrir una dirección de editar el valor escrito', () => {
+    const external = outliner.match(/if \(external !== null\) \{([\s\S]*?)\n    \} else \{/)?.[1] ?? '';
+    assert.match(external, /link\.title = 'abrir fuera de Vera'/);
+    assert.match(external, /edit\.className = 'property-edit'/);
+    assert.match(external, /edit\.setAttribute\('aria-label', `editar \$\{property\.key\}`\)/);
+    assert.match(external, /value\.append\(link, edit\)/);
   });
 });
 
