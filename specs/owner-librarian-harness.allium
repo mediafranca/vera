@@ -9,7 +9,9 @@
 -- Excludes:
 --   - Model selection and runtime transport, governed by librarian-runtime.allium
 --   - Secret storage
---   - Connected third-party tools, governed by agent-tools.allium
+--   - Connected third-party tools, governed by agent-tools.allium. The resident
+--     duty to conduct external research is governed by external-research.allium;
+--     a particular search or retrieval provider remains replaceable.
 -- Dependencies: Human principal and manifest are governed by
 --   agent-manifest.allium; tools by agent-tools.allium; territory by
 --   library-surfaces-clearance.allium
@@ -152,7 +154,8 @@ contract LibrarianHarnessCatalogue {
 ------------------------------------------------------------
 
 enum HarnessCapabilityName {
-    search_memory | survey_topic | read_page | query_graph | inspect_relations |
+    search_memory | survey_topic | search_external_sources | read_external_source |
+    read_page | query_graph | inspect_relations |
     inspect_ontology | inspect_page_schema | check_invariants |
     reply_to_request | propose_edit | propose_page_properties | apply_approved_edit
 }

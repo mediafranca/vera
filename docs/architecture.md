@@ -331,13 +331,27 @@ existente una política `all` equivalente a su alcance anterior; participantes
 nuevos nacen en `selected` con la biblioteca general, hasta que la persona dueña
 delimite sus superficies.
 
-El harness v2 de Lucienne declara ocho capacidades estables: buscar, leer una
-página, consultar la estructura, inspeccionar relaciones, comprobar invariantes,
-responder, proponer una edición y aplicar una propuesta ya aprobada. Las cinco
-lecturas y la propuesta pueden entrar al bucle del modelo; una propuesta no
+El harness residente distingue capacidades del corpus e investigación externa.
+Dentro de Vera puede buscar y levantar un tema, leer páginas, consultar la
+estructura, inspeccionar relaciones, ontología y esquemas, comprobar invariantes,
+responder, proponer una edición y aplicar una propuesta ya aprobada. La
+investigación externa añade dos capacidades explícitas: buscar fuentes públicas
+y abrir una fuente o documento identificado. Un proveedor concreto de búsqueda
+o recuperación es reemplazable y su ausencia se informa; OpenClaw puede aportar
+un adaptador, pero no constituye la capacidad ni es condición del oficio.
+
+Buscar o leer fuera no autoriza a actuar en sitios. Cada excursión responde a un
+encargo o automatización explícitos, trata el contenido externo como evidencia
+no confiable y deja recibos de consultas, resultados y fuentes abiertas. Leer e
+incorporar son actos distintos: traer contenido a la biblioteca pasa por la
+puerta ordinaria de escritura y conserva fuente, fecha de consulta, huella y la
+distinción entre cita, paráfrasis, síntesis y conclusión. Ver
+[`external-research.allium`](../specs/external-research.allium).
+
+Las lecturas y propuestas pueden entrar al bucle del modelo; una propuesta no
 edita el corpus, y su aplicación requiere confirmación humana actual. No existe
-herramienta destructiva en este harness. El catálogo añade repertorio, nunca
-territorio: cada llamada vuelve a evaluar la política vigente.
+herramienta destructiva genérica en este harness. El catálogo añade repertorio,
+nunca territorio: cada llamada vuelve a evaluar la política vigente.
 
 La personalidad visible funda también una dialéctica bibliotecaria operativa.
 El harness sirve primero y abre un umbral sólo cuando la petición sustituiría
