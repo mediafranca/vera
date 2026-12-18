@@ -10569,22 +10569,15 @@ function startEditing(
       const head = editor.value.slice(0, editor.selectionStart);
       const tail = editor.value.slice(editor.selectionEnd);
       const firstContent = `${head}${outline[0]?.content ?? ''}${tail}`;
-      const edited = await api.submit({
-        kind: 'edit_block',
-        block: block.stableId,
-        content: firstContent,
-      });
-      if (edited.status === 'rejected') {
-        toast(`no se pudo pegar: ${edited.reason}`);
-        return;
-      }
-
       const parentAtDepth: string[] = [block.stableId];
       const nextPosition = new Map<string | null, number>([
         [context.near.parent, context.near.index + 1],
         [block.stableId, context.children.length],
       ]);
       let lastCreated = block.stableId;
+      const changes: Array<Parameters<typeof api.submitCanonicalBatch>[0][number]> = [{
+        change: { kind: 'edit_block', block: block.stableId, content: firstContent },
+      }];
 
       for (const item of outline.slice(1)) {
         const parent = item.depth === 0 ? context.near.parent : parentAtDepth[item.depth - 1] ?? null;
@@ -10593,23 +10586,21 @@ function startEditing(
           return;
         }
         const position = nextPosition.get(parent) ?? 0;
-        const created = await api.submit({
-          kind: 'create_block',
-          page: context.page,
-          parent,
-          position,
-          content: item.content,
-        });
-        if (created.status === 'rejected') {
-          toast(`pegado incompleto: ${created.reason}`);
-          callbacks.onReload(null);
-          return;
-        }
+        const created = `block:${crypto.randomUUID()}`;
+        changes.push({ change: {
+          kind: 'create_block', stableId: created, page: context.page,
+          parent, position, content: item.content,
+        } });
         nextPosition.set(parent, position + 1);
-        nextPosition.set(created.subjectId, 0);
-        parentAtDepth[item.depth] = created.subjectId;
+        nextPosition.set(created, 0);
+        parentAtDepth[item.depth] = created;
         parentAtDepth.length = item.depth + 1;
-        lastCreated = created.subjectId;
+        lastCreated = created;
+      }
+      const written = await api.submitCanonicalBatch(changes);
+      if (written.status === 'rejected') {
+        toast(`no se pudo pegar: ${written.reason}`);
+        return;
       }
       callbacks.onReload({ block: lastCreated, at: Number.MAX_SAFE_INTEGER });
     })().catch(() => toast('no se pudo pegar: sin conexión con el servidor'));
