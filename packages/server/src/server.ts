@@ -196,6 +196,7 @@ import {
   resemblesLibrarianToolCall,
   runLibrarianTool,
 } from './librarian-tools.ts';
+import { closeExternalResearch } from './external-research.ts';
 import {
   LIBRARIAN_RUNTIME_ID,
   LIBRARIAN_RUNTIME_LABEL,
@@ -1738,7 +1739,18 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       let successfulRelevantInspections = 0;
       let surveyObservation: string | null = null;
       let contradictoryAbsences = 0;
+      let successfulExternalInspections = 0;
       const original = gate === null ? claimed : librarianRequest(store, gate.openingRequest) ?? claimed;
+      const externalContext = {
+        request: claimed.id,
+        librarian: config.agent as ParticipantId,
+        requestedBy: claimed.askedBy as ParticipantId,
+        purpose: original.text,
+      };
+      const externalUrls = [...new Set((`${original.text}\n${claimed.contextSnapshot}`
+        .match(/https?:\/\/[^\s"<>\\]+/g) ?? [])
+        .map((value) => value.replace(/[),.;!?]+$/g, ''))
+        .filter((value) => URL.canParse(value)))];
       const evidenceGroundedSurveyReply = (): string => {
         if (surveyObservation === null) return 'La inspección encontró evidencia positiva, pero no pudo componer el inventario.';
         try {
@@ -1798,12 +1810,17 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           ? effective === requestedSubject
           : effective === requestedSubject || effective.includes(requestedSubject);
       };
-      const observe = (call: Parameters<typeof runLibrarianTool>[3]): void => {
+      const observe = async (call: Parameters<typeof runLibrarianTool>[3]): Promise<void> => {
         addLibrarianProgress(store, {
           requestId: id, kind: 'tool', text: `${librarianName} usó ${call.name}`, createdBy: config.agent,
         });
-        const observation = runLibrarianTool(store, graph, config.agent as ParticipantId, call);
+        const observation = await runLibrarianTool(
+          store, graph, config.agent as ParticipantId, call, externalContext,
+        );
         if (observation.ok) {
+          if (call.name === 'search_web' || call.name === 'read_web_source') {
+            successfulExternalInspections += 1;
+          }
           const relevant = relevantInspection(call);
           if (relevant && call.name === 'survey_topic' &&
               ((observation.evidenceCount ?? 0) > 0 || surveyObservation === null)) {
@@ -1827,7 +1844,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
           'Responde al encargo original o pide otra herramienta con el mismo formato.';
       };
       if (researchQuery !== null) {
-        observe({ name: 'survey_topic', arguments: { query: researchQuery, limit: 5 } });
+        await observe({ name: 'survey_topic', arguments: { query: researchQuery, limit: 5 } });
+      }
+      if (externalUrls.length > 0 && /\b(repo(?:sitorio)?|url|sitio|web|internet|fuente|enlace|link|p[aá]gina)\b/i.test(
+        `${original.text}\n${claimed.contextSnapshot}`,
+      )) {
+        await observe({ name: 'read_web_source', arguments: { url: externalUrls[0] } });
       }
       for (let step = 0; step < 8; step += 1) {
         const answered = await ask(transcript, modelOptions);
@@ -1861,10 +1883,17 @@ export function createVeraServer(options: ServerOptions): VeraServer {
               `${relevantEvidence} coincidencia(s) o lecturas pertinentes. Corrige la conclusión y responde desde esa evidencia.`;
             continue;
           }
+          const claimsExternalInspection = /\b(revis[eé]|consult[eé]|abr[ií]|le[ií]|inspeccion[eé]|analic[eé])\b.{0,50}\b(web|sitio|fuente|repositorio|repo|url|internet)\b/i
+            .test(provisional.text);
+          if (claimsExternalInspection && successfulExternalInspections === 0) {
+            transcript = `${transcript}\n\nLa respuesta anterior afirma haber consultado una fuente externa sin un recibo de lectura. ` +
+              'Usa search_web o read_web_source antes de repetir esa afirmación; si no puedes abrirla, declara el límite.';
+            continue;
+          }
           final = answered.text;
           break;
         }
-        observe(call);
+        await observe(call);
       }
       if (final === '') throw new Error('el runtime agotó el límite de herramientas sin responder');
       const decision = readDialecticDecision(final);
@@ -1911,9 +1940,11 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       });
       if (answered === undefined) throw new Error('no se pudo guardar la respuesta final');
       if (gate !== null) completeDialecticGate(store, id);
+      closeExternalResearch(store, id, 'completed');
       finishLibrarianRuntimeRun(store, run.id, { output: decision.text });
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'el runtime no pudo responder';
+      closeExternalResearch(store, id, 'failed');
       abandonDialecticGate(store, id);
       reopenDialecticGate(store, id);
       failLibrarianRequest(store, id, reason);

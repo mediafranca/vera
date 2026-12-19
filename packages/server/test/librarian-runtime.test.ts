@@ -577,7 +577,7 @@ describe('runtime embebido de la bibliotecaria', () => {
       const capabilities = (configured.json['harness'] as any).capabilities as Array<Record<string, unknown>>;
       assert.deepEqual(capabilities.map((one) => one.name), [
         'search_memory', 'survey_topic', 'read_page', 'query_graph', 'inspect_relations',
-        'inspect_ontology', 'inspect_page_schema', 'check_invariants', 'reply_to_request',
+        'inspect_ontology', 'inspect_page_schema', 'check_invariants', 'search_web', 'read_web_source', 'reply_to_request',
         'propose_edit', 'propose_page_properties', 'apply_approved_edit',
       ]);
       assert.equal(capabilities.find((one) => one.name === 'reply_to_request')?.['destructive'], true);
