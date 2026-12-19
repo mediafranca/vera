@@ -354,6 +354,17 @@ puerta ordinaria de escritura y conserva fuente, fecha de consulta, huella y la
 distinción entre cita, paráfrasis, síntesis y conclusión. Ver
 [`external-research.allium`](../specs/external-research.allium).
 
+La primera implementación reutiliza, bajo su licencia MIT, los límites probados
+por OpenClaw para `web_search` y `web_fetch`, sin importar su runtime. Vera fija
+DNS antes de conectar, bloquea destinos locales y especiales, vuelve a revisar
+cada redirección, limita tiempo y tamaño, extrae HTML sin ejecutar JavaScript y
+marca toda salida como evidencia externa no confiable. Busca primero mediante
+DuckDuckGo y, si éste exige una verificación humana, usa explícitamente el Search
+MCP gratuito de Parallel. Los repositorios públicos de GitHub se leen mediante
+su API y `raw.githubusercontent.com`, con árbol y fuentes textuales acotadas.
+Cada consulta y recuperación deja un recibo ligado a la solicitud; ni el
+proveedor ni una fuente externa pueden ampliar el encargo.
+
 Las lecturas y propuestas pueden entrar al bucle del modelo; una propuesta no
 edita el corpus, y su aplicación requiere confirmación humana actual. No existe
 herramienta destructiva genérica en este harness. El catálogo añade repertorio,

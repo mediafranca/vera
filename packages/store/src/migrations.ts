@@ -2136,6 +2136,49 @@ const makeOwnerLibrarianRuntimeResident: Migration = {
   },
 };
 
+/** 61 — investigar fuera deja un recibo distinto del corpus que pueda nacer de ello. */
+const addExternalResearchReceipts: Migration = {
+  version: 61,
+  name: 'recibos de investigación externa del agente de biblioteca',
+  apply(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS external_research_assignments (
+      id TEXT PRIMARY KEY,
+      request_id TEXT NOT NULL UNIQUE REFERENCES agent_requests(id) ON DELETE CASCADE,
+      librarian_id TEXT NOT NULL REFERENCES participants(id),
+      requested_by TEXT NOT NULL REFERENCES participants(id),
+      purpose TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      completion_criterion TEXT NOT NULL,
+      opened_at INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('open','completed','failed','cancelled')),
+      closed_at INTEGER
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS external_searches (
+      id TEXT PRIMARY KEY,
+      assignment_id TEXT NOT NULL REFERENCES external_research_assignments(id) ON DELETE CASCADE,
+      query TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      searched_at INTEGER NOT NULL,
+      result_urls_json TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS external_retrievals (
+      id TEXT PRIMARY KEY,
+      assignment_id TEXT NOT NULL REFERENCES external_research_assignments(id) ON DELETE CASCADE,
+      requested_url TEXT NOT NULL,
+      final_url TEXT,
+      media_type TEXT,
+      content_digest TEXT,
+      retrieved_at INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('retrieved','blocked','unsupported','failed')),
+      diagnostic TEXT
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS external_searches_by_assignment
+      ON external_searches(assignment_id,searched_at);
+    CREATE INDEX IF NOT EXISTS external_retrievals_by_assignment
+      ON external_retrievals(assignment_id,retrieved_at)`);
+  },
+};
+
 export const MIGRATIONS: readonly Migration[] = [
   addWalkedChannel,
   addPageOriginCreatedAt,
@@ -2197,6 +2240,7 @@ export const MIGRATIONS: readonly Migration[] = [
   addOperationAuthorizations,
   addParticipantVisualPreferences,
   makeOwnerLibrarianRuntimeResident,
+  addExternalResearchReceipts,
 ];
 
 /** La versión a la que llega una base nueva sin correr una sola migración. */

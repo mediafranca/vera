@@ -1608,6 +1608,49 @@ CREATE TABLE IF NOT EXISTS agent_request_events (
 CREATE INDEX IF NOT EXISTS agent_request_events_by_request
     ON agent_request_events (request_id, created_at);
 
+-- Investigación pública de la bibliotecaria. Estos recibos demuestran qué se
+-- buscó y abrió; el contenido sólo entra al corpus mediante una operación
+-- ordinaria y con su linaje propio.
+CREATE TABLE IF NOT EXISTS external_research_assignments (
+    id                    TEXT PRIMARY KEY,
+    request_id            TEXT NOT NULL UNIQUE REFERENCES agent_requests (id) ON DELETE CASCADE,
+    librarian_id          TEXT NOT NULL REFERENCES participants (id),
+    requested_by          TEXT NOT NULL REFERENCES participants (id),
+    purpose               TEXT NOT NULL,
+    scope                 TEXT NOT NULL,
+    completion_criterion  TEXT NOT NULL,
+    opened_at             INTEGER NOT NULL,
+    status                TEXT NOT NULL CHECK (status IN ('open','completed','failed','cancelled')),
+    closed_at             INTEGER
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS external_searches (
+    id                TEXT PRIMARY KEY,
+    assignment_id     TEXT NOT NULL REFERENCES external_research_assignments (id) ON DELETE CASCADE,
+    query             TEXT NOT NULL,
+    provider          TEXT NOT NULL,
+    searched_at       INTEGER NOT NULL,
+    result_urls_json  TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS external_searches_by_assignment
+    ON external_searches (assignment_id, searched_at);
+
+CREATE TABLE IF NOT EXISTS external_retrievals (
+    id              TEXT PRIMARY KEY,
+    assignment_id   TEXT NOT NULL REFERENCES external_research_assignments (id) ON DELETE CASCADE,
+    requested_url   TEXT NOT NULL,
+    final_url       TEXT,
+    media_type      TEXT,
+    content_digest  TEXT,
+    retrieved_at    INTEGER NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('retrieved','blocked','unsupported','failed')),
+    diagnostic      TEXT
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS external_retrievals_by_assignment
+    ON external_retrievals (assignment_id, retrieved_at);
+
 CREATE TABLE IF NOT EXISTS agent_replies (
     id              TEXT PRIMARY KEY,
     request_id      TEXT NOT NULL UNIQUE REFERENCES agent_requests (id) ON DELETE CASCADE,
