@@ -244,7 +244,7 @@ describe('destinos de una página', () => {
   });
 
   it('normaliza select, input y acción con una sola altura y paleta', () => {
-    assert.match(styles, /:root \{[\s\S]*--form-control-height: 2\.75rem;/);
+    assert.match(styles, /:root \{[\s\S]*--form-control-height: 2\.5rem;/);
     assert.match(styles, /\.sharing-publish input \{[\s\S]*height: var\(--form-control-height\);/);
     assert.match(styles, /\.sharing-field select,[\s\S]*\.sharing-publish select \{[\s\S]*appearance: none;/);
     assert.match(styles, /background-image:[\s\S]*linear-gradient\(45deg, transparent 50%, currentColor 50%\)/);

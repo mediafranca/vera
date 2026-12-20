@@ -50,14 +50,14 @@ describe('prioridades de interfaz posteriores al móvil', () => {
 
   it('separa ajustes comunes y avanzados y distingue controles repetidos', () => {
     assert.match(settings, /Lectura e interfaz/);
-    assert.match(settings, /Colores del tema/);
+    assert.match(settings, /scheme === 'dark' \? 'Colores oscuros' : 'Colores claros'/);
     assert.match(settings, /kind === 'color'[\s\S]*?\? advancedList[\s\S]*?: list/);
     assert.match(graph, /Visualización del grafo de conocimiento/);
     assert.match(outliner, /acciones del bloque: \$\{blockSummary\}/);
   });
 
   it('separa medidas generales de los temas cromáticos y ofrece muestras vivas', () => {
-    assert.match(settings, /textContent = 'Temas de color'/);
+    assert.match(settings, /textContent = 'Temas de diseño'/);
     assert.match(settings, /readingLabel\.textContent = 'Texto'/);
     assert.match(settings, /mapLabel\.textContent = 'Mapa'/);
     assert.match(settings, /onDesignSelected/);
@@ -82,7 +82,7 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.doesNotMatch(appearance, /common\.open\s*=/);
     assert.doesNotMatch(appearance, /designs\.open\s*=/);
     assert.match(appearance, /themeSummaryState\.textContent = `\$\{active\.name\} ·/);
-    assert.match(styles, /\.appearance-designs\[open\] \{ padding-bottom: \.9rem; \}/);
+    assert.match(styles, /\.appearance-designs\[open\] \{ padding-bottom: 1rem; \}/);
     assert.doesNotMatch(styles, /\.appearance-designs \{ padding-bottom:/);
   });
 
@@ -91,16 +91,20 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(settings, /administrationIconButton\('copy', 'Duplicar tema'/);
     assert.match(settings, /administrationIconButton\('trash-2', `Eliminar \$\{active\.name\}`/);
     assert.match(settings, /themeToolbar\.append\(themeControls, actions, chooser\)/);
-    assert.match(settings, /advanced\.append\(advancedSummary, appearancePreview\(\), advancedList\)/);
+    assert.match(settings, /colours\.append\(coloursHeading, coloursNote, appearancePreview\(\), advancedList\)/);
+    assert.doesNotMatch(settings, /advancedSummary\.textContent = 'Colores del tema'/);
     assert.match(styles, /\.appearance-color-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
     assert.match(styles, /@media \(max-width: 640px\)[\s\S]*\.appearance-color-grid\s*\{[^}]*grid-template-columns:\s*1fr/s);
   });
 
-  it('integra el selector de tema al lenguaje común de controles', () => {
-    assert.match(styles, /:root \{[\s\S]*--form-control-height: 2\.75rem;/);
+  it('integra los controles a una grilla de media rem sin botones inflados', () => {
+    assert.match(styles, /:root \{[\s\S]*--form-control-height: 2\.5rem;/);
     assert.match(styles, /\.settings-field select,[\s\S]*\.settings-field input \{[\s\S]*height: var\(--form-control-height\);/);
     assert.match(styles, /\.settings-field select,[\s\S]*-webkit-appearance: none;[\s\S]*appearance: none;/);
     assert.match(styles, /\.appearance-design-actions \.administration-icon-action \{[\s\S]*min-height: var\(--form-control-height\);/);
+    assert.match(styles, /\.settings-action \{[^}]*line-height: 1rem;/s);
+    assert.match(styles, /\.token-portability-actions \{[^}]*gap: \.5rem;/s);
+    assert.match(styles, /\.appearance-designs > \.settings-reset \{[^}]*margin-top: \.5rem;/s);
   });
 
   it('reemplaza los rótulos administrativos por breadcrumbs navegables', () => {
@@ -116,7 +120,7 @@ describe('prioridades de interfaz posteriores al móvil', () => {
   });
 
   it('sitúa una muestra compacta antes de los colores y no superpone título y nodo', () => {
-    assert.match(settings, /advanced\.append\(advancedSummary, appearancePreview\(\), advancedList\)/);
+    assert.match(settings, /colours\.append\(coloursHeading, coloursNote, appearancePreview\(\), advancedList\)/);
     assert.match(settings, /TOKEN_LABELS/);
     assert.match(settings, /<text class="central"/);
     assert.doesNotMatch(settings, /<circle class="central"/);

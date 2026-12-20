@@ -3216,14 +3216,15 @@ function drawAppearance(
   designs.className = 'appearance-group appearance-designs';
   const designsSummary = document.createElement('summary');
   const designsHeading = document.createElement('strong');
-  designsHeading.textContent = 'Temas de color';
+  designsHeading.textContent = 'Temas de diseño';
   const themeSummaryState = document.createElement('span');
   themeSummaryState.textContent = `${active.name} · ${scheme === 'dark' ? 'oscuro' : 'claro'}`;
   designsSummary.append(designsHeading, themeSummaryState);
   const designsNote = document.createElement('p');
   designsNote.className = 'settings-note';
   designsNote.textContent =
-    'Cada tema reúne una paleta clara y otra oscura. El nombre, las acciones y el esquema comparten una sola zona de trabajo.';
+    'Cada tema guarda dos paletas —clara y oscura—, su nombre y sus respaldos. ' +
+    'Las tipografías y medidas generales permanecen en Lectura e interfaz; la geometría del grafo permanece en Mapa.';
   const chooserRow = document.createElement('label');
   chooserRow.className = 'settings-field appearance-theme-choice';
   const chooserLabel = document.createElement('span');
@@ -3318,10 +3319,15 @@ function drawAppearance(
     `Se está editando el esquema ${scheme === 'dark' ? 'oscuro' : 'claro'}. ` +
     'El tema modifica sus colores y conserva las medidas generales.';
 
-  const advanced = document.createElement('details');
-  advanced.className = 'appearance-advanced';
-  const advancedSummary = document.createElement('summary');
-  advancedSummary.textContent = 'Colores del tema';
+  const colours = document.createElement('section');
+  colours.className = 'appearance-colours';
+  const coloursHeading = document.createElement('h3');
+  coloursHeading.textContent = scheme === 'dark' ? 'Colores oscuros' : 'Colores claros';
+  const coloursNote = document.createElement('p');
+  coloursNote.className = 'settings-note';
+  coloursNote.textContent =
+    `Estos valores pertenecen a la paleta ${scheme === 'dark' ? 'oscura' : 'clara'} de «${active.name}». ` +
+    'El sol y la luna cambian directamente la paleta que se muestra y se edita.';
   const advancedList = document.createElement('div');
   advancedList.className = 'tokens appearance-color-grid';
 
@@ -3346,12 +3352,13 @@ function drawAppearance(
   const mapHeading = document.createElement('strong');
   mapHeading.textContent = 'Mapa';
   const mapState = document.createElement('span');
-  mapState.textContent = 'nodos, gradiente y aristas';
+  mapState.textContent = 'gradiente, transparencia y aristas';
   mapSummary.append(mapHeading, mapState);
   const mapNote = document.createElement('p');
   mapNote.className = 'settings-note';
   mapNote.textContent =
-    'Ajustes comunes a 2D y 3D. Los colores permanecen en el tema; aquí se gobiernan gradiente, opacidades, contornos y grosores.';
+    'Decisiones comunes a 2D y 3D. El color del nodo pertenece al tema de diseño; ' +
+    'aquí se gobiernan la extensión y transparencia de su gradiente, los contornos y los grosores.';
   const mapList = document.createElement('div');
   mapList.className = 'tokens appearance-surface-list';
 
@@ -3502,10 +3509,11 @@ function drawAppearance(
     target.append(row);
   }
 
-  // La muestra es parte de la paleta: permanece plegada con ella y aparece
-  // justo antes de los controles para comparar el efecto de cada cambio.
-  advanced.append(advancedSummary, appearancePreview(), advancedList);
-  designs.append(designsSummary, designsNote, themeToolbar, intro, advanced);
+  // La muestra y los colores están en la superficie del tema: el sol o la luna
+  // ya eligieron qué paleta se edita, por lo que otro pliegue sólo repetía esa
+  // decisión y escondía el efecto de los controles.
+  colours.append(coloursHeading, coloursNote, appearancePreview(), advancedList);
+  designs.append(designsSummary, designsNote, themeToolbar, intro, colours);
   drawTokenPortability(designs, tokens, handlers);
 
   const reset = document.createElement('button');
