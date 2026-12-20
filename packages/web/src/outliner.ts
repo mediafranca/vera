@@ -77,6 +77,7 @@ import { renderTemplateInspector } from './template-inspector.ts';
 import { answerQueryBlock } from './query-block.ts';
 import { renderMermaid, renderMermaidProgressively } from './mermaid.ts';
 import { decorateCodeBlocks } from './code-copy.ts';
+import { CELL_FENCE, looksLikeCell, renderCell, writeCell } from './notebook-cell.ts';
 import { is, isTextComposing } from './bindings.ts';
 import { icon, type IconName } from './icons.ts';
 import {
@@ -4763,6 +4764,7 @@ export function hasDerivedRepresentation(source: string, rendered: ParentNode): 
   return looksLikeDrawing(source)
     || looksLikeQuery(source)
     || looksLikeProcess(source)
+    || looksLikeCell(source)
     || rendered.querySelector(
       ':is(.table-scroll, .embed, .embedded-map, .executable, .mediawiki-figure, .mathematical-formula, code.language-mermaid)',
     ) !== null;
@@ -7166,6 +7168,19 @@ export function renderOutliner(
       if (task === null && looksLikeProcess(node.block.content)) {
         row.classList.add('process-row');
         renderProcess(text, node);
+      } else if (task === null && looksLikeCell(node.block.content)) {
+        row.classList.add('cell-row');
+        renderCell(text, {
+          block: node.block.stableId,
+          content: node.block.content,
+          readOnly,
+          // Guardar el código es editar el bloque: la fuente es lo que queda.
+          save: async (content) => {
+            const done = await submitQuietly({ kind: 'edit_block', block: node.block.stableId, content });
+            if (done) node.block.content = content;
+            return done;
+          },
+        });
       } else {
         text.innerHTML = renderMarkdown(task === null ? node.block.content : task.said, options);
         decorateCodeBlocks(text);
@@ -7619,12 +7634,12 @@ export function renderOutliner(
      * Enfocado responde a las cuatro flechas y a Enter, y a nada más: escribir
      * una letra encima no escribe nada. @invariant TheCursorRestsOnItAndWritesNothing.
      */
-    if (looksLikeProcess(node.block.content)) {
+    if (looksLikeProcess(node.block.content) || looksLikeCell(node.block.content)) {
       body.classList.add('process-body');
       body.addEventListener('keydown', (event) => {
         if (event.target !== body || event.key !== 'Enter' || readOnly) return;
         event.preventDefault();
-        const process = body.querySelector<HTMLButtonElement>('.process-run');
+        const process = body.querySelector<HTMLButtonElement>('.process-run, .cell-run');
         process?.click();
       });
     } else if (looksLikeDrawing(node.block.content)) {
@@ -8297,7 +8312,7 @@ export function renderOutliner(
       openTableVisualEditor(node, body, table);
       return;
     }
-    if (looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content)) {
+    if (looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content) || looksLikeCell(node.block.content)) {
       body.focus();
       return;
     }
@@ -10517,6 +10532,23 @@ function startEditing(
     if (acts === 'dibujar') {
       const written = editor.value.replace(/\/dibujo\s*$/, '').trimEnd();
       void drawInto(block.stableId, context.page, written, callbacks, toast);
+      return;
+    }
+
+    if (acts === 'celda') {
+      // Lo que ya estaba escrito pasa a ser el código de la celda.
+      const written = editor.value.replace(new RegExp(`/${CELL_FENCE}\\s*$`), '').trimEnd();
+      void api.submit({
+        kind: 'edit_block',
+        block: block.stableId,
+        content: writeCell({ language: 'js', code: written, hidden: false }),
+      }).then((result) => {
+        if (result.status === 'rejected') {
+          toast(`no se pudo crear la celda: ${result.reason}`);
+          return;
+        }
+        callbacks.onReload(null);
+      }).catch(() => toast('no se pudo crear la celda: sin conexión con el servidor'));
       return;
     }
 

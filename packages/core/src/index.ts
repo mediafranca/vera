@@ -95,6 +95,7 @@ export {
   renderMarkdown,
   uniqueAnchors,
 } from './markdown.ts';
+export { executableFrameBridge } from './markdown.ts';
 export type { EmbedCapability, MarkdownHeading } from './markdown.ts';
 export type {
   EmbeddedMap3DCamera,

@@ -219,6 +219,7 @@ export interface Command {
     | 'zotero'
     | 'dibujar'
     | 'proceso'
+    | 'celda'
     | 'formato'
     | 'tabla'
     | 'iframe'
@@ -305,6 +306,8 @@ export const COMMANDS: Command[] = [
    */
   { name: 'dibujo', hint: 'dibujar a mano, a pantalla completa', inserts: '', caret: 0, acts: 'dibujar' },
   { name: 'proceso', hint: 'convertir este bloque en un proceso ejecutable', inserts: '', caret: 0, acts: 'proceso' },
+  // El nombre es provisional: ver CELL_FENCE en notebook-cell.ts.
+  { name: 'celda', hint: 'convertir este bloque en una celda de código', inserts: '', caret: 0, acts: 'celda' },
   // Importar no escribe aquí: crea una página aparte y lleva a ella. Está en
   // esta lista porque es donde uno va a buscar «qué puedo hacer desde el
   // teclado», y no porque deje texto en el bloque.
