@@ -72,7 +72,10 @@ contract ExecutableProcess {
         -- Cada ejecución aguas abajo conserva la revisión exacta que consumió.
         -- Si una salida anterior cambia, la traza existente sigue siendo cierta
         -- para aquella revisión pero no se presenta como actual ni se reejecuta
-        -- silenciosamente.
+        -- silenciosamente. Lo que sí puede ocurrir es que alguien pulse Play y
+        -- la cadena avance a la vista: ese gesto, su orden y su alcance los
+        -- gobierna reactive-notebook.allium, y una ejecución así abre propuestas
+        -- nuevas sin tocar las salidas que ya fueron aceptadas.
 
     @invariant GovernmentDeclaresShapeAndTheKernelKeepsAuthority
         -- La biblioteca puede declarar que una clase de bloque es un proceso,
@@ -132,7 +135,10 @@ contract ProcessResultLifecycle {
     @invariant AcceptedOutputsCanBecomeInputs
         -- Una salida aceptada ya es un bloque canónico y puede ocupar un puerto
         -- del proceso siguiente. La referencia enlaza su identidad y la revisión
-        -- consumida; la propuesta hija todavía no alimenta la cadena.
+        -- consumida; la propuesta hija todavía no alimenta la cadena. Si una
+        -- cadena iniciada por un solo Play puede avanzar sobre propuestas aún
+        -- provisionales es una pregunta abierta de reactive-notebook.allium;
+        -- mientras no se decida, este invariante rige.
 }
 
 ------------------------------------------------------------
@@ -409,7 +415,10 @@ surface ProcessBlockExecution {
 
 open question "¿Qué tipos de salida además de texto y SVG autocontenido debe reconocer el primer corte?"
 
-open question "Cuando cambia una entrada ya usada, ¿cómo debe señalar Vera que las ejecuciones aguas abajo están desactualizadas y desde qué punto ofrece volver a correr la cadena?"
+-- Cómo se señala lo que quedó desactualizado lo responde
+-- reactive-notebook.allium (@invariant AChangeMarksWhatDependsOnIt): cambiar una
+-- entrada marca lo que depende de ella sin ejecutarlo. Desde qué punto vuelve a
+-- correr la cadena sigue abierto allí, junto al comportamiento de Play.
 
 open question "¿Cómo generalizar la solicitud persistente al bibliotecario para que `/proceso` conserve solicitud, reclamo y propuesta antes de aceptar, sin imponer que Cotito sea el ejecutor de todo proceso?"
 
