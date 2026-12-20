@@ -8,7 +8,7 @@
 -- Excludes:
 --   - extracción y previsualización dentro del navegador;
 --   - transporte remoto mediante Vera Conecta;
---   - clasificación posterior ajena a los metadatos declarados por la fuente;
+--   - lectura de páginas o conceptos privados para sugerir una clasificación;
 --   - credenciales de agentes y generación mediante IA.
 -- Dependencies: Participant, Graph y ContributionChannel los gobierna
 --   core.allium.
@@ -25,6 +25,12 @@ external entity CapturaWeb {
     identificador_de_idempotencia: String
     capturada_en: Timestamp
     referencia: ReferenciaWeb
+    clasificacion: ClasificacionDeCaptura
+}
+
+external entity ClasificacionDeCaptura {
+    tipo: String
+    conceptos: List<String>
 }
 
 external entity ReferenciaWeb {
@@ -59,7 +65,14 @@ contract DepositoDelegadoDeCapturas {
 
     @invariant CaptureNoAbreElCorpus
         -- La capacidad sólo deposita capturas por la puerta estrecha. No lee,
-        -- busca, edita, mueve, borra ni invoca operaciones generales.
+        -- busca, edita, mueve, borra ni invoca operaciones generales. Puede
+        -- consultar los nombres de tipos declarados, pero no títulos ni
+        -- conceptos del corpus.
+
+    @invariant LaClasificacionLaDecideLaPersona
+        -- Antes de guardar, la persona puede elegir un tipo declarado y
+        -- escribir conceptos. Vera valida el tipo contra VERA: Objetos y
+        -- asienta ambas propiedades en la misma referencia capturada.
 
     @invariant LaRutaLocalNoSaleAInternet
         -- Si Vera Clip y Vera Desktop comparten equipo, la captura se entrega
@@ -74,6 +87,10 @@ contract DepositoDelegadoDeCapturas {
         -- DOI o URL canónica identifican una Referencia del corpus. La página
         -- completa mantiene su cuerpo allí y una selección añade un fragmento
         -- citable a la misma Referencia.
+
+    @invariant ElRegistroMuestraElGesto
+        -- Las operaciones necesarias para crear página, propiedades y cuerpo
+        -- se proyectan como una sola captura legible en el Registro de actividad.
 }
 
 ------------------------------------------------------------

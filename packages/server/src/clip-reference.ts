@@ -88,9 +88,13 @@ export function readClipReference(
   };
 }
 
-export function propertiesForClip(reference: ClipReference, kindKey: string): Array<{ key: string; value: string }> {
+export function propertiesForClip(
+  reference: ClipReference,
+  kindKey: string,
+  pageKind = 'Referencia',
+): Array<{ key: string; value: string }> {
   const pairs: Array<[string, string | null]> = [
-    [kindKey, 'Referencia'],
+    [kindKey, pageKind],
     ['fuente', 'vera-clip'],
     ['clip', reference.identity],
     ['clase', reference.kind === 'academic-article' ? 'artículo académico' : 'página web'],

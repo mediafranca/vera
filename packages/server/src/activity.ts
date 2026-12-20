@@ -375,5 +375,22 @@ export function activityOf(graph: VeraGraph): {
         : { ...one, page: { id: currentPage.id, title: currentPage.title } };
     })
     .reverse();
-  return { activity: livingActivity, deletedPages };
+
+  /*
+   * Una captura es un solo gesto humano aunque su referencia necesite crear la
+   * página, asentar metadatos y guardar el cuerpo. El registro debe mostrar el
+   * gesto, no el cableado: conservar nueve filas contiguas hacía parecer que la
+   * captura no estaba o que había ocurrido nueve veces.
+   */
+  const seenCaptures = new Set<string>();
+  const readableActivity = livingActivity.flatMap((one) => {
+    const matched = one.originId.match(/^capture:([^:]+):/u);
+    if (matched === null) return [one];
+    const gesture = matched[1]!;
+    if (seenCaptures.has(gesture)) return [];
+    seenCaptures.add(gesture);
+    const title = one.page?.title ?? 'una página web';
+    return [{ ...one, summary: `capturó «${title}» con Vera Clip` }];
+  });
+  return { activity: readableActivity, deletedPages };
 }

@@ -63,6 +63,11 @@ La prioridad es siempre:
 
 - `POST /mcp/connections` con trato `capturar` emite la capacidad delegada.
 - `POST /captures` exige esa capacidad y rechaza una petición anónima.
+- `GET /captures/schema` entrega sólo los tipos gobernados necesarios para la
+  confirmación; no abre páginas ni conceptos privados del corpus.
+- Antes de guardar, Vera Clip permite elegir el `tipo` y escribir uno o varios
+  `concepto`. Vera valida el tipo contra `VERA: Objetos` y conserva la captura
+  como un único gesto legible en el Registro de actividad.
 - la capacidad queda ligada a la persona propietaria con alcance `capture`;
 - los reintentos comparten una clave de idempotencia y no duplican el subárbol;
 - la revocación invalida futuras capturas y conserva la historia anterior.

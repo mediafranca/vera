@@ -299,6 +299,7 @@ import {
   STARTER_TYPES,
 } from './model.ts';
 import { relevantConcepts, type ConceptCandidate } from './ontology-context.ts';
+import { STARTER_OBJECT_DEFINITIONS } from './starter-governance.ts';
 import { LOCAL_MODEL, LOCAL_MODEL_NAME, promptFor, readAnswer } from './answer.ts';
 import {
   arrangePictos,
@@ -2440,6 +2441,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
   /** Cada clase de cosa, con qué propiedades la constituyen. */
   const declaredObjects = () => readObjectDeclarations(declaredIn('objects'));
 
+  /**
+   * Tipos que la puerta de captura puede ofrecer sin abrir el corpus.
+   *
+   * `Referencia` es parte del contrato histórico de Vera Clip incluso en una
+   * biblioteca antigua que todavía no materializó VERA: Objetos. Los tipos de
+   * arranque conservan esa compatibilidad; las declaraciones vivas agregan o
+   * reemplazan su grafía sin exponer páginas ordinarias.
+   */
+  const captureTypeNames = (): string[] => {
+    const names = new Map<string, string>();
+    for (const one of STARTER_OBJECT_DEFINITIONS) names.set(titleKey(one.name), one.name);
+    for (const one of declaredObjects()) names.set(titleKey(one.name), one.name);
+    return [...names.values()];
+  };
+
   /** Las clases que una página declara, con los nombres canónicos del corpus. */
   const pageTypesOf = (page: string): string[] => {
     const kind = propertyNames().kind;
@@ -3982,6 +3998,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       presentedCredential?.scopes.includes('capture') === true &&
       !presentedCredential.scopes.includes('read') &&
       !(request.method === 'POST' && path === '/captures') &&
+      !(request.method === 'GET' && path === '/captures/schema') &&
       !(request.method === 'GET' && path === '/public-designs')
     ) {
       send(response, 403, { error: 'esta credencial sólo autoriza capturas' });
@@ -4259,6 +4276,29 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * capturas de la misma fuente, mientras la clave del gesto hace idempotente
      * cada entrega concreta.
      */
+    if (path === '/captures/schema') {
+      if (presentedCredential === null) {
+        send(response, 401, { error: 'el vocabulario de captura requiere una credencial delegada' });
+        return;
+      }
+      if (!presentedCredential.scopes.includes('capture')) {
+        send(response, 403, { error: 'la credencial no tiene alcance capture' });
+        return;
+      }
+      if (request.method !== 'GET') {
+        send(response, 405, { error: 'método no permitido' });
+        return;
+      }
+      const names = propertyNames();
+      send(response, 200, {
+        version: 1,
+        properties: { kind: names.kind, concepts: names.topic },
+        defaultType: 'Referencia',
+        types: captureTypeNames(),
+      });
+      return;
+    }
+
     if (request.method === 'POST' && path === '/captures') {
       if (presentedCredential === null) {
         send(response, 401, { error: 'la captura requiere una credencial delegada por la persona propietaria' });
@@ -4306,6 +4346,30 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         return;
       }
 
+      const rawClassification = body.classification !== null
+        && typeof body.classification === 'object'
+        && !Array.isArray(body.classification)
+        ? body.classification as Record<string, unknown>
+        : {};
+      const requestedType = typeof rawClassification.type === 'string'
+        ? rawClassification.type.trim()
+        : 'Referencia';
+      const declaredType = captureTypeNames().find((one) => titleKey(one) === titleKey(requestedType));
+      if (declaredType === undefined) {
+        send(response, 422, { error: `el tipo «${requestedType || '(vacío)'}» no está declarado en VERA: Objetos` });
+        return;
+      }
+      const rawConcepts = Array.isArray(rawClassification.concepts) ? rawClassification.concepts : [];
+      const namedConcepts = new Map<string, string>();
+      for (const entry of rawConcepts.slice(0, 24)) {
+        if (typeof entry !== 'string') continue;
+        const value = entry.replace(/\s+/gu, ' ').trim();
+        if (value !== '' && value.length <= 200 && !namedConcepts.has(titleKey(value))) {
+          namedConcepts.set(titleKey(value), value);
+        }
+      }
+      const concepts = [...namedConcepts.values()];
+
       const fingerprint = hashBytes(Buffer.from(idempotencyKey, 'utf8'));
       const referenceFingerprint = hashBytes(Buffer.from(reference.identity, 'utf8')).slice(0, 32);
       const origin = `capture:${fingerprint}`;
@@ -4351,7 +4415,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const currentProperties = sameReference === undefined ? [] : graph.propertiesOf(pageId);
       const fromClip = currentProperties.some((one) =>
         titleKey(one.key) === titleKey('fuente') && one.value.trim().toLocaleLowerCase() === 'vera-clip');
-      const properties = propertiesForClip(reference, propertyNames().kind);
+      const names = propertyNames();
+      const properties = propertiesForClip(reference, names.kind, declaredType);
+      if (concepts.length > 0) properties.push({ key: names.topic, value: concepts.join(', ') });
       for (const [index, property] of properties.entries()) {
         const existing = currentProperties.find((one) => titleKey(one.key) === titleKey(property.key));
         const always = titleKey(property.key) === titleKey('consultado');

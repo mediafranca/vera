@@ -1352,6 +1352,21 @@ describe('POST /captures', () => {
     assert.equal(response.status, 401);
   });
 
+  it('expone sólo el vocabulario gobernado necesario para clasificar la captura', async () => {
+    const response = await fetch(`${base}/captures/schema`, {
+      headers: { authorization: `Bearer ${captureSecret}`, 'x-vera-client': 'vera-clip' },
+    });
+    const schema = await response.json() as {
+      defaultType: string; types: string[]; properties: { kind: string; concepts: string };
+    };
+    assert.equal(response.status, 200, JSON.stringify(schema));
+    assert.equal(schema.defaultType, 'Referencia');
+    assert.ok(schema.types.includes('Referencia'));
+    assert.ok(schema.types.includes('Organización'));
+    assert.deepEqual(schema.properties, { kind: 'tipo', concepts: 'concepto' });
+    assert.equal('pages' in schema, false, 'capture no abre títulos del corpus');
+  });
+
   it('deposita una referencia citable y un reintento no duplica el fragmento', async () => {
     const capture = {
       kind: 'selection',
@@ -1436,6 +1451,37 @@ describe('POST /captures', () => {
       }),
     });
     assert.equal(response.status, 413);
+  });
+
+  it('asienta tipo y conceptos elegidos y muestra la captura como un solo gesto', async () => {
+    const response = await fetch(`${base}/captures`, {
+      method: 'POST', headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${captureSecret}`,
+        'x-vera-client': 'vera-clip',
+      },
+      body: JSON.stringify({
+        kind: 'article', title: 'Una organización capturada', url: 'https://organisation.example',
+        content: 'Descripción institucional', capturedAt: '2026-12-20T12:00:00Z',
+        idempotencyKey: 'classified-capture-server-test',
+        classification: { type: 'Organización', concepts: ['accesibilidad', ' diseño ', 'accesibilidad'] },
+      }),
+    });
+    const accepted = await response.json() as { page: string };
+    assert.equal(response.status, 202, JSON.stringify(accepted));
+    const page = await get(`/pages/${encodeURIComponent(accepted.page)}`) as {
+      properties: { key: string; value: string }[];
+    };
+    assert.ok(page.properties.some((one) => one.key === 'tipo' && one.value === 'Organización'));
+    assert.ok(page.properties.some((one) => one.key === 'concepto' && one.value === 'accesibilidad, diseño'));
+
+    const activity = await get('/activity') as {
+      activity: { originId: string; summary: string; page: { id: string } | null }[];
+    };
+    const captured = activity.activity.filter((one) => one.page?.id === accepted.page);
+    assert.equal(captured.length, 1);
+    assert.match(captured[0]?.originId ?? '', /^capture:/);
+    assert.equal(captured[0]?.summary, 'capturó «Una organización capturada» con Vera Clip');
   });
 });
 

@@ -44,6 +44,16 @@ describe('Vera Clip reference envelope', () => {
     assert.equal(properties.get('consultado'), '2026-12-12T12:00:00.000Z');
   });
 
+  it('permite que la persona clasifique la página sin perder su procedencia web', () => {
+    const reference = readClipReference({}, {
+      title: 'MediaFranca', url: 'https://mediafranca.net', capturedAt: '2026-12-20T12:00:00Z',
+    });
+    const properties = new Map(propertiesForClip(reference, 'tipo', 'Organización').map((one) => [one.key, one.value]));
+    assert.equal(properties.get('tipo'), 'Organización');
+    assert.equal(properties.get('fuente'), 'vera-clip');
+    assert.equal(properties.get('clase'), 'página web');
+  });
+
   it('elimina parámetros de seguimiento pero conserva los semánticos', () => {
     assert.equal(
       normaliseWebUrl('https://example.com/a/?b=2&utm_source=x&a=1#part'),
