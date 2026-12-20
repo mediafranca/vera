@@ -45,7 +45,7 @@ const chrome = findChrome();
 describe('el recinto del proceso en un navegador real', { skip: chrome === null ? 'no hay Chrome ni Chromium (CHROME_PATH)' : false }, () => {
   const hits: string[] = [];
   let results: Record<string, CaseResult> = {};
-  let close = (): void => {};
+  let close = async (): Promise<void> => {};
 
   before(async () => {
     let finish: (value: Record<string, CaseResult>) => void = () => {};
@@ -161,10 +161,13 @@ const run = (name, one) => new Promise(resolve => {
       '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
       `--user-data-dir=${profile}`, `${origin}/harness`,
     ], { stdio: 'ignore' });
-    close = (): void => {
+    close = async (): Promise<void> => {
+      // Chrome sigue escribiendo su perfil hasta que sale: se espera antes de borrarlo.
+      const gone = new Promise<void>((resolve) => { browser.once('exit', () => resolve()); });
       browser.kill('SIGKILL');
+      await gone;
       server.close();
-      rmSync(profile, { recursive: true, force: true });
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     };
     results = await Promise.race([
       finished,
@@ -172,7 +175,7 @@ const run = (name, one) => new Promise(resolve => {
     ]);
   });
 
-  after(() => close());
+  after(async () => { await close(); });
 
   it('nada de lo que el programa intenta llega a la red', () => {
     assert.equal(results['leak']?.status, 'finished');
