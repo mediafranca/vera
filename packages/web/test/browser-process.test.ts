@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   PRELUDE_LINES,
@@ -66,5 +67,17 @@ describe('/proceso que corre en el navegador', () => {
       assert.equal(lines[PRELUDE_LINES], 'primera');
       assert.equal(lines[PRELUDE_LINES + 1], 'segunda');
     }
+  });
+
+  it('carga el editor de código aparte y deja la fuente legible si no llega', () => {
+    const source = readFileSync(new URL('../src/browser-process.ts', import.meta.url), 'utf8');
+    // Import dinámico: CodeMirror no entra en el arranque de Vera.
+    assert.match(source, /void import\('\.\/code-editor\.ts'\)/);
+    assert.doesNotMatch(source, /^import \{[^}]*\} from '\.\/code-editor\.ts'/m);
+    assert.match(source, /plain\.textContent = code\(\)/);
+    const editor = readFileSync(new URL('../src/code-editor.ts', import.meta.url), 'utf8');
+    assert.match(editor, /'aria-label': options\.label/);
+    assert.match(editor, /key: 'Mod-Enter'/);
+    assert.match(editor, /key: 'Escape'/);
   });
 });

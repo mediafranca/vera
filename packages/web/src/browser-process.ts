@@ -10,6 +10,7 @@
 // Nada corre al dibujarlo: sólo Play crea el recinto.
 
 import { cellStates, executableFrameBridge, type CellState } from '@vera/core';
+import type { CodeEditor } from './code-editor.ts';
 import { icon } from './icons.ts';
 
 const OPEN = '```proceso';
@@ -170,6 +171,9 @@ interface Ui {
   frame: HTMLIFrameElement | null;
   deadline: number | undefined;
   refresh: () => void;
+  editor: CodeEditor | null;
+  /** Guardar redibuja el bloque: quien ejecutó escribiendo sigue donde estaba. */
+  keepFocus: number | null;
 }
 
 /** La vista es transitoria: vive mientras la sesión, como la propuesta de un proceso. */
@@ -180,6 +184,7 @@ function uiOf(block: string): Ui {
   if (found !== undefined) return found;
   const born: Ui = {
     phase: 'idle', ran: null, error: null, draft: null, frame: null, deadline: undefined, refresh: () => {},
+    editor: null, keepFocus: null,
   };
   uis.set(block, born);
   return born;
@@ -262,7 +267,7 @@ export function renderBrowserProcess(host: HTMLElement, processHost: BrowserProc
   identity.className = 'process-identity';
   identity.innerHTML = '<span class="process-mark" aria-hidden="true">λ</span><span><small></small><strong></strong></span>';
   // Dónde se ejecuta se dice siempre, sin abrir la fuente.
-  identity.querySelector('small')!.textContent = `/proceso · se ejecuta en el ${EXECUTOR}`;
+  identity.querySelector('small')!.textContent = `/proceso · ${EXECUTOR}`;
   identity.querySelector('strong')!.textContent = process.language;
   const inputLabel = document.createElement('span');
   inputLabel.className = 'process-input';
@@ -281,16 +286,17 @@ export function renderBrowserProcess(host: HTMLElement, processHost: BrowserProc
   header.append(identity, inputLabel, status, run);
   if (!processHost.readOnly) header.append(toggle);
 
-  const editor = document.createElement('textarea');
+  /*
+   * El editor llega aparte (code-editor.ts). Mientras carga, y si no llegara,
+   * el código se lee igual: la fuente nunca depende de la vista.
+   */
+  const editor = document.createElement('div');
   editor.className = 'process-code';
-  editor.spellcheck = false;
-  editor.autocapitalize = 'off';
-  editor.readOnly = processHost.readOnly;
-  editor.placeholder = 'display(entrada ?? "hola")';
-  editor.setAttribute('aria-label', `código del proceso, ${process.language}`);
-  editor.value = code();
-  const fit = (): void => { editor.rows = Math.max(2, editor.value.split('\n').length); };
-  fit();
+  const plain = document.createElement('pre');
+  plain.textContent = code();
+  editor.append(plain);
+  ui.editor?.destroy();
+  ui.editor = null;
 
   const error = document.createElement('p');
   error.className = 'process-error';
@@ -389,28 +395,30 @@ export function renderBrowserProcess(host: HTMLElement, processHost: BrowserProc
     refresh();
     void persist({ ...process, hidden, code: saved });
   });
-  editor.addEventListener('input', () => {
-    ui.draft = editor.value;
-    fit();
-    refresh();
-  });
-  editor.addEventListener('blur', () => { void persist({ ...process, hidden, code: code() }); });
-  editor.addEventListener('keydown', (event) => {
-    // Las teclas del código son del código: el outliner no sangra ni navega.
-    event.stopPropagation();
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      execute();
-    } else if (event.key === 'Tab' && !event.shiftKey && !processHost.readOnly) {
-      // Tab sangra; Mayús+Tab y Escape siguen sacando el foco del editor.
-      event.preventDefault();
-      editor.setRangeText('  ', editor.selectionStart, editor.selectionEnd, 'end');
-      editor.dispatchEvent(new Event('input'));
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      run.focus();
+  void import('./code-editor.ts').then(({ mountCodeEditor }) => {
+    // Si el bloque se redibujó mientras cargaba, este montaje ya no es el suyo.
+    if (ui.refresh !== refresh) return;
+    plain.remove();
+    ui.editor = mountCodeEditor(editor, {
+      value: code(),
+      readOnly: processHost.readOnly,
+      label: `código del proceso, ${process.language}`,
+      placeholder: 'display(entrada ?? "hola")',
+      onChange: (value) => { ui.draft = value; refresh(); },
+      onBlur: () => { void persist({ ...process, hidden, code: code() }); },
+      onRun: () => {
+        ui.keepFocus = ui.editor?.cursor() ?? null;
+        execute();
+        // Si guardar no redibujó, nadie debe heredar este foco más tarde.
+        window.setTimeout(() => { ui.keepFocus = null; }, 1500);
+      },
+      onLeave: () => run.focus(),
+    });
+    if (ui.keepFocus !== null) {
+      ui.editor.focus(ui.keepFocus);
+      ui.keepFocus = null;
     }
-  });
+  }, () => { /* sin editor queda el código a la vista */ });
 
   host.append(header, editor, error, output);
   refresh();

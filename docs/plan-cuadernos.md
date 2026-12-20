@@ -164,9 +164,11 @@ Queda fuera de este corte, a sabiendas:
   resultado. Guardar la última vista como derivado es de la fase 6.
 - **Ocultar todos a la vez.** Cada proceso guarda su elección; el gesto de
   página espera al bloque del espacio común.
-- **El editor.** Es un campo de texto monoespaciado con sangría y
-  Ctrl/Cmd+Enter. Resaltado y autocompletado piden un editor de verdad, que es
-  una dependencia nueva por decidir.
+- **El editor.** Es CodeMirror 6 (MIT), cargado aparte sólo cuando la página
+  muestra un proceso con código: resalta, autocompleta JavaScript y los nombres
+  del recinto, sangra con Tab y ejecuta con Ctrl/Cmd+Enter. Sus colores salen
+  de los tokens de Vera. Guarda al ejecutar y al salir del editor; lo escrito y
+  no guardado se pierde si se recarga la página sin salir de él.
 - **El plazo.** Diez segundos para que termine el nivel superior. Un bucle
   síncrono sin fin no se corta quitando el recinto; haría falta un Worker.
 
