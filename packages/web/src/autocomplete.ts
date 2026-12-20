@@ -219,6 +219,7 @@ export interface Command {
     | 'zotero'
     | 'dibujar'
     | 'proceso'
+    | 'proceso-vera'
     | 'formato'
     | 'tabla'
     | 'iframe'
@@ -304,7 +305,10 @@ export const COMMANDS: Command[] = [
    * hacer, aunque lo que haga no sea escribir. Ver specs/hand-drawing.allium.
    */
   { name: 'dibujo', hint: 'dibujar a mano, a pantalla completa', inserts: '', caret: 0, acts: 'dibujar' },
-  { name: 'proceso', hint: 'convertir este bloque en un proceso ejecutable', inserts: '', caret: 0, acts: 'proceso' },
+  // Un solo elemento. La plantilla dice dónde se ejecuta y cuál es su entrada;
+  // la segunda entrada sólo cambia el valor por omisión del ejecutor.
+  { name: 'proceso', hint: 'bloque ejecutable: plantilla con código que corre en el navegador', inserts: '', caret: 0, acts: 'proceso' },
+  { name: 'proceso-vera', hint: 'proceso que ejecuta el servidor de Vera sobre el bloque anterior', inserts: '', caret: 0, acts: 'proceso-vera' },
   // Importar no escribe aquí: crea una página aparte y lleva a ella. Está en
   // esta lista porque es donde uno va a buscar «qué puedo hacer desde el
   // teclado», y no porque deje texto en el bloque.

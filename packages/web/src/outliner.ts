@@ -77,6 +77,7 @@ import { renderTemplateInspector } from './template-inspector.ts';
 import { answerQueryBlock } from './query-block.ts';
 import { renderMermaid, renderMermaidProgressively } from './mermaid.ts';
 import { decorateCodeBlocks } from './code-copy.ts';
+import { looksLikeBrowserProcess, renderBrowserProcess, writeBrowserProcess } from './browser-process.ts';
 import { is, isTextComposing } from './bindings.ts';
 import { icon, type IconName } from './icons.ts';
 import {
@@ -4763,6 +4764,7 @@ export function hasDerivedRepresentation(source: string, rendered: ParentNode): 
   return looksLikeDrawing(source)
     || looksLikeQuery(source)
     || looksLikeProcess(source)
+    || looksLikeBrowserProcess(source)
     || rendered.querySelector(
       ':is(.table-scroll, .embed, .embedded-map, .executable, .mediawiki-figure, .mathematical-formula, code.language-mermaid)',
     ) !== null;
@@ -7166,6 +7168,30 @@ export function renderOutliner(
       if (task === null && looksLikeProcess(node.block.content)) {
         row.classList.add('process-row');
         renderProcess(text, node);
+      } else if (task === null && looksLikeBrowserProcess(node.block.content)) {
+        row.classList.add('process-row');
+        renderBrowserProcess(text, {
+          block: node.block.stableId,
+          content: node.block.content,
+          readOnly,
+          resolveInput: (id) => {
+            const found = page.blocks.find((candidate) => candidate.stableId === id);
+            if (found === undefined) return { missing: 'ese bloque no está en esta página' };
+            // ponytail: un proceso todavía no entrega un valor a otro; su
+            // fuente no es su resultado. Lo resuelve la fase 2 (valores con
+            // nombre) y la cadena con salidas aceptadas de la fase 4.
+            if (looksLikeProcess(found.content) || looksLikeBrowserProcess(found.content)) {
+              return { missing: 'es otro proceso, y un proceso aún no entrega su resultado al siguiente' };
+            }
+            return { content: found.content };
+          },
+          // Guardar el código es editar el bloque: la fuente es lo que queda.
+          save: async (content) => {
+            const done = await submitQuietly({ kind: 'edit_block', block: node.block.stableId, content });
+            if (done) node.block.content = content;
+            return done;
+          },
+        });
       } else {
         text.innerHTML = renderMarkdown(task === null ? node.block.content : task.said, options);
         decorateCodeBlocks(text);
@@ -7619,7 +7645,7 @@ export function renderOutliner(
      * Enfocado responde a las cuatro flechas y a Enter, y a nada más: escribir
      * una letra encima no escribe nada. @invariant TheCursorRestsOnItAndWritesNothing.
      */
-    if (looksLikeProcess(node.block.content)) {
+    if (looksLikeProcess(node.block.content) || looksLikeBrowserProcess(node.block.content)) {
       body.classList.add('process-body');
       body.addEventListener('keydown', (event) => {
         if (event.target !== body || event.key !== 'Enter' || readOnly) return;
@@ -8297,7 +8323,7 @@ export function renderOutliner(
       openTableVisualEditor(node, body, table);
       return;
     }
-    if (looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content)) {
+    if (looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content) || looksLikeBrowserProcess(node.block.content)) {
       body.focus();
       return;
     }
@@ -10521,6 +10547,32 @@ function startEditing(
     }
 
     if (acts === 'proceso') {
+      /*
+       * La plantilla lo dice todo y todo se puede cambiar en su fuente: corre
+       * en el navegador, su entrada es el bloque anterior —o ninguna, y la
+       * cadena parte aquí— y lo que ya estaba escrito pasa a ser su código.
+       */
+      const written = editor.value.replace(/\/proceso\S*\s*$/, '').trimEnd();
+      void api.submit({
+        kind: 'edit_block',
+        block: block.stableId,
+        content: writeBrowserProcess({
+          language: 'js',
+          input: context.near.previousVisible?.block ?? null,
+          hidden: false,
+          code: written,
+        }),
+      }).then((result) => {
+        if (result.status === 'rejected') {
+          toast(`no se pudo crear el proceso: ${result.reason}`);
+          return;
+        }
+        callbacks.onReload(null);
+      }).catch(() => toast('no se pudo crear el proceso: sin conexión con el servidor'));
+      return;
+    }
+
+    if (acts === 'proceso-vera') {
       const input = context.near.previousVisible;
       if (input === null) {
         toast('un proceso necesita un bloque de entrada inmediatamente anterior');

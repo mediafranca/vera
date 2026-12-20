@@ -95,6 +95,7 @@ export {
   renderMarkdown,
   uniqueAnchors,
 } from './markdown.ts';
+export { executableFrameBridge } from './markdown.ts';
 export type { EmbedCapability, MarkdownHeading } from './markdown.ts';
 export type {
   EmbeddedMap3DCamera,
@@ -286,3 +287,6 @@ export {
   type Task,
   type TaskState,
 } from './task.ts';
+
+export { cellStates, dependentsOf, dependentsOfName, notebookGraph, playPlan } from './notebook.ts';
+export type { CellState, NotebookGraph, NotebookNode, PlayPlan, UpstreamPolicy } from './notebook.ts';

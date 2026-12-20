@@ -40,6 +40,7 @@ desplegar y contribuir al programa.
 - [Gobierno ontológico visual: corte experimental](experimento-gobierno-ontologico-visual.md)
 - [Que la mano no espere](plan-local-first.md)
 - [Del rastro al argumento](plan-recorridos.md)
+- [La página como programa](plan-cuadernos.md)
 - [Nadie por omisión](plan-nadie-por-omision.md)
 - [Plan maestro: auditoría e índice de ejecución por fases](plan-maestro/README.md)
 

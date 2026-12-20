@@ -14719,3 +14719,53 @@ html[data-working-slow='true']::after {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* El proceso que corre en el navegador: la misma mesa, más su código y su recinto. */
+.process-code {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-top: 1px solid var(--rule);
+  font: .85rem/1.5 var(--font-mono);
+}
+.process-code > pre { margin: 0; overflow-x: auto; padding: .6rem .7rem; white-space: pre; }
+/* CodeMirror con el tema de Vera: sin colores propios, todo sale de los tokens. */
+.process-code .cm-editor { background: transparent; color: var(--text); }
+.process-code .cm-editor.cm-focused { outline: 2px solid var(--accent); outline-offset: -2px; }
+.process-code .cm-scroller { font: inherit; scrollbar-color: var(--rule) transparent; scrollbar-width: thin; }
+.process-code .cm-content { caret-color: var(--accent); padding-block: .5rem; }
+.process-code .cm-cursor { border-left-color: var(--accent); }
+.process-code .cm-gutters { background: transparent; border-right: 1px solid var(--rule); color: var(--text-dim); }
+.process-code .cm-activeLine,
+.process-code .cm-activeLineGutter { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.process-code .cm-selectionBackground,
+.process-code .cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.process-code .cm-selectionMatch { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.process-code .cm-matchingBracket { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: 0; }
+.process-code .cm-placeholder { color: var(--text-dim); }
+.process-code .cm-tooltip {
+  background: var(--bg-raised);
+  border: 1px solid var(--rule);
+  color: var(--text);
+  font: .8rem/1.4 var(--font-mono);
+}
+.process-code .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--accent); color: var(--bg); }
+.process-code .cm-completionDetail { color: inherit; font-family: var(--font-ui); opacity: .7; }
+.process-code .cm-panels { background: var(--bg-raised); border-color: var(--rule); color: var(--text); }
+.process-code :is(.tok-keyword, .tok-operatorKeyword, .tok-modifier) { color: var(--accent); }
+.process-code :is(.tok-string, .tok-string2) { color: var(--success); }
+.process-code :is(.tok-number, .tok-bool, .tok-atom) { color: var(--warning); }
+.process-code .tok-comment { color: var(--text-dim); font-style: italic; }
+.process-code :is(.tok-propertyName, .tok-typeName, .tok-className) { color: var(--warm); }
+.process-code .tok-invalid { color: var(--danger); }
+.process-code[hidden], .process-error[hidden], .process-output[hidden] { display: none; }
+.process-error { color: var(--danger); font: .8rem/1.4 var(--font-mono); margin: 0; padding: .45rem .7rem; }
+.process-failed { color: var(--danger); }
+.process-current { color: var(--accent); }
+.browser-process .process-output { margin: .55rem .55rem .7rem; width: auto; }
+/* El recinto pide su alto de contenido: el borde no puede restárselo. */
+.process-output iframe { box-sizing: content-box; }
+/* Su encabezado se acomoda al ancho de la columna: la entrada baja a su propia línea. */
+.browser-process .process-header { display: flex; flex-wrap: wrap; }
+.browser-process .process-identity { flex: 1 1 0; min-width: 0; }
+.browser-process :is(.process-run, .process-toggle) { flex: none; font: .8rem var(--font-ui); }
+.browser-process .process-status { flex: none; }
+.browser-process .process-input { flex: 1 0 100%; order: 5; }

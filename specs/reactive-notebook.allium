@@ -1,0 +1,582 @@
+-- allium: 3
+-- reactive-notebook.allium
+
+-- Scope: La página como programa hecho de bloques: celdas que calculan,
+--   muestran y ofrecen controles, un espacio común por página donde se
+--   encuentran, y el gesto Play que las mantiene al día junto a los procesos.
+-- Includes: Qué bloque cuenta como celda, qué puede alcanzar y qué no, cómo
+--   nace y qué contiene el espacio común, cómo entran los datos propios y los
+--   de Internet, qué estado muestra cada bloque, qué hace Play, qué se ve al
+--   abrir la página y cómo se muestra u oculta el código.
+-- Excludes:
+--   - La transformación gobernada con propuesta, aceptación y procedencia, que
+--     sigue perteneciendo a executable-process-blocks.allium.
+--   - El aislamiento de HTML, p5.js y SVG escritos deliberadamente, que ya
+--     gobierna executable-content-sandbox.allium y aquí sólo se reutiliza.
+--   - Dónde vive una credencial y cómo se prueba una conexión
+--     (ver service-connections.allium).
+--   - Compartir un espacio común entre páginas. Por decisión del 2026-12-20 el
+--     espacio común termina en la página; importar el de otra queda fuera.
+--   - El runtime, el analizador y las bibliotecas con que se implemente. Que el
+--     grafo reactivo use el runtime de Observable es una decisión técnica
+--     documentada en docs/plan-cuadernos.md, no una obligación de esta spec.
+-- Dependencies: Page, Block, Revision y Participant los gobierna core.allium;
+--   el recinto aislado, executable-content-sandbox.allium; el proceso y su
+--   salida aceptada, executable-process-blocks.allium.
+--
+-- Procedencia de las decisiones: los invariantes marcados «Decidido» los fijó
+-- Herbert Spencer el 2026-12-20. Los marcados «Propuesto» vienen del plan y no
+-- fueron objetados, pero tampoco confirmados uno a uno: quien revise puede
+-- devolverlos a pregunta abierta. Lo que nadie decidió está al final, como
+-- pregunta abierta, y ningún invariante lo da por resuelto.
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Contracts
+------------------------------------------------------------
+
+-- Una celda es un bloque que calcula, y sigue siendo un bloque.
+--
+-- Un cuaderno clásico es un documento aparte, con su propio formato y su propio
+-- editor. Aquí no hay cuaderno como objeto: hay una página de Vera en la que
+-- algunos bloques, además de decir algo, lo calculan. La prosa que los rodea es
+-- la misma prosa de siempre, y lo que una celda produce se puede citar, mover y
+-- enlazar como todo lo demás.
+contract CellsAreBlocks {
+    present: (block: core/Block) -> NotebookCell
+
+    @invariant OneExecutableElement
+        -- Decidido. Vera tiene un solo elemento ejecutable: el proceso. «Celda»
+        -- es en esta spec el nombre de un régimen, no de otra cosa que quien
+        -- escribe tenga que elegir: el proceso cuyo programa está escrito en el
+        -- propio bloque y corre en el navegador. El otro régimen —pedir algo a
+        -- un modelo o a un servicio— lo gobierna
+        -- executable-process-blocks.allium.
+
+    @invariant TheSourceSaysEverything
+        -- Decidido. La fuente del proceso dice dónde se ejecuta, en qué
+        -- lenguaje, cuál es su entrada y si su código se ve. Nada de eso se
+        -- deduce ni queda en una configuración aparte. Declararlo escribe una
+        -- plantilla con valores por omisión que se pueden cambiar ahí mismo.
+
+    @invariant AProcessMayHaveNoPredecessor
+        -- Decidido. La entrada de un proceso es un bloque nombrado en su
+        -- fuente, o ninguna. Sin antecesor la cadena parte en él.
+
+    @invariant ACellRemainsABlock
+        -- Decidido. La celda conserva viñeta, asa, plegado, menú, hijos,
+        -- movimiento y referencias. Declararla cambia el régimen del bloque, no
+        -- lo saca del outline ni lo guarda en otro formato.
+
+    @invariant ExecutabilityIsDeclared
+        -- Decidido. Un bloque de código pegado sigue siendo texto inerte. Sólo
+        -- corre lo que alguien declaró celda con un gesto propio. Es la misma
+        -- razón de @invariant EmbeddedMarkupIsInert: pegar algo copiado no puede
+        -- decidir por sí solo que ese algo se ejecute.
+
+    @invariant TheSourceSurvivesTheView
+        -- Decidido. El bloque guarda el código que se escribió. El resultado es
+        -- una vista derivada: editar, copiar y exportar devuelven la fuente.
+
+    @invariant CodeCanBeShownOrHidden
+        -- Decidido. Cada celda se lee de tres maneras: sólo su resultado, su
+        -- código junto al resultado, o su fuente en edición. La elección es de
+        -- cada celda y la página puede cambiarlas todas de una vez. Ocultar el
+        -- código no lo borra ni lo vuelve inaccesible.
+
+    @invariant NoSingleLanguageOwnsThePage
+        -- Decidido. Una página puede reunir celdas en lenguajes distintos. Lo
+        -- que las une no es un lenguaje sino el valor con nombre que cada una
+        -- entrega: una celda que consulta y otra que dibuja se entienden por
+        -- ese valor, no por compartir sintaxis.
+
+    @invariant AFailedCellStaysReadable
+        -- Propuesto. Una celda que falla muestra su fuente y una explicación
+        -- acotada en el mismo bloque. No deja un hueco, no impide leer, editar
+        -- ni borrar el bloque, y no detiene a las celdas que no dependen de ella.
+}
+
+-- Cada celda corre encerrada, y entre celdas sólo viajan valores.
+--
+-- En un cuaderno corriente todas las celdas comparten una misma memoria: lo que
+-- una define, cualquiera lo toca. Eso es cómodo y es también la razón por la que
+-- un cuaderno ajeno no se puede abrir con confianza. Vera ya decidió, para lo
+-- incrustado y para los procesos, que lo que corre no alcanza el grafo. La celda
+-- hereda esa frontera en vez de abrir una tercera regla.
+contract CellsAreConfined {
+    exchange: (cell: NotebookCell, name: String) -> Any
+
+    @invariant NothingReachesBack
+        -- Decidido. Una celda no alcanza el grafo, el almacenamiento local, la
+        -- sesión ni la página que la contiene. Es la frontera de
+        -- executable-content-sandbox.allium, dicha para algo que además calcula.
+
+    @invariant OnlyValuesCrossBetweenCells
+        -- Decidido. De una celda a otra pasa un valor: un número, un texto, una
+        -- lista, una tabla, unos bytes. No pasa una función, un objeto con
+        -- comportamiento ni un elemento ya dibujado. Lo que cruza es siempre
+        -- algo que se puede inspeccionar y guardar.
+
+    @invariant ACellNeverHoldsACredential
+        -- Decidido. Ninguna celda recibe una clave, un token ni el valor de un
+        -- secreto. Lo que necesita autoridad —una inferencia, un servicio con
+        -- cuenta— se pide a través de un proceso, que es donde Vera ya sabe
+        -- custodiarla.
+
+    @invariant ACellHasNoNetworkOfItsOwn
+        -- Propuesto. Una celda no abre conexiones por su cuenta. Los archivos y
+        -- los datos de Internet se los entrega Vera, que es quien puede decir
+        -- de dónde vinieron y cuándo.
+
+    @invariant ExecutionIsFinite
+        -- Propuesto. Toda ejecución de una celda tiene un plazo y puede
+        -- terminarse. Una celda defectuosa no sacrifica la página.
+}
+
+-- El espacio común es el lugar donde las celdas de una página se encuentran.
+--
+-- Si las celdas no comparten memoria, hace falta decir dónde vive lo que varias
+-- necesitan: la función que limpia una fila, el año que se está mirando, el
+-- archivo de donde sale todo. La respuesta no es una configuración escondida ni
+-- un campo del encabezado: es un bloque, a la vista, que pertenece a la página
+-- entera. Su presencia es también lo que dice que esa página es un programa.
+contract ThePageHasOneCommonSpace {
+    common_of: (page: core/Page) -> CommonSpace
+
+    @invariant TheFirstCellBringsTheCommonSpace
+        -- Decidido. Declarar la primera celda de una página crea su espacio
+        -- común. Nadie lo configura antes ni aparte.
+
+    @invariant OnePerPageAndNoFurther
+        -- Decidido. Una página tiene un solo espacio común y su alcance es esa
+        -- página entera. No se hereda, no se importa y no se comparte con otra.
+
+    @invariant TheCommonSpaceIsAVisibleBlock
+        -- Decidido. El espacio común es un bloque de la página, no una
+        -- propiedad del encabezado. Se ve donde están las celdas, se pliega y
+        -- se despliega como cualquier bloque, y plegado resume cuántas fuentes,
+        -- parámetros y definiciones declara.
+
+    @invariant EachDeclarationIsItsOwnBlock
+        -- Propuesto. Cada fuente, cada parámetro y cada definición es un bloque
+        -- hijo del espacio común. Así cada declaración tiene identidad, historia
+        -- y autoría propias, y cambiar una no reescribe las demás.
+
+    @invariant MovingItDoesNotChangeItsReach
+        -- Propuesto. El espacio común puede moverse dentro de la página. Su
+        -- posición no altera qué celdas lo ven: lo ven todas.
+
+    @invariant DefinitionsTravelAsSourceAndValuesAsData
+        -- Decidido. Lo común se comparte por dos caminos. Una definición llega a
+        -- cada celda como código que la celda carga para sí. Un valor llega como
+        -- dato que Vera reparte a quien lo use.
+
+    @invariant DefinitionsDoNotShareState
+        -- Decidido. Cada celda tiene su propia copia de una definición. Si una
+        -- celda altera algo que una definición declaró, las demás no lo ven. Lo
+        -- que debe ser uno para todas se declara como valor, no como definición.
+
+    @invariant TheCommonSpaceDefinesAndDoesNotAct
+        -- Propuesto. El código del espacio común sólo declara. No trae datos, no
+        -- escribe y no produce efectos al cargarse: se carga una vez por celda,
+        -- y un efecto ahí ocurriría tantas veces como celdas haya.
+
+    @invariant ItRemainsWhileCellsNeedIt
+        -- Propuesto. El espacio común no se descarta mientras la página conserve
+        -- celdas. Sin celdas es un bloque más y puede borrarse.
+}
+
+-- Los datos entran por Vera.
+--
+-- Trabajar con datos es la razón de tener celdas: una tabla propia, un archivo,
+-- una dirección que entrega algo estructurado. Pero un dato que una celda
+-- descarga por su cuenta es un dato del que nadie puede decir después de dónde
+-- salió, y una página que saluda a otro servidor cada vez que se abre. Por eso
+-- la celda pide y Vera trae.
+contract DataEntersThroughVera {
+    resolve: (source: CommonDeclaration, requester: NotebookCell) -> Any
+
+    @invariant OwnFilesAreSourcesByName
+        -- Propuesto. Un archivo guardado en Vera —una tabla, un CSV, un JSON,
+        -- una hoja de cálculo— se declara como fuente en el espacio común y las
+        -- celdas lo piden por su nombre. El formato no cambia el gesto.
+
+    @invariant RemoteSourcesAreGoverned
+        -- Propuesto. Una dirección de Internet sólo es fuente si su servidor
+        -- está declarado por el corpus, del mismo modo que una incrustación
+        -- (@invariant OnlyFromAServerTheCorpusRegistered). Una dirección pegada
+        -- no decide sola que Vera vaya a buscarla.
+
+    @invariant ARemoteDatumIsDatedWhenItArrives
+        -- Propuesto. Lo traído de fuera se conserva con su origen y la fecha en
+        -- que llegó. Un resultado que cita ese dato puede reproducirse aunque
+        -- la dirección cambie o desaparezca.
+
+    @invariant NothingIsFetchedByOpeningThePage
+        -- Decidido. Abrir una página no contacta ninguna fuente remota. Traer
+        -- un dato es consecuencia de un Play, no de mirar.
+}
+
+-- Play deja un bloque al día, y lo que depende de él sigue.
+--
+-- Hay dos tradiciones. En una, el cuaderno corre entero al abrirse y vuelve a
+-- correr solo ante cada cambio. En la otra, cada paso espera a que alguien lo
+-- pida. La primera se siente viva y gasta sin preguntar; la segunda es honesta y
+-- obliga a pulsar tres veces lo que es un solo acto. La regla de Vera toma el
+-- gesto de la segunda y el alcance de la primera: un Play, y la cadena avanza.
+contract PlayKeepsTheChainCurrent {
+    play: (block: core/Block, participant: core/Participant) -> PlayRun
+
+    @invariant NothingRunsOnOpening
+        -- Decidido. Abrir una página no ejecuta ninguna celda ni ningún
+        -- proceso. Cada bloque muestra lo último que produjo.
+
+    @invariant OnePlayPerBlock
+        -- Decidido. Cada celda y cada proceso tiene su propio Play. No hay un
+        -- botón de página que sea la única manera de ejecutar.
+
+    @invariant APlayAdvancesThroughWhatDependsOnIt
+        -- Decidido. Ejecutar un bloque continúa, en orden, con los bloques que
+        -- usan lo que él produce, y con los que usan lo que ésos producen. La
+        -- persona pulsa una vez y ve avanzar la cadena.
+
+    @invariant ABlockNeverRunsWithoutItsInputs
+        -- Decidido. La salida de un bloque es la entrada del siguiente, así que
+        -- ningún bloque se ejecuta mientras le falte algo de lo que usa. Cómo
+        -- responde Play ante esa falta sigue abierto y está al final.
+
+    @invariant DependenciesDecideTheOrder
+        -- Propuesto. Qué corre antes lo determina qué usa cada bloque, no su
+        -- posición en la página. Mover un bloque no cambia la cadena.
+
+    @invariant TheChainIsNeverSilent
+        -- Decidido. Una cadena nace de un gesto y se ve avanzar bloque a bloque.
+        -- Nada se vuelve a ejecutar sin que alguien lo haya pedido, que es lo
+        -- que @invariant ChangedInputsDoNotRewriteDownstreamHistory protege.
+
+    @invariant TheCostIsAnnouncedBeforeItIsSpent
+        -- Propuesto. Antes de partir, Play dice cuántos bloques va a ejecutar y
+        -- cuáles de ellos piden una inferencia o un servicio con cuenta.
+
+    @invariant WhatIsCurrentIsNotRepeated
+        -- Propuesto. Un bloque cuya entrada no cambió desde su última ejecución
+        -- no vuelve a ejecutarse dentro de una cadena: se usa lo que ya produjo.
+
+    @invariant AHandEditedResultIsRespected
+        -- Propuesto. Si una persona corrigió a mano el resultado de un paso, la
+        -- cadena parte desde esa versión y no la vuelve a generar. Es lo que
+        -- hace útil que los intermedios sean bloques y no estados ocultos.
+
+    @invariant AFailureStopsOnlyItsOwnBranch
+        -- Propuesto. Si un bloque falla, no se ejecutan los que dependen de él.
+        -- Los que no dependen de él terminan normalmente.
+
+    @invariant ACycleIsExplainedAndNotRun
+        -- Propuesto. Si dos bloques se necesitan mutuamente, ninguno se ejecuta
+        -- y ambos lo dicen. Vera no elige por dónde romper el círculo.
+}
+
+-- Cada bloque dice en qué estado está, y lo último que mostró no se pierde.
+contract EveryBlockShowsItsState {
+    state_of: (cell: NotebookCell) -> CellState
+    last_view_of: (cell: NotebookCell) -> CellView
+
+    @invariant FourStatesAreVisible
+        -- Propuesto. Un bloque ejecutable está sin entrada, listo, al día o
+        -- desactualizado, y se distingue a simple vista cuál. Desactualizado
+        -- significa que algo de lo que usa cambió después de su última
+        -- ejecución.
+
+    @invariant AChangeMarksWhatDependsOnIt
+        -- Decidido. Cambiar una fuente, un parámetro, una definición o el
+        -- código de una celda marca como desactualizado todo lo que depende de
+        -- ello, sin ejecutarlo. Es la respuesta a la pregunta que
+        -- executable-process-blocks.allium tenía abierta sobre cómo señalar lo
+        -- que quedó atrás.
+
+    @invariant TheLastViewIsKept
+        -- Propuesto. Vera conserva lo último que cada celda mostró, con su
+        -- fecha. Es un derivado: no es contenido del corpus, puede reconstruirse
+        -- ejecutando, y borrarlo no pierde nada que alguien haya escrito.
+
+    @invariant TheLastViewIsWhatOthersRead
+        -- Propuesto. El papel, la página publicada y un agente que lee por MCP
+        -- reciben esa última vista junto a la fuente. Sin ella, una página con
+        -- celdas sería, fuera de la pantalla, código sin resultado.
+
+    @invariant AStaleViewSaysSo
+        -- Propuesto. Una vista guardada que ya no corresponde a su entrada se
+        -- presenta marcada como tal, nunca como si fuera actual.
+}
+
+-- Celdas y procesos son dos regímenes, y se encuentran en el bloque.
+--
+-- Una celda calcula con lo que tiene: es barata, local y repetible. Un proceso
+-- pide algo a un modelo o a un servicio: cuesta, puede variar y deja una
+-- procedencia que importa. Fundirlos en uno solo obligaría a tratar una suma
+-- como si fuera una inferencia, o una inferencia como si fuera una suma.
+contract CellsAndProcessesMeetInBlocks {
+    feed: (output: core/Block, consumer: core/Block) -> Any
+
+    @invariant AnAcceptedOutputIsAValue
+        -- Propuesto. La salida aceptada de un proceso, cuando tiene nombre, la
+        -- pueden usar las celdas de la página como cualquier otro valor.
+
+    @invariant AValueEntersAProcessAsABlock
+        -- Propuesto. Un proceso recibe lo que una celda calculó sólo cuando ese
+        -- valor quedó fijado como bloque con su revisión. Un proceso no consume
+        -- un estado pasajero, porque después no podría decir qué consumió.
+
+    @invariant InferenceBelongsToProcesses
+        -- Decidido. Un bloque que necesita una inteligencia específica —un
+        -- modelo de lenguaje, un generador de imágenes— es un proceso. Una
+        -- celda no llama a un modelo.
+
+    @invariant OneChainMayMixBoth
+        -- Decidido. Una misma cadena puede alternar celdas y procesos, como la
+        -- de PICTOS: comprender y componer piden una inferencia, producir es
+        -- cálculo. Play las recorre sin distinguir a cuál régimen pertenecen.
+}
+
+------------------------------------------------------------
+-- Enumerations
+------------------------------------------------------------
+
+enum CellState { no_input | ready | current | stale }
+enum CodeVisibility { result_only | code_and_result | source }
+enum CommonDeclarationKind { source | parameter | definition }
+enum SourceCustody { internal_file | governed_remote }
+enum PlayRunStatus { running | finished | failed | cancelled }
+
+------------------------------------------------------------
+-- Entities
+------------------------------------------------------------
+
+-- Una celda, leída desde el bloque que la declara.
+entity NotebookCell {
+    block: core/Block
+    page: core/Page
+    -- En qué lenguaje está escrita. Texto libre: qué lenguajes existen lo
+    -- decide la instalación, no esta spec.
+    language: String
+    -- El nombre con que otras celdas piden lo que ésta entrega. Una celda que
+    -- sólo muestra puede no tener ninguno.
+    provides: Set<String>
+    -- Los nombres que necesita: de otras celdas, del espacio común o de una
+    -- salida aceptada.
+    uses: Set<String>
+    code_visibility: CodeVisibility
+    state: CellState
+    -- La revisión del bloque que se ejecutó la última vez.
+    last_run_revision: String?
+}
+
+-- El espacio común de una página. Hay como máximo uno.
+entity CommonSpace {
+    page: core/Page
+    block: core/Block
+    declarations: CommonDeclaration with common = this
+
+    sources: declarations where kind = source
+    parameters: declarations where kind = parameter
+    definitions: declarations where kind = definition
+}
+
+-- Una fuente, un parámetro o una definición: un bloque hijo del espacio común.
+entity CommonDeclaration {
+    common: CommonSpace
+    block: core/Block
+    kind: CommonDeclarationKind
+    name: String
+    custody: SourceCustody?
+}
+
+-- Lo último que una celda mostró. Derivado y reconstruible.
+entity CellView {
+    cell: NotebookCell
+    -- La revisión de la celda y las revisiones de lo que usó.
+    cell_revision: String
+    input_revisions: Set<String>
+    shown_at: Timestamp
+}
+
+-- Una cadena puesta en marcha por un Play.
+entity PlayRun {
+    origin: core/Block
+    requested_by: core/Participant
+    -- Los bloques que la cadena va a ejecutar, ya ordenados.
+    steps: List<core/Block>
+    -- Cuántos de ellos piden una inferencia o un servicio con cuenta.
+    spending_steps: Integer
+    status: PlayRunStatus
+    started_at: Timestamp
+    finished_at: Timestamp?
+
+    transitions status {
+        running -> finished
+        running -> failed
+        running -> cancelled
+        terminal: finished, failed, cancelled
+    }
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+rule TheFirstCellCreatesTheCommonSpace {
+    when: DeclareCell(participant, block, page)
+
+    requires: not exists CommonSpace{page: page}
+
+    ensures:
+        CommonSpace.created(
+            page: page,
+            block: block
+        )
+    @guidance
+        -- El bloque del espacio común es uno nuevo, puesto justo antes de la
+        -- celda que se declara; la regla nombra `block` sólo para anclar la
+        -- creación al mismo gesto.
+}
+
+rule ParticipantPlaysABlock {
+    when: Play(participant, block, steps, spending_steps)
+
+    requires: steps.count > 0
+
+    ensures:
+        PlayRun.created(
+            origin: block,
+            requested_by: participant,
+            steps: steps,
+            spending_steps: spending_steps,
+            status: running,
+            started_at: now,
+            finished_at: null
+        )
+}
+
+rule AChangedCellBecomesStale {
+    when: CellInputChanged(cell)
+
+    requires: cell.state = current
+
+    ensures: cell.state = stale
+}
+
+rule AFinishedCellBecomesCurrent {
+    when: CellFinished(cell, revision)
+
+    ensures:
+        cell.state = current
+        cell.last_run_revision = revision
+        CellView.created(
+            cell: cell,
+            cell_revision: revision,
+            input_revisions: {},
+            shown_at: now
+        )
+}
+
+invariant OneCommonSpacePerPage {
+    for a in CommonSpaces:
+        for b in CommonSpaces:
+            a.page = b.page implies a = b
+}
+
+invariant ACurrentCellRemembersWhatItRan {
+    for cell in NotebookCells:
+        cell.state = current implies cell.last_run_revision != null
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface NotebookPage {
+    facing writer: core/Participant
+    context page: core/Page
+
+    exposes:
+        NotebookCell
+        CommonSpace
+        CellView
+        PlayRun
+
+    contracts:
+        fulfils CellsAreBlocks
+        fulfils CellsAreConfined
+        fulfils ThePageHasOneCommonSpace
+        fulfils DataEntersThroughVera
+        fulfils PlayKeepsTheChainCurrent
+        fulfils EveryBlockShowsItsState
+        fulfils CellsAndProcessesMeetInBlocks
+
+    provides:
+        DeclareCell(writer, block, page)
+        Play(writer, block, steps, spending_steps)
+
+    @guarantee WhereItRunsIsAlwaysVisible
+        -- Quien mira la página sabe sin abrir la fuente dónde se ejecuta cada
+        -- proceso —aquí, en el navegador, o pidiendo algo a un modelo o a un
+        -- servicio— y cuál es su entrada. La marca `λ` es de todo proceso; lo
+        -- que distingue al que gasta es lo que dice, no un signo distinto.
+
+    @guarantee PlayIsReachableByKeyboard
+        -- Play, mostrar u ocultar el código y volver a la fuente se alcanzan
+        -- con teclado, tienen rótulo accesible y dicen su estado: en espera,
+        -- ejecutando, terminado o con error.
+
+    @guarantee ControlsBelongToTheDesignSystem
+        -- Un control declarado por una celda —un deslizador, un campo, una
+        -- lista— usa los tokens y la tipografía de Vera y sigue el tema claro u
+        -- oscuro, igual que hoy lo hace un recinto ejecutable.
+
+    @guarantee TheCommonSpaceIsFoundWhereTheCellsAre
+        -- El espacio común nace junto a la primera celda. Nadie tiene que salir
+        -- de la página ni abrir una configuración para ver qué comparte.
+}
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+-- Ningún bloque corre sin sus entradas. Queda decidir qué hace Play cuando
+-- faltan. Una respuesta lo deshabilita y dice qué falta. La otra ejecuta
+-- primero, en orden, los bloques anteriores que no tienen salida o quedaron
+-- desactualizados, luego el bloque y luego los que dependen de él. La segunda
+-- hace válido un Play en cualquier punto de la cadena y es la recomendada.
+open question "Cuando a un bloque le falta una entrada, ¿Play queda deshabilitado hasta ejecutar el anterior, o ejecuta primero lo que falta aguas arriba?"
+
+-- Hoy la salida de un proceso espera su Aceptar antes de alimentar al
+-- siguiente (@invariant AcceptedOutputsCanBecomeInputs). Si la cadena avanza
+-- con un solo Play, tiene que avanzar sobre salidas provisionales.
+open question "¿La cadena avanza sobre salidas todavía provisionales y un solo Aceptar vale para toda la corrida, o cada proceso sigue pidiendo su propio Aceptar y la cadena se detiene en él?"
+
+-- Un control también cambia una entrada. Si su cambio desencadena la cadena y
+-- la cadena llega a un proceso, cada movimiento del control cuesta una
+-- inferencia.
+open question "Al mover un control, ¿se ejecutan solas las celdas de cálculo que dependen de él y la cadena se detiene ante el primer bloque que gasta, o un control sólo marca como desactualizado y nada corre sin Play?"
+
+-- Un proceso puede pedir su trabajo de tres maneras: a una conexión gobernada
+-- con su secreto, al modelo de la instalación, o publicando una solicitud que
+-- un agente externo reclama y resuelve con sus propias credenciales. La tercera
+-- es asíncrona: la cadena espera en ese bloque.
+open question "¿Cómo declara un proceso quién lo ejecuta de modo uniforme —conexión gobernada, modelo de la instalación o agente externo que reclama la solicitud—, y qué muestra la cadena mientras espera a un agente?"
+
+open question "¿Debe el espacio común declarar qué conexiones usa la página, de modo que se vea de antemano en qué puede gastar y con qué cupo?"
+
+open question "¿Qué salidas además de texto, JSON y SVG reconoce una cadena? Producir una imagen entrega bytes, y hoy no hay dónde ponerlos como salida de un bloque."
+
+-- Con un Play por bloque, toda ejecución ya nace de un gesto. Pero una cadena
+-- puede atravesar código que escribió un agente o que llegó desde otra Vera.
+open question "¿Una cadena puede atravesar una celda escrita por un agente o recibida de otra Vera sin que su dueño la haya ejecutado antes al menos una vez por sí misma?"
+
+-- Decidido por Herbert Spencer el 2026-12-20: no hay un bloque aparte llamado
+-- celda. El único elemento ejecutable es el proceso, se declara con `/proceso`
+-- y lleva la marca `λ`. Lo que esta spec llama celda es el proceso cuyo
+-- ejecutor declarado es el navegador; ver @invariant OneExecutableElement.
+
+open question "¿Un lenguaje que no puede correr dentro del recinto —un Python o un R instalados en la máquina— es una celda con otro ejecutor, o es siempre un proceso?"
