@@ -286,3 +286,6 @@ export {
   type Task,
   type TaskState,
 } from './task.ts';
+
+export { cellStates, dependentsOf, dependentsOfName, notebookGraph, playPlan } from './notebook.ts';
+export type { CellState, NotebookGraph, NotebookNode, PlayPlan, UpstreamPolicy } from './notebook.ts';
