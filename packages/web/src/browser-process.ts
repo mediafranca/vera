@@ -1,71 +1,102 @@
-// La celda: un bloque que calcula, encerrado en su propio recinto.
+// El proceso que calcula aquí: un `/proceso` cuyo ejecutor es el navegador.
 //
-// Sigue el patrón de `/proceso`: el bloque entero es una valla, aquí `celda`,
-// y el outliner la presenta con su encabezado, su código y su resultado. Nada
-// corre al dibujarla: sólo Play crea el recinto. Ver
-// specs/reactive-notebook.allium, contratos CellsAreBlocks y CellsAreConfined.
+// Hay un solo elemento ejecutable, el proceso, y su fuente dice todo: dónde se
+// ejecuta, en qué lenguaje, cuál es su entrada —que puede ser ninguna— y si su
+// código se ve. Con `ejecutor: navegador` el programa está escrito en el propio
+// bloque y corre en un recinto cerrado; los demás procesos los ejecuta el
+// servidor (process-block.ts). specs/reactive-notebook.allium llama «celda» a
+// este proceso: contratos CellsAreBlocks y CellsAreConfined.
+//
+// Nada corre al dibujarlo: sólo Play crea el recinto.
 
 import { cellStates, executableFrameBridge, type CellState } from '@vera/core';
 import { icon } from './icons.ts';
 
-/**
- * Nombre provisional del bloque y de su gesto. La spec lo deja como pregunta
- * abierta («¿Cómo se llama el bloque…?»): cambiarlo es cambiar esta línea y la
- * entrada del menú en autocomplete.ts.
- */
-export const CELL_FENCE = 'celda';
-const HIDDEN = 'oculto';
-const MESSAGE = 'vera-notebook-cell';
-/** ExecutionIsFinite: plazo para que termine el nivel superior de la celda. */
+const OPEN = '```proceso';
+const EXECUTOR = 'navegador';
+const NO_INPUT = 'ninguna';
+const SEPARATOR = '---';
+const MESSAGE = 'vera-browser-process';
+/** ExecutionIsFinite: plazo para que termine el nivel superior del programa. */
 const DEADLINE_MS = 10_000;
 
-export interface CellSource {
+export interface BrowserProcess {
   /** Texto libre: qué lenguajes corren lo decide la instalación. */
   language: string;
-  code: string;
+  /** El bloque del que toma su entrada. Sin antecesor, la cadena parte aquí. */
+  input: string | null;
   /** Sólo resultado. El código sigue en el bloque (CodeCanBeShownOrHidden). */
   hidden: boolean;
+  code: string;
 }
 
-export function readCell(content: string): CellSource | null {
-  const lines = content.trim().split('\n');
-  const opening = new RegExp(`^\`\`\`${CELL_FENCE}(?:[ \\t]+(.*))?$`).exec(lines[0] ?? '');
-  if (opening === null || lines.length < 2 || lines.at(-1)?.trim() !== '```') return null;
-  const words = (opening[1] ?? '').trim().split(/\s+/).filter((word) => word !== '');
+/**
+ * Lee la fuente: un encabezado de líneas `clave: valor`, `---`, y el código.
+ *
+ * Sólo `ejecutor: navegador` es obligatorio: es lo que lo distingue del proceso
+ * que ejecuta el servidor. Lo demás tiene un valor por omisión al leer, pero
+ * `writeBrowserProcess` siempre lo escribe todo.
+ */
+export function readBrowserProcess(content: string): BrowserProcess | null {
+  const lines = content.trim().split(/\r?\n/);
+  if (lines[0]?.trim().toLowerCase() !== OPEN || lines.at(-1)?.trim() !== '```') return null;
+  const cut = lines.indexOf(SEPARATOR);
+  if (cut < 0) return null;
+  const fields = new Map<string, string>();
+  for (const line of lines.slice(1, cut)) {
+    const split = line.indexOf(':');
+    if (split < 0) continue;
+    fields.set(line.slice(0, split).trim().toLowerCase(), line.slice(split + 1).trim());
+  }
+  if (fields.get('ejecutor')?.toLowerCase() !== EXECUTOR) return null;
+  const said = fields.get('entrada') ?? NO_INPUT;
+  const input = /^\(\(([^)]+)\)\)$/.exec(said)?.[1]?.trim() ?? null;
+  if (input === null && said.toLowerCase() !== NO_INPUT) return null;
   return {
-    language: words.find((word) => word !== HIDDEN) ?? 'js',
-    code: lines.slice(1, -1).join('\n'),
-    hidden: words.includes(HIDDEN),
+    language: fields.get('lenguaje') || 'js',
+    input,
+    hidden: fields.get('código')?.toLowerCase() === 'oculto',
+    code: lines.slice(cut + 1, -1).join('\n'),
   };
 }
 
-export function looksLikeCell(content: string): boolean {
-  return readCell(content) !== null;
+export function looksLikeBrowserProcess(content: string): boolean {
+  return readBrowserProcess(content) !== null;
 }
 
-export function writeCell(cell: CellSource): string {
-  return `\`\`\`${CELL_FENCE} ${cell.language}${cell.hidden ? ` ${HIDDEN}` : ''}\n${cell.code}\n\`\`\``;
+/** La plantilla completa: todo lo que el proceso hace queda dicho en su fuente. */
+export function writeBrowserProcess(process: BrowserProcess): string {
+  return [
+    OPEN,
+    `ejecutor: ${EXECUTOR}`,
+    `lenguaje: ${process.language}`,
+    `entrada: ${process.input === null ? NO_INPUT : `((${process.input}))`}`,
+    `código: ${process.hidden ? 'oculto' : 'visible'}`,
+    SEPARATOR,
+    process.code,
+    '```',
+  ].join('\n');
 }
 
 /** Los lenguajes que este corte sabe ejecutar dentro del recinto. */
-export function cellRuns(language: string): boolean {
+export function browserRuns(language: string): boolean {
   return ['js', 'javascript'].includes(language.toLowerCase());
 }
 
 /**
- * Lo que la celda tiene a mano además de JavaScript estándar: `display`, y las
- * plantillas `html` y `svg`. Corre dentro del recinto, antes del código.
+ * Lo que el programa tiene a mano además de JavaScript estándar: `entrada`,
+ * `display`, y las plantillas `html` y `svg`. Corre dentro del recinto, antes del código.
  */
-function cellRuntime(): string {
+function runtime(): string {
   return `
-const veraCell = ${JSON.stringify(MESSAGE)};
+const veraProcess = ${JSON.stringify(MESSAGE)};
 let veraSettled = false;
 const veraSettle = (status, message, line) => {
   if (veraSettled) return;
   veraSettled = true;
-  parent.postMessage({ type: veraCell, status, message, line }, '*');
+  parent.postMessage({ type: veraProcess, status, message, line }, '*');
 };
-globalThis.veraCellDone = () => veraSettle('finished');
+globalThis.veraDone = () => veraSettle('finished');
 addEventListener('error', event => veraSettle('failed', event.error?.message || event.message, event.lineno));
 addEventListener('unhandledrejection', event => veraSettle('failed', String(event.reason?.message ?? event.reason)));
 globalThis.display = value => {
@@ -101,35 +132,37 @@ globalThis.html = veraMarkup(['', '']);
 globalThis.svg = veraMarkup(['<svg>', '</svg>']);`;
 }
 
-function cellDocumentHead(): string {
+function documentHead(input: string | null): string {
   return [
     '<!doctype html><meta charset="utf-8">',
     // La misma frontera que `html-live`: sin red, sin importaciones, sin nada
-    // que no venga escrito en la celda (ACellHasNoNetworkOfItsOwn).
+    // que no venga escrito en el bloque (ACellHasNoNetworkOfItsOwn).
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'">`,
     '<style>:root{color-scheme:light dark;--bg:transparent;--text:currentColor;--font-body:system-ui,sans-serif;--font-mono:ui-monospace,monospace}html,body{margin:0;background:var(--bg);color:var(--text);font:var(--text-size,16px)/var(--line-height,1.55) var(--font-body)}*{box-sizing:border-box}svg{display:block;max-width:100%;height:auto}pre{font:.85em/1.5 var(--font-mono);margin:0;white-space:pre-wrap}</style>',
-    `<script>${executableFrameBridge()}\n${cellRuntime()}</script>`,
+    // La entrada cruza como dato, en una sola línea y sin poder cerrar la etiqueta.
+    `<script>globalThis.entrada = ${JSON.stringify(input).replace(/</g, '\\u003c')};</script>`,
+    `<script>${executableFrameBridge()}\n${runtime()}</script>`,
     '<script type="module">',
   ].join('\n');
 }
 
-/** Líneas del documento que preceden al código: un error se lee en la celda. */
-export const CELL_PRELUDE_LINES = cellDocumentHead().split('\n').length;
+/** Líneas del documento que preceden al código: un error se lee en el bloque. */
+export const PRELUDE_LINES = documentHead(null).split('\n').length;
 
 /**
  * El documento que corre dentro del recinto.
  *
  * El código va como módulo: JavaScript estándar con `await` de nivel superior.
- * `</script` se escribe escapado para que una cadena de la celda no cierre la
+ * `</script` se escribe escapado para que una cadena del programa no cierre la
  * etiqueta; dentro de JavaScript es el mismo texto.
  */
-export function cellDocument(code: string): string {
-  return `${cellDocumentHead()}\n${code.replace(/<\/(script)/gi, '<\\/$1')}\n;veraCellDone();\n</script>`;
+export function browserProcessDocument(code: string, input: string | null = null): string {
+  return `${documentHead(input)}\n${code.replace(/<\/(script)/gi, '<\\/$1')}\n;veraDone();\n</script>`;
 }
 
-interface CellUi {
+interface Ui {
   phase: 'idle' | 'running' | 'finished' | 'failed';
-  /** El código que produjo la vista actual. */
+  /** El código y la entrada que produjeron la vista actual. */
   ran: string | null;
   error: string | null;
   /** Lo escrito y aún no guardado. */
@@ -140,21 +173,21 @@ interface CellUi {
 }
 
 /** La vista es transitoria: vive mientras la sesión, como la propuesta de un proceso. */
-const cells = new Map<string, CellUi>();
+const uis = new Map<string, Ui>();
 
-function cellUi(block: string): CellUi {
-  const found = cells.get(block);
+function uiOf(block: string): Ui {
+  const found = uis.get(block);
   if (found !== undefined) return found;
-  const born: CellUi = {
+  const born: Ui = {
     phase: 'idle', ran: null, error: null, draft: null, frame: null, deadline: undefined, refresh: () => {},
   };
-  cells.set(block, born);
+  uis.set(block, born);
   return born;
 }
 
 const STATE_LABEL: Record<CellState, string> = {
   no_input: 'Sin entrada',
-  ready: 'Listo',
+  ready: 'Sin ejecutar',
   current: 'Al día',
   stale: 'Desactualizado',
 };
@@ -167,18 +200,18 @@ function listen(): void {
   addEventListener('message', (event: MessageEvent<unknown>) => {
     const data = event.data as { type?: unknown; status?: unknown; message?: unknown; line?: unknown } | null;
     if (data?.type !== MESSAGE) return;
-    for (const ui of cells.values()) {
+    for (const ui of uis.values()) {
       if (ui.frame?.contentWindow !== event.source) continue;
       // Una vista repuesta tras redibujar vuelve a avisar: sólo cuenta el
       // aviso de una ejecución que alguien pidió.
       if (ui.phase !== 'running') return;
       clearTimeout(ui.deadline);
       if (data.status === 'failed') {
-        const line = typeof data.line === 'number' && data.line > CELL_PRELUDE_LINES
-          ? ` (línea ${data.line - CELL_PRELUDE_LINES})`
+        const line = typeof data.line === 'number' && data.line > PRELUDE_LINES
+          ? ` (línea ${data.line - PRELUDE_LINES})`
           : '';
         ui.phase = 'failed';
-        ui.error = `${typeof data.message === 'string' ? data.message : 'la celda falló'}${line}`;
+        ui.error = `${typeof data.message === 'string' ? data.message : 'el proceso falló'}${line}`;
       } else {
         ui.phase = 'finished';
       }
@@ -188,83 +221,105 @@ function listen(): void {
   });
 }
 
-export interface CellHost {
+/** Lo que el outliner sabe de la entrada declarada. */
+export type ResolvedInput =
+  | { content: string }
+  /** Declarada pero no disponible, con la razón que se le dice a quien mira. */
+  | { missing: string };
+
+export interface BrowserProcessHost {
   block: string;
   content: string;
   readOnly: boolean;
+  resolveInput: (block: string) => ResolvedInput;
   /** Guarda la fuente nueva del bloque. Es una edición como cualquier otra. */
   save: (content: string) => Promise<boolean>;
 }
 
-export function renderCell(host: HTMLElement, cellHost: CellHost): void {
-  const cell = readCell(cellHost.content);
-  if (cell === null) return;
+export function renderBrowserProcess(host: HTMLElement, processHost: BrowserProcessHost): void {
+  const process = readBrowserProcess(processHost.content);
+  if (process === null) return;
   listen();
-  const ui = cellUi(cellHost.block);
-  const runnable = cellRuns(cell.language);
-  let source = cellHost.content;
-  let saved = cell.code;
+  const ui = uiOf(processHost.block);
+  const runnable = browserRuns(process.language);
+  const input = process.input === null ? null : processHost.resolveInput(process.input);
+  const inputContent = input !== null && 'content' in input ? input.content : null;
+  const inputMissing = input !== null && 'missing' in input ? input.missing : null;
+  let source = processHost.content;
+  let saved = process.code;
   const code = (): string => ui.draft ?? saved;
+  // Lo que se ejecutó es el código con su entrada: si cambia una u otra, la
+  // vista quedó atrás (AChangeMarksWhatDependsOnIt).
+  const key = (): string => JSON.stringify([code(), inputContent]);
 
-  host.className = 'notebook-cell';
+  // Las mismas clases que el proceso del servidor: es el mismo elemento.
+  host.className = 'process-block browser-process';
   host.innerHTML = '';
 
   const header = document.createElement('div');
-  header.className = 'cell-header';
+  header.className = 'process-header';
   const identity = document.createElement('div');
-  identity.className = 'cell-identity';
-  // La marca de la celda no es la `λ` del proceso (ACellAndAProcessLookDifferent).
-  identity.innerHTML = '<span class="cell-mark" aria-hidden="true">{ }</span><small></small>';
-  identity.querySelector('small')!.textContent = `/${CELL_FENCE} · ${cell.language}`;
+  identity.className = 'process-identity';
+  identity.innerHTML = '<span class="process-mark" aria-hidden="true">λ</span><span><small></small><strong></strong></span>';
+  // Dónde se ejecuta se dice siempre, sin abrir la fuente.
+  identity.querySelector('small')!.textContent = `/proceso · se ejecuta en el ${EXECUTOR}`;
+  identity.querySelector('strong')!.textContent = process.language;
+  const inputLabel = document.createElement('span');
+  inputLabel.className = 'process-input';
+  inputLabel.textContent = process.input === null ? 'sin entrada: parte aquí'
+    : inputContent === null ? `entrada no disponible: ${inputMissing}`
+    : `entrada «${inputContent.trim().replace(/\s+/g, ' ').slice(0, 42)}»`;
   const status = document.createElement('span');
-  status.className = 'cell-status';
   status.setAttribute('role', 'status');
   const run = document.createElement('button');
   run.type = 'button';
-  run.className = 'cell-run';
+  run.className = 'process-run';
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.className = 'cell-code-toggle';
-  // El pie del bloque ya usa `code-xml` para abrir la fuente: aquí se pliega.
+  toggle.className = 'process-toggle';
   toggle.innerHTML = icon('chevron-down');
-  header.append(identity, status, run);
-  if (!cellHost.readOnly) header.append(toggle);
+  header.append(identity, inputLabel, status, run);
+  if (!processHost.readOnly) header.append(toggle);
 
   const editor = document.createElement('textarea');
-  editor.className = 'cell-code';
+  editor.className = 'process-code';
   editor.spellcheck = false;
   editor.autocapitalize = 'off';
-  editor.readOnly = cellHost.readOnly;
-  editor.placeholder = 'display("hola")';
-  editor.setAttribute('aria-label', `código de la celda, ${cell.language}`);
+  editor.readOnly = processHost.readOnly;
+  editor.placeholder = 'display(entrada ?? "hola")';
+  editor.setAttribute('aria-label', `código del proceso, ${process.language}`);
   editor.value = code();
   const fit = (): void => { editor.rows = Math.max(2, editor.value.split('\n').length); };
   fit();
 
   const error = document.createElement('p');
-  error.className = 'cell-error';
+  error.className = 'process-error';
   error.setAttribute('role', 'alert');
 
   const output = document.createElement('figure');
-  output.className = 'executable cell-output';
+  output.className = 'executable process-output';
 
-  let hidden = cell.hidden;
+  let hidden = process.hidden;
   const refresh = (): void => {
-    const state = cellStates([{
-      id: cellHost.block, provides: [], uses: [], spends: false,
-      hasOutput: ui.ran !== null && ui.phase !== 'running', stale: ui.ran !== code(),
-    }]).get(cellHost.block) ?? 'ready';
-    const label = !runnable ? `«${cell.language}» no tiene ejecutor en esta instalación`
+    const state = cellStates(
+      [{
+        id: processHost.block, provides: [], uses: process.input === null ? [] : ['entrada'], spends: false,
+        hasOutput: ui.ran !== null && ui.phase !== 'running', stale: ui.ran !== key(),
+      }],
+      new Set(inputContent === null ? [] : ['entrada']),
+    ).get(processHost.block) ?? 'ready';
+    status.textContent = !runnable ? `«${process.language}» no tiene ejecutor en esta instalación`
       : ui.phase === 'running' ? 'Ejecutando…'
       : ui.phase === 'failed' ? `Falló${state === 'stale' ? ' · desactualizado' : ''}`
       : STATE_LABEL[state];
-    status.textContent = label;
+    status.className = `process-status process-${ui.phase === 'idle' || ui.phase === 'finished' ? state : ui.phase}`;
     host.dataset['state'] = ui.phase === 'running' || ui.phase === 'failed' ? ui.phase : state;
     run.textContent = ui.phase === 'running' ? '■ Detener' : '▶ Ejecutar';
-    run.setAttribute('aria-label', ui.phase === 'running' ? 'detener la celda' : 'ejecutar la celda');
-    run.disabled = !runnable;
-    // Una celda que falla muestra su fuente aunque esté oculta (AFailedCellStaysReadable).
-    const showCode = !hidden || ui.phase === 'failed' || cellHost.readOnly;
+    run.setAttribute('aria-label', ui.phase === 'running' ? 'detener el proceso' : 'ejecutar el proceso');
+    // Ningún bloque corre sin su entrada (ABlockNeverRunsWithoutItsInputs).
+    run.disabled = !runnable || (inputMissing !== null && ui.phase !== 'running');
+    // Un proceso que falla muestra su fuente aunque esté oculta (AFailedCellStaysReadable).
+    const showCode = !hidden || ui.phase === 'failed' || processHost.readOnly;
     editor.hidden = !showCode;
     toggle.title = hidden ? 'mostrar el código' : 'ocultar el código';
     toggle.setAttribute('aria-label', toggle.title);
@@ -278,10 +333,10 @@ export function renderCell(host: HTMLElement, cellHost: CellHost): void {
   };
   ui.refresh = refresh;
 
-  const persist = async (next: CellSource): Promise<void> => {
-    const written = writeCell(next);
-    if (written === source || cellHost.readOnly) return;
-    if (await cellHost.save(written)) {
+  const persist = async (next: BrowserProcess): Promise<void> => {
+    const written = writeBrowserProcess(next);
+    if (written === source || processHost.readOnly) return;
+    if (await processHost.save(written)) {
       source = written;
       saved = next.code;
       if (ui.draft === saved) ui.draft = null;
@@ -299,17 +354,18 @@ export function renderCell(host: HTMLElement, cellHost: CellHost): void {
   const execute = (): void => {
     if (!runnable) return;
     if (ui.phase === 'running') { stop(); refresh(); return; }
+    if (inputMissing !== null) return;
     const running = code();
-    void persist({ ...cell, hidden, code: running });
+    void persist({ ...process, hidden, code: running });
     clearTimeout(ui.deadline);
     const frame = document.createElement('iframe');
     frame.setAttribute('data-executable-frame', '');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';
-    frame.title = 'resultado de la celda';
-    frame.srcdoc = cellDocument(running);
+    frame.title = 'resultado del proceso';
+    frame.srcdoc = browserProcessDocument(running, inputContent);
     ui.frame = frame;
-    ui.ran = running;
+    ui.ran = key();
     ui.phase = 'running';
     ui.error = null;
     // ponytail: el plazo corta lo que espera sin terminar; un bucle síncrono
@@ -331,21 +387,21 @@ export function renderCell(host: HTMLElement, cellHost: CellHost): void {
     event.stopPropagation();
     hidden = !hidden;
     refresh();
-    void persist({ ...cell, hidden, code: saved });
+    void persist({ ...process, hidden, code: saved });
   });
   editor.addEventListener('input', () => {
     ui.draft = editor.value;
     fit();
     refresh();
   });
-  editor.addEventListener('blur', () => { void persist({ ...cell, hidden, code: code() }); });
+  editor.addEventListener('blur', () => { void persist({ ...process, hidden, code: code() }); });
   editor.addEventListener('keydown', (event) => {
     // Las teclas del código son del código: el outliner no sangra ni navega.
     event.stopPropagation();
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       execute();
-    } else if (event.key === 'Tab' && !event.shiftKey && !cellHost.readOnly) {
+    } else if (event.key === 'Tab' && !event.shiftKey && !processHost.readOnly) {
       // Tab sangra; Mayús+Tab y Escape siguen sacando el foco del editor.
       event.preventDefault();
       editor.setRangeText('  ', editor.selectionStart, editor.selectionEnd, 'end');

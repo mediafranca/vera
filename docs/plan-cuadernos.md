@@ -2,8 +2,8 @@
 
 Estado (2026-12-20): `specs/reactive-notebook.allium` pasa `allium check`;
 `packages/core/src/notebook.ts` calcula dependencias, estados y el alcance de un
-Play, con pruebas; la fase 1 ya se ve en la interfaz: `/celda` declara una celda
-JavaScript que corre aislada. La [matriz de trazabilidad](plan-maestro/matriz-trazabilidad.md)
+Play, con pruebas; la fase 1 ya se ve en la interfaz: `/proceso` declara un
+proceso JavaScript que corre aislado en el navegador. La [matriz de trazabilidad](plan-maestro/matriz-trazabilidad.md)
 es la autoridad sobre el estado; este documento explica el porqué y el orden.
 
 ## 1. Qué se busca
@@ -43,6 +43,10 @@ invariante.
 
 | Decisión | Origen |
 | --- | --- |
+| Un solo elemento ejecutable, el proceso; «celda» nombra su régimen de cálculo, no otro bloque | Decidido |
+| La fuente del proceso dice dónde se ejecuta, su lenguaje, su entrada y si su código se ve | Decidido |
+| La entrada puede ser ninguna: ahí parte la cadena | Decidido |
+| Declarar un proceso escribe una plantilla con valores por omisión que se cambian en la fuente | Decidido |
 | La celda es un bloque del outline; sólo corre lo declarado como celda | Decidido |
 | Un recinto por celda; entre celdas sólo cruzan valores | Decidido |
 | Un espacio común por página, creado al declarar la primera celda | Decidido |
@@ -129,19 +133,40 @@ decisión de «un Play por bloque» dejó fuera por ahora.
 
 ### Qué entrega la fase 1 y qué deja
 
-Una celda es un bloque cuya fuente entera es una valla `celda`, con el lenguaje
-y, si corresponde, `oculto` en su primera línea. Se declara con `/celda`. Tiene
-`display(valor)` y las plantillas `html` y `svg`; un gráfico se dibuja hoy con
-SVG escrito a mano, porque Plot todavía no está empaquetado. Queda fuera de este corte, a sabiendas:
+`/proceso` escribe esta plantilla en el bloque, y todo en ella se puede cambiar:
 
-- **El nombre.** `celda` es provisional; es una constante (`CELL_FENCE`).
-- **La vista guardada.** Al recargar, la celda vuelve a «Listo» sin resultado.
-  Guardar la última vista como derivado es de la fase 6.
-- **Ocultar todas a la vez.** Cada celda guarda su elección; el gesto de página
-  espera al bloque del espacio común, que es donde tiene sentido ponerlo.
+````text
+```proceso
+ejecutor: navegador
+lenguaje: js
+entrada: ((bloque anterior))    o    entrada: ninguna
+código: visible                 o    código: oculto
+---
+display(entrada ?? "hola")
+```
+````
+
+El programa recibe el texto del bloque de entrada en `entrada` —`null` si no
+tiene—, y dispone de `display(valor)` y de las plantillas `html` y `svg`. Un
+gráfico se dibuja hoy con SVG escrito a mano, porque Plot todavía no está
+empaquetado. El proceso que ejecuta el servidor sigue existiendo con su misma
+fuente (`definición`, `versión`, `entrada`) y se declara con `/proceso-vera`.
+Queda fuera de este corte, a sabiendas:
+
+- **Un proceso no entrega aún su resultado a otro.** La entrada es el texto de
+  un bloque corriente. Si el antecesor es otro proceso, Play queda
+  deshabilitado y lo dice. Lo resuelven los valores con nombre de la fase 2 y
+  la cadena de la fase 4.
+- **Un solo comando.** `/proceso-vera` existe para no perder el proceso del
+  servidor mientras su fuente no declare el ejecutor igual que el del
+  navegador. Unificar las dos fuentes es la pregunta del ejecutor uniforme.
+- **La vista guardada.** Al recargar, el proceso vuelve a «Sin ejecutar» sin
+  resultado. Guardar la última vista como derivado es de la fase 6.
+- **Ocultar todos a la vez.** Cada proceso guarda su elección; el gesto de
+  página espera al bloque del espacio común.
 - **El editor.** Es un campo de texto monoespaciado con sangría y
-  Ctrl/Cmd+Enter; no colorea sintaxis. Un editor con resaltado es una
-  dependencia nueva y no se decidió cuál.
+  Ctrl/Cmd+Enter. Resaltado y autocompletado piden un editor de verdad, que es
+  una dependencia nueva por decidir.
 - **El plazo.** Diez segundos para que termine el nivel superior. Un bucle
   síncrono sin fin no se corta quitando el recinto; haría falta un Worker.
 
@@ -150,7 +175,7 @@ que la demuestra.
 
 ## 6. Lo que bloquea cada fase
 
-Las nueve preguntas abiertas de la spec no pesan igual. Tres deciden cómo se
+Las ocho preguntas abiertas de la spec no pesan igual. Tres deciden cómo se
 comporta Play y conviene responderlas antes de la fase 2:
 
 1. Cuando falta una entrada, ¿Play queda deshabilitado o ejecuta primero lo que
@@ -164,8 +189,8 @@ comporta Play y conviene responderlas antes de la fase 2:
 
 Las demás pueden esperar a su fase: ejecutor uniforme y espera de un agente
 (fase 4), conexiones declaradas en el espacio común y cupo (fase 4), salidas
-binarias (fase 4), código de agentes o de otra Vera (fase 2), nombre del bloque
-(fase 1), lenguajes nativos (fase 5).
+binarias (fase 4), código de agentes o de otra Vera (fase 2), lenguajes nativos
+(fase 5). El nombre del bloque ya se decidió: proceso.
 
 ## 7. Riesgos
 

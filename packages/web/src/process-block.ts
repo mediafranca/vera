@@ -1,3 +1,5 @@
+import { looksLikeBrowserProcess } from './browser-process.ts';
+
 export interface ProcessInvocationSource {
   definition: string;
   version: number;
@@ -174,6 +176,9 @@ function readJsonProcess(lines: string[]): ProcessInvocationSource | null {
 }
 
 export function readProcessBlock(content: string): ProcessInvocationSource | null {
+  // El que declara `ejecutor: navegador` es el mismo elemento con otro
+  // ejecutor: lo lee browser-process.ts y aquí no se toma por una invocación.
+  if (looksLikeBrowserProcess(content)) return null;
   const lines = content.trim().split(/\r?\n/);
   if (lines[0]?.trim().toLowerCase() !== OPEN || lines.at(-1)?.trim() !== '```') return null;
   if (lines[1]?.trim().startsWith('{')) return readJsonProcess(lines);

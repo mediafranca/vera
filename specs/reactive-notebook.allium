@@ -46,6 +46,24 @@ use "./core.allium" as core
 contract CellsAreBlocks {
     present: (block: core/Block) -> NotebookCell
 
+    @invariant OneExecutableElement
+        -- Decidido. Vera tiene un solo elemento ejecutable: el proceso. «Celda»
+        -- es en esta spec el nombre de un régimen, no de otra cosa que quien
+        -- escribe tenga que elegir: el proceso cuyo programa está escrito en el
+        -- propio bloque y corre en el navegador. El otro régimen —pedir algo a
+        -- un modelo o a un servicio— lo gobierna
+        -- executable-process-blocks.allium.
+
+    @invariant TheSourceSaysEverything
+        -- Decidido. La fuente del proceso dice dónde se ejecuta, en qué
+        -- lenguaje, cuál es su entrada y si su código se ve. Nada de eso se
+        -- deduce ni queda en una configuración aparte. Declararlo escribe una
+        -- plantilla con valores por omisión que se pueden cambiar ahí mismo.
+
+    @invariant AProcessMayHaveNoPredecessor
+        -- Decidido. La entrada de un proceso es un bloque nombrado en su
+        -- fuente, o ninguna. Sin antecesor la cadena parte en él.
+
     @invariant ACellRemainsABlock
         -- Decidido. La celda conserva viñeta, asa, plegado, menú, hijos,
         -- movimiento y referencias. Declararla cambia el régimen del bloque, no
@@ -500,10 +518,11 @@ surface NotebookPage {
         DeclareCell(writer, block, page)
         Play(writer, block, steps, spending_steps)
 
-    @guarantee ACellAndAProcessLookDifferent
-        -- Quien mira la página distingue sin leer código qué bloque calcula y
-        -- cuál pide algo a un modelo o a un servicio. La marca `λ` sigue siendo
-        -- del proceso; la celda tiene la suya.
+    @guarantee WhereItRunsIsAlwaysVisible
+        -- Quien mira la página sabe sin abrir la fuente dónde se ejecuta cada
+        -- proceso —aquí, en el navegador, o pidiendo algo a un modelo o a un
+        -- servicio— y cuál es su entrada. La marca `λ` es de todo proceso; lo
+        -- que distingue al que gasta es lo que dice, no un signo distinto.
 
     @guarantee PlayIsReachableByKeyboard
         -- Play, mostrar u ocultar el código y volver a la fuente se alcanzan
@@ -555,6 +574,9 @@ open question "¿Qué salidas además de texto, JSON y SVG reconoce una cadena? 
 -- puede atravesar código que escribió un agente o que llegó desde otra Vera.
 open question "¿Una cadena puede atravesar una celda escrita por un agente o recibida de otra Vera sin que su dueño la haya ejecutado antes al menos una vez por sí misma?"
 
-open question "¿Cómo se llama el bloque y con qué gesto se declara: `/celda`, `/cálculo` u otro nombre que la ontología gobierne?"
+-- Decidido por Herbert Spencer el 2026-12-20: no hay un bloque aparte llamado
+-- celda. El único elemento ejecutable es el proceso, se declara con `/proceso`
+-- y lleva la marca `λ`. Lo que esta spec llama celda es el proceso cuyo
+-- ejecutor declarado es el navegador; ver @invariant OneExecutableElement.
 
 open question "¿Un lenguaje que no puede correr dentro del recinto —un Python o un R instalados en la máquina— es una celda con otro ejecutor, o es siempre un proceso?"
