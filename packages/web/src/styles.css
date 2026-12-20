@@ -5151,13 +5151,13 @@ code {
  * antes de sus encabezados. Lo que un título separa no es un párrafo de otro,
  * es un asunto del anterior.
  */
-.body > :first-child:not(:is(h1, h2, h3, h4, h5, h6, .table-scroll, img, .mermaid-figure, .executable, .embed)),
-.body-text > :first-child:not(:is(h1, h2, h3, h4, h5, h6, .table-scroll, img, .mermaid-figure, .executable, .embed)) {
+.body > :first-child:not(:is(h1, h2, h3, h4, h5, h6, .table-scroll, img, .mermaid-figure, .mathematical-formula, .executable, .embed)),
+.body-text > :first-child:not(:is(h1, h2, h3, h4, h5, h6, .table-scroll, img, .mermaid-figure, .mathematical-formula, .executable, .embed)) {
   margin-top: 0;
 }
 
-.body > :last-child:not(:is(.table-scroll, img, .mermaid-figure, .executable, .embed)),
-.body-text > :last-child:not(:is(.table-scroll, img, .mermaid-figure, .executable, .embed)) {
+.body > :last-child:not(:is(.table-scroll, img, .mermaid-figure, .mathematical-formula, .executable, .embed)),
+.body-text > :last-child:not(:is(.table-scroll, img, .mermaid-figure, .mathematical-formula, .executable, .embed)) {
   margin-bottom: 0;
 }
 
@@ -5443,9 +5443,63 @@ pre.copyable-code {
  * es la excepción estructural: su pie vive fuera de la figura, por eso el
  * margen abraza `.drawn-body` completo y se retiran los márgenes internos.
  */
-.body > :is(.table-scroll, img, .mermaid-figure, .executable, .embed),
-.body-text > :is(.table-scroll, img, .mermaid-figure, .executable, .embed) {
+.body > :is(.table-scroll, img, .mermaid-figure, .mathematical-formula, .executable, .embed),
+.body-text > :is(.table-scroll, img, .mermaid-figure, .mathematical-formula, .executable, .embed) {
   margin-block: calc(var(--text-size, 16px) * var(--line-height));
+}
+
+/*
+ * KaTeX compone con glifos y MathML: no trae una lámina propia. Fondo y tinta
+ * pertenecen siempre a la superficie de Vera, por lo que una fórmula cambia
+ * junto con sol/luna y sigue siendo transparente sobre página y presentación.
+ */
+.mathematical-formula,
+.mathematical-rendered,
+.mathematical-rendered .katex,
+.mathematical-rendered .katex-display {
+  color: inherit;
+  background: transparent;
+}
+
+.mathematical-formula {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.mathematical-rendered.mathematical-inline {
+  display: inline;
+  white-space: nowrap;
+}
+
+.mathematical-rendered .katex-display {
+  margin: 0;
+  padding-block: 0.25rem;
+}
+
+.mathematical-error {
+  color: var(--warm);
+  background: transparent;
+}
+
+.mathematical-error.mathematical-display {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.mathematical-error.mathematical-inline .mathematical-diagnostic {
+  margin-inline-start: 0.35em;
+}
+
+.mathematical-diagnostic {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
 }
 
 .body.drawn-body {

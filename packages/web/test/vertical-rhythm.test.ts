@@ -7,15 +7,15 @@ const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8
 test('los objetos de página reservan una línea tipográfica antes y después', () => {
   assert.match(
     styles,
-    /\.body > :is\(\.table-scroll, img, \.mermaid-figure, \.executable, \.embed\),\s*\.body-text > :is\(\.table-scroll, img, \.mermaid-figure, \.executable, \.embed\)\s*\{[^}]*margin-block: calc\(var\(--text-size, 16px\) \* var\(--line-height\)\)/s,
+    /\.body > :is\(\.table-scroll, img, \.mermaid-figure, \.mathematical-formula, \.executable, \.embed\),\s*\.body-text > :is\(\.table-scroll, img, \.mermaid-figure, \.mathematical-formula, \.executable, \.embed\)\s*\{[^}]*margin-block: calc\(var\(--text-size, 16px\) \* var\(--line-height\)\)/s,
   );
   assert.match(
     styles,
-    /:first-child:not\(:is\([^)]*\.table-scroll, img, \.mermaid-figure, \.executable, \.embed\)\)/,
+    /:first-child:not\(:is\([^)]*\.table-scroll, img, \.mermaid-figure, \.mathematical-formula, \.executable, \.embed\)\)/,
   );
   assert.match(
     styles,
-    /:last-child:not\(:is\(\.table-scroll, img, \.mermaid-figure, \.executable, \.embed\)\)/,
+    /:last-child:not\(:is\(\.table-scroll, img, \.mermaid-figure, \.mathematical-formula, \.executable, \.embed\)\)/,
   );
 });
 

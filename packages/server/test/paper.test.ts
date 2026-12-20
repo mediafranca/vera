@@ -119,6 +119,18 @@ describe('paperHtml', () => {
     assert.match(html, /background: none/);
   });
 
+  it('compone LaTeX con KaTeX y fuentes vectoriales incrustadas', () => {
+    const html = paperHtml({
+      title: 'Matemática',
+      blocks: [bloque('block:math', null, 0, '```latex\nE = mc^2\n```')],
+    });
+    assert.match(html, /class="mathematical-rendered mathematical-display"/);
+    assert.match(html, /class="katex-mathml"/);
+    assert.match(html, /data:font\/woff2;base64,/);
+    assert.doesNotMatch(html, /url\(fonts\/KaTeX_/);
+    assert.match(html, /\.mathematical-formula,[\s\S]*?background: transparent;/);
+  });
+
   it('lo incrustado no corre en el papel: queda dónde estaba', () => {
     const html = paperHtml({
       title: 'Incrustado',

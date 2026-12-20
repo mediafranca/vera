@@ -55,6 +55,11 @@ export function stopReading(): void {
 export function speechText(source: string, options: RenderOptions = {}): string {
   const host = document.createElement('div');
   host.innerHTML = renderMarkdown(source, options);
+  // MathML y la rama visual de KaTeX expresan lo mismo. textContent leería
+  // ambas; hasta tener prosodia matemática propia se conserva una sola fuente.
+  host.querySelectorAll<HTMLElement>('.mathematical-rendered').forEach((formula) => {
+    formula.replaceWith(document.createTextNode(formula.dataset['latex'] ?? ''));
+  });
   host.querySelectorAll('script, style, audio, video, iframe, canvas, svg').forEach((one) => one.remove());
   return (host.textContent ?? '').replace(/\s+/g, ' ').trim();
 }

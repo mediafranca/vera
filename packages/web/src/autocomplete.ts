@@ -269,6 +269,7 @@ export const COMMANDS: Command[] = [
     caret: 52,
   },
   { name: 'mermaid', hint: 'diagrama', inserts: '```mermaid\n\n```', caret: 11 },
+  { name: 'latex', hint: 'fórmula matemática', inserts: '```latex\n\n```', caret: 9 },
   { name: 'mediawiki', hint: 'wikitext', inserts: '```mediawiki\n\n```', caret: 13 },
   { name: 'tabla', hint: 'tabla: elegir tamaño y cabeceras', inserts: '', caret: 0, acts: 'tabla' },
   { name: 'linea', hint: 'línea horizontal', inserts: '---', caret: 3, group: 'formato' },

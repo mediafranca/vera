@@ -18,6 +18,7 @@
 // documento es cuando deja de ser una herramienta.
 
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,6 +30,27 @@ import { renderMarkdown, type RenderOptions } from '@vera/core';
 import { findTool } from './transcribe.ts';
 
 const run = promisify(execFile);
+
+/**
+ * El papel es un documento autónomo. Incrusta sólo los WOFF2 que KaTeX usa
+ * para que Chromium componga la misma fórmula sin red ni archivos auxiliares.
+ */
+function paperKatexStylesheet(): string {
+  if (paperKatexStyle !== null) return paperKatexStyle;
+  const ask = createRequire(import.meta.url);
+  const stylesheet = ask.resolve('katex/dist/katex.min.css');
+  const root = dirname(stylesheet);
+  paperKatexStyle = readFileSync(stylesheet, 'utf8').replace(
+    /url\(fonts\/([^)]+\.woff2)\) format\("woff2"\),url\(fonts\/[^)]+\.woff\) format\("woff"\),url\(fonts\/[^)]+\.ttf\) format\("truetype"\)/g,
+    (_whole, filename: string) => {
+      const encoded = readFileSync(join(root, 'fonts', filename)).toString('base64');
+      return `url(data:font/woff2;base64,${encoded}) format("woff2")`;
+    },
+  );
+  return paperKatexStyle;
+}
+
+let paperKatexStyle: string | null = null;
 
 /** Los nombres con que un Chrome sin ventana se llama a sí mismo por ahí. */
 const CHROMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
@@ -274,6 +296,25 @@ body {
   line-height: 1.55;
   -webkit-print-color-adjust: economy;
 }
+
+.mathematical-formula,
+.mathematical-rendered,
+.mathematical-rendered .katex,
+.mathematical-rendered .katex-display {
+  color: inherit;
+  background: transparent;
+}
+.mathematical-formula {
+  margin: 0.8rem 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.mathematical-rendered .katex-display { margin: 0; }
+.mathematical-error { color: #600; text-align: left; }
+.mathematical-diagnostic { display: block; font: 0.78em/1.4 'IBM Plex Sans', sans-serif; }
 
 h1.paper-title {
   margin: 0 0 1.55rem;
@@ -701,10 +742,11 @@ export function paperHtml(options: PaperOptions): string {
     .join('\n');
   const referenced = externalReferences(renderedBody);
   const body = `${referenced.html}\n${referenced.notes}`;
+  const mathematics = body.includes('mathematical-') ? `${paperKatexStylesheet()}\n` : '';
 
   return (
     `<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n` +
-    `<title>${escapeHtml(options.title)}</title>\n<style>${STYLE}</style>\n</head>\n` +
+    `<title>${escapeHtml(options.title)}</title>\n<style>${mathematics}${STYLE}</style>\n</head>\n` +
     `<body>\n<h1 class="paper-title">${escapeHtml(options.title)}</h1>\n${body}\n</body>\n</html>\n`
   );
 }
@@ -716,9 +758,10 @@ export function bookletHtml(options: BookletOptions): string {
     const body = /<body>\n([\s\S]*)\n<\/body>/.exec(html)?.[1] ?? '';
     return `<section class="paper-chapter">${body}</section>`;
   }).join('\n');
+  const mathematics = chapters.includes('mathematical-') ? `${paperKatexStylesheet()}\n` : '';
   return (
     `<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n` +
-    `<title>${escapeHtml(options.title)}</title>\n<style>${STYLE}\n` +
+    `<title>${escapeHtml(options.title)}</title>\n<style>${mathematics}${STYLE}\n` +
     `.paper-chapter + .paper-chapter { break-before: page; }\n</style>\n</head>\n` +
     `<body>\n${chapters}\n</body>\n</html>\n`
   );

@@ -3,6 +3,7 @@
 // Texto y grafo comparten página activa e historial, así que cambiar de
 // disposición no pierde el lugar en el grafo (@guarantee NavigableGraphContext).
 
+import 'katex/dist/katex.min.css';
 import './styles.css';
 import './executable-frames.ts';
 import { t, translateDocument } from './i18n.ts';

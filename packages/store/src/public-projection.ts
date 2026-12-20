@@ -9,12 +9,14 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { canonicalUrl, renderMarkdown, suggestedPathFor } from '@vera/core';
@@ -374,6 +376,7 @@ function document(input: {
   brandImageUrl: string;
   body: string;
   branded: boolean;
+  mathematics: boolean;
   designLibrary: PublicDesignLibrary | null;
 }): string {
   const title = escapeHtml(input.title);
@@ -402,6 +405,7 @@ function document(input: {
     `<title>${title} · ${site}</title>`,
     `<link rel="canonical" href="${url}">`,
     '<meta name="robots" content="index,follow">',
+    ...(input.mathematics ? ['<link rel="stylesheet" href="/katex.min.css">'] : []),
     ...branding,
     '<style>',
     '@font-face{font-family:"Roboto Serif";src:url("/fonts/robotoserif-latin-wghtwdthgrad-normal.woff2") format("woff2");font-weight:100 900;font-stretch:62.5% 100%;font-style:normal;font-display:swap}',
@@ -430,6 +434,9 @@ function document(input: {
     '.traceable-block>summary>p{display:inline}',
     '.block-history{margin:.65rem 0 1rem 1.25rem;padding-left:1rem;border-left:1px solid color-mix(in srgb,currentColor 20%,transparent);font:clamp(.78rem,1.6vw,.9rem)/1.5 ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 76%,transparent)}',
     '.block-history li{margin:.45rem 0}.block-history p{font:inherit;margin:.2rem 0;color:inherit}',
+    '.mathematical-formula,.mathematical-rendered,.mathematical-rendered .katex,.mathematical-rendered .katex-display{color:inherit;background:transparent}',
+    '.mathematical-formula{max-width:100%;margin:1.25rem 0;overflow-x:auto;overflow-y:hidden;text-align:center}.mathematical-rendered .katex-display{margin:0}',
+    '.mathematical-error{color:var(--warm,currentColor);text-align:left}.mathematical-diagnostic{display:block;font:.78rem/1.4 var(--font-ui,ui-sans-serif,system-ui,sans-serif)}',
     'a{color:inherit;text-decoration-thickness:.08em;text-underline-offset:.18em}',
     '.unavailable{color:color-mix(in srgb,currentColor 72%,transparent)}',
     '.executable{margin:1.25rem 0}.executable iframe{display:block;width:100%;height:6rem;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:.3rem;background:inherit}.executable summary{cursor:pointer;font-family:ui-sans-serif,system-ui,sans-serif;font-size:.85rem;margin-top:.45rem}.executable pre{overflow:auto}',
@@ -447,6 +454,20 @@ function document(input: {
     '</html>',
     '',
   ].join('\n');
+}
+
+function projectMathematicalAssets(target: string): string[] {
+  const ask = createRequire(import.meta.url);
+  const stylesheet = ask.resolve('katex/dist/katex.min.css');
+  const root = dirname(stylesheet);
+  const fonts = readdirSync(join(root, 'fonts'));
+  writeFileSync(
+    join(target, 'katex.min.css'),
+    readFileSync(stylesheet, 'utf8').replace(/url\(fonts\//g, 'url(/katex-fonts/'),
+    'utf8',
+  );
+  cpSync(join(root, 'fonts'), join(target, 'katex-fonts'), { recursive: true });
+  return ['katex.min.css', ...fonts.map((filename) => `katex-fonts/${filename}`)];
 }
 
 const BRAND_ASSETS = [
@@ -531,6 +552,11 @@ export function projectPublicSite(
   const publishedByTitle = new Map(
     pages.map(({ page, publication }) => [page.title, { page, path: publication.path }]),
   );
+  const mathematics = pages.some(({ page }) =>
+    graph.blocksOf(page.id).some((block) =>
+      /^\s*(`{3,}|~{3,})\s*latex\s*$/im.test(block.content) || /\\\([\s\S]*?\\\)/.test(block.content)
+    )
+  );
 
   for (const { page, publication } of pages) {
     const path = publication.path;
@@ -551,6 +577,7 @@ export function projectPublicSite(
         brandImageUrl: `${options.site.canonicalDomain.replace(/\/+$/, '')}/icon-512.png`,
         body: `<main><h1>${escapeHtml(page.title)}</h1>${renderBlocks(graph, page, publishedByTitle, publication)}</main>`,
         branded: options.brandingAssets !== undefined,
+        mathematics,
         designLibrary,
       }),
       'utf8',
@@ -578,11 +605,13 @@ export function projectPublicSite(
       brandImageUrl: `${options.site.canonicalDomain.replace(/\/+$/, '')}/icon-512.png`,
       body: indexBody,
       branded: options.brandingAssets !== undefined,
+      mathematics,
       designLibrary,
     }),
     'utf8',
   );
   files.unshift('index.html');
+  if (mathematics) files.push(...projectMathematicalAssets(target));
   const needsP5 = pages.some(({ page }) =>
     graph.blocksOf(page.id).some((block) => /^\s*(`{3,}|~{3,})\s*p5js\s*$/im.test(block.content))
   );

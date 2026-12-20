@@ -15,6 +15,7 @@
     "@vera/importer": "*",
     "@vera/store": "*",
     "@xmldom/xmldom": "^0.8.15",
+    "katex": "^0.18.10",
     "linkedom": "^0.18.15",
     "undici": "^7.30.1"
   }

@@ -53,7 +53,7 @@ contract PagePresentationProjection {
         -- copy. Editing the gloss changes the note everywhere that gloss is read.
 
     @invariant OrdinaryBlockMeaningSurvives
-        -- Markdown, links, images, SVG, Mermaid, video and explicitly executable
+        -- Markdown, links, images, SVG, Mermaid, mathematical notation, video and explicitly executable
         -- blocks keep the presentation behaviour they have on the ordinary page.
         -- The slide viewer changes their spatial context, not their meaning,
         -- custody, safety boundary or canonical source.

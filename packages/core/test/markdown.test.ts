@@ -9,6 +9,7 @@ import {
   headingAnchor,
   inlineMarkdown,
   linkedResourceIn,
+  markdownInlineText,
   renderMarkdown,
   SVG_EXECUTABLE_BRIDGE_SHA256,
   uniqueAnchors,
@@ -62,6 +63,34 @@ describe('inlineMarkdown', () => {
 
   it('respeta negrita, cursiva y código', () => {
     assert.equal(inlineMarkdown('**a** *b* `c`'), '<strong>a</strong> <em>b</em> <code>c</code>');
+  });
+
+  describe('notación matemática', () => {
+    it('compone una fórmula en línea como HTML y MathML sin SVG', () => {
+      const html = inlineMarkdown('Einstein escribió \\(E = mc^2\\).');
+      assert.match(html, /class="mathematical-rendered mathematical-inline"/);
+      assert.match(html, /class="katex-mathml"/);
+      assert.match(html, /class="katex-html"/);
+      assert.ok(!html.includes('<svg'));
+      assert.match(html, /data-latex="E = mc\^2"/);
+    });
+
+    it('no confunde dinero ni código con una fórmula', () => {
+      assert.equal(inlineMarkdown('cuesta $5'), 'cuesta $5');
+      assert.equal(inlineMarkdown('escribe `\\(x\\)`'), 'escribe <code>\\(x\\)</code>');
+    });
+
+    it('conserva una fórmula mal formada y muestra un diagnóstico acotado', () => {
+      const html = inlineMarkdown('antes \\(\\frac{1\\) después');
+      assert.match(html, /class="mathematical-error mathematical-inline"/);
+      assert.match(html, /<code>\\\(\\frac\{1\\\)<\/code>/);
+      assert.match(html, /class="mathematical-diagnostic">LaTeX:/);
+      assert.ok(html.length < 1200, html);
+    });
+
+    it('nombra una fórmula una sola vez al derivar texto de encabezado', () => {
+      assert.equal(markdownInlineText('Energía \\(E = mc^2\\)'), 'Energía E = mc^2');
+    });
   });
 
   it('no toma la negrita por cursiva', () => {
@@ -396,6 +425,21 @@ describe('renderMarkdown', () => {
       const html = renderMarkdown('```mermaid\ngraph TD\nA-->B\n```');
       assert.match(html, /<code class="language-mermaid">/);
       assert.match(html, /graph TD\nA--&gt;B/);
+    });
+
+    it('compone un cercado LaTeX y conserva la fuente como dato', () => {
+      const html = renderMarkdown('```latex\n\\int_0^1 x^2 \\, dx\n```');
+      assert.match(html, /^<figure class="mathematical-formula">/);
+      assert.match(html, /class="mathematical-rendered mathematical-display"/);
+      assert.match(html, /class="katex-mathml"/);
+      assert.match(html, /data-latex="\\int_0\^1 x\^2 \\, dx"/);
+      assert.ok(!html.includes('<svg'));
+    });
+
+    it('no convierte una URL de LaTeX en capacidad confiable', () => {
+      const html = renderMarkdown('```latex\n\\href{javascript:alert(1)}{x}\n```');
+      assert.ok(!html.includes('href="javascript:'), html);
+      assert.ok(!html.includes('<script'), html);
     });
 
     it('el diagrama no deja de ser texto en la fuente', () => {

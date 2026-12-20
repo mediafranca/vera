@@ -204,6 +204,30 @@ describe('proyección pública', () => {
     ]) assert.match(publishedPage, new RegExp(token));
   });
 
+  it('lleva KaTeX y sus fuentes sólo cuando una publicación contiene matemática', () => {
+    const target = scratch();
+    const corpus = graph();
+    const page = publicPage(corpus);
+    const created = corpus.submitOperation({
+      originId: 'public:math', participant: OWNER,
+      change: {
+        kind: 'create_block', page, parent: null, position: 3,
+        content: '```latex\n\\int_0^1 x^2 \\, dx\n```',
+      },
+    });
+    assert.equal(created.status, 'applied');
+
+    const summary = projectPublicSite(corpus, target, published(corpus));
+    assert.ok(summary.files.includes('katex.min.css'));
+    assert.ok(summary.files.some((file) => file.startsWith('katex-fonts/KaTeX_Main-Regular.woff2')));
+    const css = readFileSync(join(target, 'katex.min.css'), 'utf8');
+    assert.match(css, /url\(\/katex-fonts\/KaTeX_Main-Regular\.woff2\)/);
+    const publishedPage = readFileSync(join(target, 'pagina-publica', 'index.html'), 'utf8');
+    assert.match(publishedPage, /href="\/katex\.min\.css"/);
+    assert.match(publishedPage, /class="mathematical-rendered mathematical-display"/);
+    assert.match(publishedPage, /mathematical-formula[^}]*color:inherit;background:transparent/);
+  });
+
   it('no filtra título, contenido ni manifiesto de páginas privadas', () => {
     const target = scratch();
     const corpus = graph();

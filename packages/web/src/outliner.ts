@@ -4683,7 +4683,7 @@ export function hasDerivedRepresentation(source: string, rendered: ParentNode): 
     || looksLikeQuery(source)
     || looksLikeProcess(source)
     || rendered.querySelector(
-      ':is(.table-scroll, .embed, .embedded-map, .executable, .mediawiki-figure, code.language-mermaid)',
+      ':is(.table-scroll, .embed, .embedded-map, .executable, .mediawiki-figure, .mathematical-formula, code.language-mermaid)',
     ) !== null;
 }
 
@@ -5061,7 +5061,7 @@ export function renderOutliner(
   const hasWideContent = (body: HTMLElement): boolean =>
     body.matches('.drawn-body') ||
     body.querySelector(
-      ':is(.table-scroll, table, img, .drawn, .mermaid-figure, code.language-mermaid, pre, .audio-block, iframe, video)',
+      ':is(.table-scroll, table, img, .drawn, .mermaid-figure, .mathematical-formula, code.language-mermaid, pre, .audio-block, iframe, video)',
     ) !== null;
 
   /**

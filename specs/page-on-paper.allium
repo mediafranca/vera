@@ -146,6 +146,13 @@ contract APageBecomesADocument {
         -- mandar el diagrama a un servicio que lo dibuje sería mandar el texto
         -- de la página a que lo lea otro.
 
+    @invariant AMathematicalFormulaIsTypesetOnPaper
+        -- Una fórmula LaTeX se compone con la misma lectura local de la pantalla,
+        -- sobre fondo transparente y con la tinta efectiva del documento. Viaja
+        -- como texto vectorial y MathML, no como captura rasterizada; si no puede
+        -- componerse, el papel conserva la fuente y su diagnóstico en vez de un
+        -- hueco.
+
     @invariant DesktopCarriesItsComposer
         -- Instalar Vera Desktop basta para exportar una página ordinaria, una
         -- página con Mermaid y un librillo. El PDF no lleva fecha ni dirección

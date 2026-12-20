@@ -1,0 +1,79 @@
+-- allium: 3
+-- mathematical-notation.allium
+
+-- Scope: Fórmulas matemáticas escritas como LaTeX dentro de una página de Vera
+-- Includes: Fuente portable, inserción con `/latex`, fórmula en línea y en
+--   bloque, composición local, accesibilidad, temas, presentación pública y PDF
+-- Excludes:
+--   - Ejecutar TeX o cargar paquetes, archivos o recursos externos
+--   - Numeración y referencias cruzadas entre ecuaciones
+--   - Macros personales o globales
+--   - Una pronunciación matemática propia para la lectura en voz alta
+-- Dependencies: Block y su historia pertenecen a core.allium; la edición y los
+--   comportamientos derivados de bloque, a workspace-interface.allium; la
+--   composición del PDF, a page-on-paper.allium; y la lectura como láminas, a
+--   page-presentation.allium
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Contracts
+------------------------------------------------------------
+
+-- Una fórmula es texto del corpus y una figura sólo al leerla.
+contract MathematicalNotation {
+    render_inline: (block: core/Block, source: String) -> Any
+    render_display: (block: core/Block, source: String) -> Any
+
+    @invariant MathematicalSourceRemainsLaTeX
+        -- Vera conserva exactamente el LaTeX escrito. La composición es una
+        -- vista derivada y nunca reemplaza la fuente en el bloque, la historia,
+        -- la copia, la proyección Markdown o Git.
+
+    @invariant SlashLatexBeginsADisplayFormula
+        -- Elegir `/latex` escribe una valla `latex`, deja el cursor en su
+        -- interior y no abre un formulario ni guarda un tipo paralelo. El bloque
+        -- completo se presenta como fórmula sólo mientras esa valla sea válida.
+
+    @invariant InlineMathematicsIsExplicit
+        -- `\(…\)` compone matemática dentro de la prosa. Un signo monetario,
+        -- una barra aislada, un delimitador sin cierre y cualquier coincidencia
+        -- dentro de código o de una dirección permanecen texto ordinario.
+
+    @invariant EditingAlwaysRevealsTheAuthoredFormula
+        -- Empezar a editar una fórmula sustituye la composición por su fuente
+        -- exacta y deja el cursor dentro del mismo bloque. Salir vuelve a
+        -- derivar la vista sin normalizar espacios, comandos ni delimitadores.
+
+    @invariant OneFormulaHasOneReadingEverywhere
+        -- La página ordinaria, una lámina, la publicación pública y el papel
+        -- usan el mismo compositor y la misma fuente. Ninguna superficie
+        -- mantiene otra interpretación o una copia rasterizada de la fórmula.
+
+    @invariant MathematicsScalesWithoutRasterisation
+        -- En pantalla la fórmula usa glifos escalables y conserva semántica
+        -- MathML. En PDF sigue siendo texto vectorial: ampliarla no revela
+        -- píxeles y sus palabras matemáticas continúan seleccionables.
+
+    @invariant MathematicsBelongsToTheCurrentTheme
+        -- La fórmula no pinta fondo propio: permanece transparente sobre la
+        -- superficie que la contiene. Su tinta hereda el color de texto efectivo
+        -- y cambia inmediatamente al alternar entre el tema claro y el oscuro.
+
+    @invariant MathematicalMeaningIsAccessible
+        -- La composición visual conserva una representación MathML para las
+        -- tecnologías de asistencia. La fuente LaTeX nunca es la única lectura
+        -- disponible fuera de edición.
+
+    @invariant AFailureLeavesAnEditableFormula
+        -- Una fórmula que no se puede componer muestra su fuente y un diagnóstico
+        -- acotado en el mismo bloque. No deja un hueco, no repara la expresión y
+        -- no impide leer, editar, copiar ni borrar el bloque.
+
+    @invariant MathematicalCompositionIsLocalAndInert
+        -- Componer una fórmula no llama servicios externos, ejecuta TeX, lee
+        -- archivos, confía direcciones ni comparte macros mutables entre bloques.
+        -- Una expresión no puede cambiar el documento que la contiene ni la
+        -- interpretación de la fórmula siguiente.
+}
+

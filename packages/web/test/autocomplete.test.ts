@@ -166,6 +166,14 @@ describe('completionFor', () => {
     assert.equal(result.cursor, 4, 'dentro del cercado, no al final');
   });
 
+  it('/latex abre un cercado y deja el cursor dentro', () => {
+    const open: Open = { trigger: 'comando', queryStart: 1 };
+    assert.deepEqual(completionFor(open, 'latex', '/lat', 4), {
+      buffer: '```latex\n\n```',
+      cursor: 9,
+    });
+  });
+
   it('/hoy deja el día de hoy enlazado a su diario', () => {
     const open: Open = { trigger: 'comando', queryStart: 1 };
     const result = completionFor(open, 'hoy', '/ho', 3);

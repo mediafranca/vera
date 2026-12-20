@@ -39,6 +39,7 @@ import { drawingSvg, readDrawing } from './drawing.ts';
 import { renderMediaWiki } from './mediawiki.ts';
 import { wikiReference } from './text.ts';
 import { markdownTableCells } from './markdown-table.ts';
+import katex from 'katex';
 
 const EMBED = /^\s*<iframe\b([^>]*)>\s*<\/iframe>\s*$/i;
 const ATTRIBUTE = /(\w[\w-]*)\s*=\s*"([^"]*)"/g;
@@ -448,6 +449,38 @@ function quoteAttribute(escaped: string): string {
   return escaped.replace(/"/g, '&quot;');
 }
 
+const MATH_DIAGNOSTIC_LIMIT = 240;
+
+function mathematicalDiagnostic(problem: unknown): string {
+  const said = problem instanceof Error ? problem.message : String(problem);
+  const compact = said.replace(/\s+/g, ' ').trim();
+  return compact.length <= MATH_DIAGNOSTIC_LIMIT
+    ? compact
+    : `${compact.slice(0, MATH_DIAGNOSTIC_LIMIT - 1)}…`;
+}
+
+/** Compone LaTeX localmente como forma visual y MathML accesible. */
+function mathematicalNotation(source: string, displayMode: boolean): string {
+  const element = displayMode ? 'div' : 'span';
+  const mode = displayMode ? ' mathematical-display' : ' mathematical-inline';
+  try {
+    const rendered = katex.renderToString(source, {
+      displayMode,
+      output: 'htmlAndMathml',
+      throwOnError: true,
+      trust: false,
+      strict: 'warn',
+    });
+    return `<${element} class="mathematical-rendered${mode}" data-latex="${quoteAttribute(escapeHtml(source))}">${rendered}</${element}>`;
+  } catch (problem) {
+    const diagnostic = escapeHtml(mathematicalDiagnostic(problem));
+    const visibleSource = escapeHtml(displayMode ? source : `\\(${source}\\)`);
+    return `<${element} class="mathematical-error${mode}" data-latex="${quoteAttribute(escapeHtml(source))}">` +
+      `<code>${visibleSource}</code><span class="mathematical-diagnostic">LaTeX: ${diagnostic}</span>` +
+      `</${element}>`;
+  }
+}
+
 /** Una URL que no declara un esquema conocido no se emite como enlace. */
 function safeUrl(raw: string): string | null {
   const url = raw.trim();
@@ -516,7 +549,10 @@ export function markdownInlineText(source: string, options: RenderOptions = {}):
     '&quot;': '"',
     '&#39;': "'",
   };
-  return inlineMarkdown(source, options)
+  // Sin esto, quitar las etiquetas de KaTeX concatenaría MathML y HTML y
+  // duplicaría la fórmula en los índices y anclas de encabezado.
+  const namedMath = source.replace(/\\\(([\s\S]*?)\\\)/g, '$1');
+  return inlineMarkdown(namedMath, options)
     .replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/gi, '$1')
     .replace(/<[^>]+>/g, '')
     .replace(/&(amp|lt|gt|quot|#39);/g, (entity) => entities[entity] ?? entity);
@@ -792,6 +828,20 @@ export function inlineMarkdown(source: string, options: RenderOptions = {}): str
       : `${hold(`<a href="${safe}" rel="noreferrer" target="_blank">${href}</a>`)}${tail}`;
   });
 
+  // El código gana sobre la matemática: `\(x\)` explica su sintaxis y no la
+  // compone. Se aparta antes de reconocer las fórmulas.
+  html = html.replace(/`([^`\n]+)`/g, (_whole, code: string) => hold(`<code>${code}</code>`));
+
+  // La fuente ya está escapada. Se deshacen sólo las entidades introducidas
+  // por escapeHtml para entregar a KaTeX exactamente lo que se escribió.
+  html = html.replace(/\\\(([\s\S]*?)\\\)/g, (_whole, escaped: string) => {
+    const source = escaped
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+    return hold(mathematicalNotation(source, false));
+  });
+
   html = decorate(html).replace(
     /(^|\s)#([\p{L}\p{N}_-]+)/gu,
     (_whole, before: string, tag: string) => `${before}${tagLink(tag)}`,
@@ -957,6 +1007,9 @@ function embeddedMap(source: string): string | null {
 
 function executableBlock(language: string, source: string, options: RenderOptions): string | null {
   const kind = language.trim().toLowerCase();
+  if (kind === 'latex') {
+    return `<figure class="mathematical-formula">${mathematicalNotation(source, true)}</figure>`;
+  }
   if (kind === 'iframe') return embedIn(source, options.embedHosts ?? []);
   if (kind === 'clip') return youtubeClip(source, options.embedHosts ?? []);
   if (kind === 'mapa' || kind === 'map') return embeddedMap(source);

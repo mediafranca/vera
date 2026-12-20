@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@vera/core": "*",
+    "katex": "^0.18.10",
     "p5": "^2.4.0"
   }
 }

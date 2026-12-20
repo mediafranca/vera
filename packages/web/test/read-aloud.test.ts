@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import { runSpeechQueue, speechParts } from '../src/read-aloud.ts';
 
 describe('fragmentos de lectura', () => {
+  it('lee una fórmula una vez desde su fuente, no desde las dos ramas de KaTeX', () => {
+    const source = readFileSync(new URL('../src/read-aloud.ts', import.meta.url), 'utf8');
+    assert.match(source, /querySelectorAll<HTMLElement>\('\.mathematical-rendered'\)/);
+    assert.match(source, /formula\.dataset\['latex'\]/);
+  });
+
   it('conserva el orden y prefiere límites de oración', () => {
     const parts = speechParts('block:uno', 'Primera frase. Segunda frase.', 18);
     assert.deepEqual(parts, [
