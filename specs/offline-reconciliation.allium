@@ -846,6 +846,14 @@ surface LocalFirstWorkspace {
         -- The lines are shown because choosing between two versions without seeing
         -- where they differ is choosing blind.
 
+    @guarantee OneCriterionCanResolveTheWholeSet
+        -- When several blocks disagree, the participant may keep the local version
+        -- for the complete set with one explicit action. The decision still resolves
+        -- each named block independently; bulk choice removes repetitive gestures,
+        -- it does not merge blocks or invent a resolution between their texts.
+        -- Per-block choices remain available whenever one disagreement needs a
+        -- different answer.
+
     @guarantee FluencyIsEndToEnd
         -- Fast keystrokes are insufficient if Enter, navigation, Markdown, a map redraw
         -- or a synchronisation acknowledgement can freeze the same hand afterwards.

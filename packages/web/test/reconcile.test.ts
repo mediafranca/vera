@@ -226,6 +226,29 @@ describe('el diálogo de un desacuerdo', () => {
     assert.equal(decided?.get('block:2')?.kind, 'keep_local');
   });
 
+  it('aplica la versión local a todos los desacuerdos con una sola decisión global', async () => {
+    const dom = new FakeDocument();
+    const found = [
+      disagreementFor('block:1'),
+      disagreementFor('block:2'),
+      disagreementFor('block:3'),
+    ];
+    const promise = askAboutDisagreements(found, asDocument(dom));
+
+    byText(buttons(dom), 'Aplicar la mía a todos').click();
+
+    const decided = await promise;
+    assert.equal(decided?.size, 3);
+    for (const one of found) assert.deepEqual(decided?.get(one.block), { kind: 'keep_local' });
+  });
+
+  it('no añade una acción global redundante cuando sólo hay un desacuerdo', () => {
+    const dom = new FakeDocument();
+    void askAboutDisagreements([disagreementFor('block:1')], asDocument(dom));
+
+    assert.equal(buttons(dom).some((one) => one.textContent === 'Aplicar la mía a todos'), false);
+  });
+
   it('«ahora no» deja el desacuerdo sin resolver: no es lo mismo que elegir', async () => {
     const dom = new FakeDocument();
     const found = [disagreementFor('block:1')];

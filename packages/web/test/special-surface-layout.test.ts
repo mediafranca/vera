@@ -98,6 +98,10 @@ describe('superficies especiales', () => {
     assert.match(settings, /function drawGovernment[\s\S]*handlers\.drawMemory/);
     assert.match(settings, /Objetos-plantilla, propiedades, relaciones y composiciones/);
     assert.match(main, /kind\.mode !== 'documentación'/);
+    assert.match(main, /effectiveKinds = new Set\(\['embeddings'\]\)/);
+    assert.match(main, /declared !== undefined && effectiveKinds\.has\(kind\.key\)/);
+    assert.match(main, /state\.textContent = 'Efectivo'/);
+    assert.match(main, /openPage\(declared\.id/);
     assert.match(main, /item\.disabled = true/);
     assert.match(main, /state\.textContent = 'Pendiente'/);
     assert.doesNotMatch(memorySurface, /openPage\(page\.id/);
