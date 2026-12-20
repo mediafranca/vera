@@ -4360,7 +4360,16 @@ tr.adopted { opacity: 0.58; }
  * cómo se recorre son los mismos.
  */
 .complete.narrow {
-  min-width: 0;
+  /*
+   * El valor que se edita puede medir apenas una palabra, pero sus opciones
+   * son títulos de páginas. Si la lista copia ese ancho, la pista fija
+   * ("0 páginas") encoge el título hasta hacerlo desaparecer, justamente en
+   * el teléfono donde reconocer el destino importa más que la estadística.
+   *
+   * Conserva el anclaje del campo, pero da a la lista el ancho de lectura de
+   * un título; en una pantalla angosta ocupa lo disponible sin desbordarla.
+   */
+  min-width: min(30rem, calc(100vw - 2rem));
   max-width: none;
 }
 
@@ -4402,6 +4411,8 @@ tr.adopted { opacity: 0.58; }
 }
 
 .complete-item > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6034,6 +6045,13 @@ body:has(.embedded-map-frame) {
   .complete,
   .block-menu {
     max-width: calc(100vw - 2rem);
+  }
+
+  /* En el teléfono manda reconocer el título. El conteo de uso sigue siendo
+     útil en una pantalla ancha, pero aquí no puede comprar su sitio haciendo
+     desaparecer el nombre que se está eligiendo. */
+  .complete.narrow .complete-hint {
+    display: none;
   }
 }
 

@@ -51,3 +51,12 @@ describe('selección de identidades cerradas', () => {
     assert.match(source, /identidad no disponible/);
   });
 });
+
+describe('jerarquía visual del autocompletado', () => {
+  it('reserva ancho de lectura para el título aunque el campo sea estrecho', () => {
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    assert.match(styles, /\.complete\.narrow\s*\{[^}]*min-width:\s*min\(30rem, calc\(100vw - 2rem\)\)/s);
+    assert.match(styles, /\.complete-item > span:first-child\s*\{[^}]*flex:\s*1 1 auto[^}]*min-width:\s*0/s);
+    assert.match(styles, /\.complete\.narrow \.complete-hint\s*\{[^}]*display:\s*none/s);
+  });
+});
