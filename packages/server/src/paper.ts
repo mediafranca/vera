@@ -513,7 +513,7 @@ h1.paper-title {
 
 /* Lo que corre no corre en el papel. Queda dónde estaba, que es lo único que un
    papel puede llevar de una incrustación. */
-.b .embed iframe { display: none; }
+.b .embed :is(iframe, .embed-gate) { display: none; }
 .b .embed figcaption { display: none; }
 .b .embed::after {
   content: 'incrustado desde ' attr(data-source);

@@ -9,6 +9,7 @@ import {
   actionOf,
   completionFor,
   detectTrigger,
+  embedSource,
   iframeSource,
   matchingCommands,
   queryOf,
@@ -273,11 +274,14 @@ describe('matchingCommands', () => {
   });
 
   it('pide los datos del iframe antes de escribir y conserva plantillas para clips y mapas', () => {
+    const embed = COMMANDS.find((command) => command.name === 'incrustar');
     const iframe = COMMANDS.find((command) => command.name === 'iframe');
     const clip = matchingCommands('fragmento de YouTube').find((command) => command.name === 'clip');
     const map = matchingCommands('mapa 2D').find((command) => command.name === 'mapa');
     assert.equal(iframe?.inserts, '');
     assert.equal(iframe?.acts, 'iframe');
+    assert.equal(embed?.inserts, '');
+    assert.equal(embed?.acts, 'incrustar');
     assert.match(String(clip?.inserts), /desde: 00:00[\s\S]*hasta: 00:30/);
     assert.match(String(map?.inserts), /página: \[\[\]\][\s\S]*alcance: 1[\s\S]*alto: 640/);
   });
@@ -295,5 +299,29 @@ describe('iframeSource', () => {
     assert.equal(iframeSource('http://ejemplo.cl', 720), null);
     assert.equal(iframeSource('https://ejemplo.cl', 80), null);
     assert.equal(iframeSource('no es una URL', 720), null);
+  });
+});
+
+describe('embedSource', () => {
+  it('escribe una declaración portable con título, alto y capacidades', () => {
+    assert.equal(embedSource({
+      address: 'https://ejemplo.cl/herramienta?x=1',
+      title: '  Una herramienta  ',
+      height: 720,
+      capabilities: ['fullscreen', 'clipboard'],
+    }), [
+      '```incrustar',
+      'url: https://ejemplo.cl/herramienta?x=1',
+      'título: Una herramienta',
+      'alto: 720',
+      'permisos: pantalla completa, portapapeles',
+      '```',
+    ].join('\n'));
+  });
+
+  it('niega transporte inseguro, títulos vacíos y altos fuera de rango', () => {
+    assert.equal(embedSource({ address: 'http://ejemplo.cl', title: 'X', height: 720 }), null);
+    assert.equal(embedSource({ address: 'https://ejemplo.cl', title: ' ', height: 720 }), null);
+    assert.equal(embedSource({ address: 'https://ejemplo.cl', title: 'X', height: 80 }), null);
   });
 });

@@ -273,6 +273,43 @@ const publicExecutableFrames = `<script>
 })();
 </script>`;
 
+const publicRemoteEmbeds = `<script>
+(() => {
+  const key = 'vera.embed.remembered-hosts.v1';
+  const read = () => { try { const value = JSON.parse(localStorage.getItem(key) || '[]'); return new Set(Array.isArray(value) ? value.filter(one => typeof one === 'string').map(one => one.toLowerCase()) : []); } catch { return new Set(); } };
+  const write = hosts => { try { localStorage.setItem(key, JSON.stringify([...hosts].sort())); } catch {} };
+  const forgetControl = (figure, host) => {
+    const caption = figure.querySelector('figcaption'); if (!caption || caption.querySelector('.embed-forget')) return;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'embed-forget'; button.textContent = 'Pedir permiso la próxima vez';
+    button.addEventListener('click', () => { const hosts = read(); hosts.delete(host.toLowerCase()); write(hosts); button.remove(); }); caption.append(button);
+  };
+  const activate = (gate, remember = false) => {
+    const data = gate.dataset, height = Number(data.embedHeight);
+    if (!data.embedSrc || !data.embedHost || !data.embedTitle || !data.embedSandbox || !data.embedReferrerpolicy || !Number.isInteger(height)) return;
+    if (remember) { const hosts = read(); hosts.add(data.embedHost.toLowerCase()); write(hosts); }
+    const frame = document.createElement('iframe'); frame.src = data.embedSrc; frame.height = String(height); frame.loading = 'lazy'; frame.title = data.embedTitle; frame.referrerPolicy = data.embedReferrerpolicy; frame.setAttribute('sandbox', data.embedSandbox);
+    if (data.embedAllow) { frame.setAttribute('allow', data.embedAllow); if (data.embedAllow.split(';').map(one => one.trim()).includes('fullscreen')) frame.allowFullscreen = true; }
+    const figure = gate.closest('figure.embed'); gate.replaceWith(frame); if ((remember || read().has(data.embedHost.toLowerCase())) && figure) forgetControl(figure, data.embedHost); frame.focus({ preventScroll: true });
+  };
+  const remembered = read();
+  for (const gate of document.querySelectorAll('.embed-gate[data-embed-host]')) {
+    const host = gate.dataset.embedHost; if (!host) continue;
+    if (remembered.has(host.toLowerCase())) { activate(gate); continue; }
+    gate.querySelector('.embed-load')?.addEventListener('click', () => activate(gate, gate.querySelector('.embed-remember')?.checked === true));
+  }
+})();
+</script>`;
+
+function publicEmbedHosts(graph: VeraGraph): string[] {
+  const page = graph.pages().find((one) => graph.propertiesOf(one.id).some((property) =>
+    property.key === 'special-kind' && property.value === 'embeddings'
+  ));
+  if (page === undefined) return [];
+  return [...new Set(graph.blocksOf(page.id).flatMap((block) => graph.propertiesOf(block.stableId))
+    .filter((property) => property.key.toLocaleLowerCase('es') === 'servidor')
+    .map((property) => property.value.trim().toLowerCase()).filter((value) => value !== ''))].sort();
+}
+
 function sorted(blocks: Block[]): Block[] {
   return [...blocks].sort(
     (a, b) => a.position - b.position || a.stableId.localeCompare(b.stableId),
@@ -284,6 +321,7 @@ function renderBlocks(
   page: Page,
   published: ReadonlyMap<string, { page: Page; path: string }>,
   publication: Publication,
+  embedHosts: readonly string[],
 ): string {
   const byParent = new Map<string | null, Block[]>();
   for (const block of graph.blocksOf(page.id)) {
@@ -293,7 +331,7 @@ function renderBlocks(
   }
 
   const renderBlockMarkdown = (source: string): string =>
-    renderMarkdown(source, { pageExists: (title) => published.has(title) })
+    renderMarkdown(source, { pageExists: (title) => published.has(title), embedHosts })
       .replace(
         /<a class="wiki([^"]*) pending" data-page="[^"]*" href="#">([\s\S]*?)<\/a>/g,
         '<span class="wiki$1 unavailable">$2</span>',
@@ -440,6 +478,7 @@ function document(input: {
     'a{color:inherit;text-decoration-thickness:.08em;text-underline-offset:.18em}',
     '.unavailable{color:color-mix(in srgb,currentColor 72%,transparent)}',
     '.executable{margin:1.25rem 0}.executable iframe{display:block;width:100%;height:6rem;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:.3rem;background:inherit}.executable summary{cursor:pointer;font-family:ui-sans-serif,system-ui,sans-serif;font-size:.85rem;margin-top:.45rem}.executable pre{overflow:auto}',
+    '.embed{margin:1.25rem 0}.embed iframe,.embed-gate{box-sizing:border-box;display:block;width:100%;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:.3rem;background:inherit;color:inherit}.embed-gate{display:grid;align-content:center;justify-items:start;gap:.35rem;min-height:min(18rem,42vh);padding:1rem}.embed-gate>span{opacity:.72;font:.82rem/1.4 ui-sans-serif,system-ui,sans-serif}.embed-gate-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-top:.45rem}.embed-gate-actions label,.embed figcaption{font:.78rem/1.4 ui-sans-serif,system-ui,sans-serif;opacity:.78}.embed-forget{border:0;border-bottom:1px dotted currentColor;padding:0;background:none;color:inherit;font:inherit;cursor:pointer}',
     'nav{border-top:1px solid color-mix(in srgb,currentColor 20%,transparent);margin-top:4rem;padding-top:2rem;font-family:var(--font-ui,ui-sans-serif,system-ui,sans-serif)}',
     '@media(prefers-color-scheme:dark){:root:not([data-design]){background:#1c1b18;color:#ece8df}}',
     '@media(max-width:520px){.public-appearance{justify-content:stretch}.public-appearance label{flex:1;display:grid}.public-appearance select{width:100%}}',
@@ -449,6 +488,7 @@ function document(input: {
     appearance.controls,
     input.body,
     publicExecutableFrames,
+    publicRemoteEmbeds,
     appearance.script,
     '</body>',
     '</html>',
@@ -527,6 +567,7 @@ export function projectPublicSite(
   mkdirSync(target, { recursive: true });
   clear(target);
   const designLibrary = publicDesignLibrary(options.ownerDesignLibrary);
+  const embedHosts = publicEmbedHosts(graph);
 
   const pages = options.publications
     .map((publication) => {
@@ -575,7 +616,7 @@ export function projectPublicSite(
         siteTitle: options.site.title,
         canonicalUrl: canonicalUrl(options.site.canonicalDomain, path),
         brandImageUrl: `${options.site.canonicalDomain.replace(/\/+$/, '')}/icon-512.png`,
-        body: `<main><h1>${escapeHtml(page.title)}</h1>${renderBlocks(graph, page, publishedByTitle, publication)}</main>`,
+        body: `<main><h1>${escapeHtml(page.title)}</h1>${renderBlocks(graph, page, publishedByTitle, publication, embedHosts)}</main>`,
         branded: options.brandingAssets !== undefined,
         mathematics,
         designLibrary,
@@ -593,7 +634,7 @@ export function projectPublicSite(
   const indexBody =
     entryPoint === null
       ? `<main><h1>${escapeHtml(options.site.title)}</h1><ul>${links}</ul></main>`
-      : `<main><h1>${escapeHtml(entryPoint.page.title)}</h1>${renderBlocks(graph, entryPoint.page, publishedByTitle, entryPoint.publication)}${
+      : `<main><h1>${escapeHtml(entryPoint.page.title)}</h1>${renderBlocks(graph, entryPoint.page, publishedByTitle, entryPoint.publication, embedHosts)}${
           links === '' ? '' : `<nav aria-label="Páginas publicadas"><ul>${links}</ul></nav>`
         }</main>`;
   writeFileSync(

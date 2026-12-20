@@ -84,6 +84,7 @@ export type {
  */
 export {
   embedIn,
+  embedHostAllowed,
   embeddedMapCamera,
   embeddedMapHeight,
   embeddedMapConfig,
@@ -94,7 +95,7 @@ export {
   renderMarkdown,
   uniqueAnchors,
 } from './markdown.ts';
-export type { MarkdownHeading } from './markdown.ts';
+export type { EmbedCapability, MarkdownHeading } from './markdown.ts';
 export type {
   EmbeddedMap3DCamera,
   EmbeddedMapCamera,

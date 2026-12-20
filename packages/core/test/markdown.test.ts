@@ -724,9 +724,9 @@ describe('incrustaciones', () => {
     const source = 'https://maps.app.goo.gl/c3QtQWekv2Uu6CxYA';
     const html = renderMarkdown(source, { embedHosts: ['google.com'] });
     assert.match(html, /class="embed google-map"/);
-    assert.match(html, /src="\/embeds\/google-map\?url=https%3A%2F%2Fmaps\.app\.goo\.gl%2F/);
-    assert.match(html, /loading="lazy"/);
-    assert.match(html, /referrerpolicy="no-referrer"/);
+    assert.match(html, /data-embed-src="\/embeds\/google-map\?url=https%3A%2F%2Fmaps\.app\.goo\.gl%2F/);
+    assert.match(html, /class="embed-load">Mostrar/);
+    assert.match(html, /data-embed-referrerpolicy="no-referrer"/);
     assert.match(html, new RegExp(`href="${source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
   });
 
@@ -857,7 +857,7 @@ describe('incrustaciones', () => {
   it('un bloque que es una incrustación entera se presenta como tal', () => {
     const html = renderMarkdown(embed, allowed);
     assert.match(html, /<figure class="embed"/);
-    assert.match(html, /src="https:\/\/eadpucv\.github\.io\/pix\/#!\/x"/);
+    assert.match(html, /data-embed-src="https:\/\/eadpucv\.github\.io\/pix\/#!\/x"/);
   });
 
   it('una valla iframe incrusta dentro de un bloque mixto sin activar el resto del HTML', () => {
@@ -900,8 +900,12 @@ describe('incrustaciones', () => {
     assert.match(renderMarkdown(embed, allowed), /referrerpolicy="no-referrer"/);
   });
 
-  it('no se pide hasta que se llega a ella', () => {
-    assert.match(renderMarkdown(embed, allowed), /loading="lazy"/);
+  it('no se pide hasta que la persona pulsa Mostrar', () => {
+    const html = renderMarkdown(embed, allowed);
+    assert.match(html, /data-embed-src="https:\/\/eadpucv\.github\.io/);
+    assert.match(html, /class="embed-load">Mostrar/);
+    assert.match(html, /class="embed-remember"/);
+    assert.doesNotMatch(html, /<iframe\b/);
   });
 
   it('dice de dónde viene', () => {
@@ -913,11 +917,39 @@ describe('incrustaciones', () => {
   });
 
   it('respeta el alto que se le puso, y si no tiene le da uno', () => {
-    assert.match(renderMarkdown(embed, allowed), /height="574"/);
+    assert.match(renderMarkdown(embed, allowed), /data-embed-height="574"/);
     assert.match(
       renderMarkdown('<iframe src="https://ejemplo.cl/x"></iframe>', allowed),
-      /height="460"/,
+      /data-embed-height="460"/,
     );
+  });
+
+  it('una incrustación declarativa nombra título, alto y capacidades cerradas', () => {
+    const source = [
+      '```incrustar',
+      'url: https://ejemplo.cl/herramienta',
+      'título: Simulador',
+      'alto: 720',
+      'permisos: pantalla completa, portapapeles',
+      '```',
+    ].join('\n');
+    const html = renderMarkdown(source, allowed);
+    assert.match(html, /data-embed-title="Simulador"/);
+    assert.match(html, /data-embed-height="720"/);
+    assert.match(html, /data-embed-allow="fullscreen; clipboard-read; clipboard-write"/);
+    assert.match(html, /permite pantalla completa, portapapeles/);
+    assert.doesNotMatch(html, /<iframe\b/);
+  });
+
+  it('una capacidad desconocida o un origen no gobernado conserva la fuente', () => {
+    for (const [source, options] of [
+      ['url: https://ejemplo.cl/x\ntítulo: X\nalto: 400\npermisos: geolocalización', allowed],
+      ['url: https://otro.cl/x\ntítulo: X\nalto: 400\npermisos: ninguno', allowed],
+    ] as const) {
+      const html = renderMarkdown(`\`\`\`incrustar\n${source}\n\`\`\``, options);
+      assert.match(html, /class="language-incrustar"/);
+      assert.doesNotMatch(html, /class="embed-gate"/);
+    }
   });
 
   it('sin cifrar no se incrusta: se lee como el texto que es', () => {

@@ -26,6 +26,7 @@ import {
   uniqueAnchors,
   compositionStageChanges,
   compositionTemplateFor,
+  embedHostAllowed,
   type ArgumentMaturity,
   type FieldKind,
   type MarkdownTable,
@@ -122,6 +123,7 @@ import {
   actionOf,
   completionFor,
   detectTrigger,
+  embedSource,
   iframeSource,
   isDay,
   matchingCommands,
@@ -140,6 +142,7 @@ import { type NavigationGesture } from './trace.ts';
 import { openMediaDetails } from './media-dialog.ts';
 import { holdViewport, restoreViewportThroughComposition } from './viewport.ts';
 import { systemNotice as toast } from './system-notice.ts';
+import { wireRemoteEmbeds } from './remote-embeds.ts';
 import {
   composePictos, executeProcess, looksLikeProcess, PICTOS_SYMBOLS,
   presentationOf, readProcessBlock, writeProcessBlock, type PictosPlan,
@@ -2394,6 +2397,84 @@ function pickIframe(
   });
   dialog.showModal();
   address.focus();
+}
+
+/** `/incrustar` declara la fuente y comprueba su gobierno antes de escribirla. */
+function pickEmbed(
+  onPick: (source: string) => void,
+  onAuthorise: () => void,
+  onDismiss: () => void,
+): void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'table-shape-dialog iframe-dialog embed-dialog';
+  const form = document.createElement('form'); form.method = 'dialog';
+  const heading = document.createElement('h2'); heading.textContent = 'Incrustar contenido externo';
+  const fields = document.createElement('div'); fields.className = 'iframe-dialog-fields';
+  const field = (label: string, input: HTMLInputElement): HTMLLabelElement => {
+    const made = document.createElement('label'); made.textContent = label; made.append(input); return made;
+  };
+  const address = document.createElement('input');
+  address.type = 'url'; address.required = true; address.placeholder = 'https://…';
+  const title = document.createElement('input');
+  title.type = 'text'; title.required = true; title.maxLength = 180; title.placeholder = 'Qué se verá al cargar';
+  const height = document.createElement('input');
+  height.type = 'number'; height.min = '120'; height.max = '2000'; height.step = '1';
+  height.value = '720'; height.required = true; height.inputMode = 'numeric';
+  fields.append(field('URL', address), field('Título', title), field('Alto en la página', height));
+
+  const capabilities = document.createElement('fieldset'); capabilities.className = 'embed-capabilities';
+  const legend = document.createElement('legend'); legend.textContent = 'Permisos excepcionales'; capabilities.append(legend);
+  const checks = new Map<'fullscreen' | 'clipboard' | 'camera' | 'microphone', HTMLInputElement>();
+  for (const [name, label] of [
+    ['fullscreen', 'Pantalla completa'], ['clipboard', 'Portapapeles'],
+    ['camera', 'Cámara'], ['microphone', 'Micrófono'],
+  ] as const) {
+    const input = document.createElement('input'); input.type = 'checkbox'; checks.set(name, input);
+    const row = document.createElement('label'); row.append(input, ` ${label}`); capabilities.append(row);
+  }
+  const note = document.createElement('p'); note.className = 'iframe-dialog-note';
+  note.textContent = 'No se contactará al servidor hasta que alguien pulse Mostrar.';
+  const governance = document.createElement('p'); governance.className = 'iframe-dialog-note embed-origin-status';
+  const actions = document.createElement('div'); actions.className = 'dialog-actions';
+  const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar';
+  const authorise = document.createElement('button'); authorise.type = 'button'; authorise.textContent = 'Autorizar servidor';
+  const create = document.createElement('button'); create.type = 'submit';
+  create.className = 'dialog-primary-action'; create.textContent = 'Incrustar';
+  actions.append(cancel, authorise, create);
+  form.append(heading, fields, capabilities, note, governance, actions); dialog.append(form); document.body.append(dialog);
+
+  const hostOf = (): string | null => {
+    try { const url = new URL(address.value.trim()); return url.protocol === 'https:' ? url.host : null; }
+    catch { return null; }
+  };
+  const assess = (): void => {
+    const host = hostOf(); const allowed = host !== null && embedHostAllowed(host, embedHosts);
+    governance.textContent = host === null ? 'Escribe una dirección HTTPS.' :
+      allowed ? `${host} está autorizado por el corpus.` : `${host} todavía no está autorizado.`;
+    create.disabled = !allowed; authorise.hidden = host === null || allowed;
+  };
+  let source: string | null = null;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const host = hostOf(); if (host === null || !embedHostAllowed(host, embedHosts)) { assess(); return; }
+    source = embedSource({
+      address: address.value, title: title.value, height: Number(height.value),
+      capabilities: [...checks.entries()].filter(([, input]) => input.checked).map(([name]) => name),
+    });
+    if (source === null) {
+      address.setCustomValidity('Revisa la dirección, el título y el alto.'); address.reportValidity(); return;
+    }
+    dialog.close('create');
+  });
+  address.addEventListener('input', () => { address.setCustomValidity(''); assess(); });
+  cancel.addEventListener('click', () => dialog.close('cancel'));
+  authorise.addEventListener('click', () => dialog.close('authorise'));
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); dialog.close('cancel'); });
+  dialog.addEventListener('close', () => {
+    const answer = dialog.returnValue; const written = source; dialog.remove();
+    if (written !== null) onPick(written); else if (answer === 'authorise') onAuthorise(); else onDismiss();
+  });
+  dialog.showModal(); assess(); address.focus();
 }
 
 /** Envía un cambio sin recargar. Devuelve si se aplicó. */
@@ -5107,6 +5188,7 @@ export function renderOutliner(
       text.innerHTML = renderMarkdown(content, options);
       decorateCodeBlocks(text);
       markMissingImages(text);
+      wireRemoteEmbeds(text);
       void renderMermaid(text);
     };
     paint(held);
@@ -9986,6 +10068,7 @@ function startEditing(
     }
 
     markMissingImages(body);
+    wireRemoteEmbeds(body);
     void renderMermaid(body);
   };
 
@@ -10319,6 +10402,25 @@ function startEditing(
       }
       applyFormat(insertMarkdownFragment(applied.buffer, applied.cursor, index));
       preserveDraft();
+      return;
+    }
+
+    if (acts === 'incrustar') {
+      const at = applied.cursor;
+      choosingIframe = true;
+      pickEmbed((source) => {
+        choosingIframe = false;
+        editor.value = editor.value.slice(0, at) + source + editor.value.slice(at);
+        const after = at + source.length;
+        editor.setSelectionRange(after, after);
+        session.type(editor.value);
+        autosize(); preserveDraft(); editor.focus();
+      }, () => {
+        choosingIframe = false;
+        callbacks.onNavigate('VERA: Incrustaciones');
+      }, () => {
+        choosingIframe = false; editor.focus();
+      });
       return;
     }
 

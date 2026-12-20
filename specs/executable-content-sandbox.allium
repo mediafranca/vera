@@ -92,18 +92,39 @@ contract EmbeddedContentIsSandboxed {
         -- hueco donde debería haber algo.
 
     @invariant ItAsksWhenItIsLooked
-        -- Lo incrustado no se pide hasta que se llega a él. Una bitácora con seis
-        -- incrustaciones no puede saludar a seis servidores por el hecho de
-        -- abrirse; se piden según se leen, que es cuando alguien las está
-        -- mirando de verdad.
+        -- Llegar a una incrustación no contacta todavía al servidor remoto.
+        -- Primero se muestran su título, su origen y el gesto «Mostrar»; sólo
+        -- ese gesto entrega la dirección al iframe. `loading=lazy` no cumple
+        -- esta promesa: aplaza una petición que el navegador todavía puede
+        -- hacer sin consentimiento.
+
+    @invariant RememberingIsAReadersChoice
+        -- Al mostrarla, la persona puede recordar su decisión para ese servidor.
+        -- La preferencia vive en su aparato, no en el corpus ni en el bloque, y
+        -- puede retirarse. Autorizar un servidor en «VERA: Incrustaciones» dice
+        -- que el corpus permite cargarlo; no dice que toda persona quiera
+        -- contactarlo cada vez que abra una página.
+
+    @invariant CapabilitiesAreNamedAndDeniedByDefault
+        -- Una incrustación nueva no recibe cámara, micrófono, portapapeles ni
+        -- pantalla completa. Cada capacidad excepcional se nombra en su fuente,
+        -- se valida contra un vocabulario cerrado y se enseña antes de cargar.
+        -- Un atributo arbitrario pegado dentro de un iframe antiguo no amplía
+        -- el recinto que Vera concede.
+
+    @invariant AuthoringChecksTheOriginBeforeWriting
+        -- `/incrustar` pide URL, título, alto y capacidades. Antes de escribir
+        -- comprueba que el origen esté gobernado; si falta, lleva a «VERA:
+        -- Incrustaciones» en vez de dejar un bloque que parece terminado pero
+        -- sólo se volverá código inerte después.
 
     @invariant ItTravelsWhenThePageIsPublished
         -- Una página publicada lleva sus incrustaciones. Convertirlas en enlace
         -- al salir haría que publicar una nota sobre una herramienta publicara
         -- una nota que no la contiene, y la diferencia entre contener y
-        -- mencionar es justo la que motivó la excepción. Lo que no viaja es este
-        -- encierro: fuera de Vera lo incrustado corre bajo las reglas del sitio
-        -- que lo sirva, y eso es cierto de todo lo que se publica.
+        -- mencionar es justo la que motivó la excepción. Al salir se conservan
+        -- tanto este encierro como la carga a pedido: la página pública conserva
+        -- el mismo gesto, procedencia y preferencia local por servidor.
 
     @invariant TheSourceSurvivesTheView
         -- El bloque sigue guardando el texto que se escribió, y editarlo lo
@@ -255,6 +276,7 @@ contract AuthoredExecutableBlocks {
 
 enum AuthoredExecutableKind { html | p5js | svg }
 enum LinkedResourceKind { page | pdf | image | audio | video | tiktok | instagram }
+enum EmbedCapability { fullscreen | clipboard | camera | microphone }
 
 ------------------------------------------------------------
 -- Entities
@@ -271,6 +293,10 @@ value Embed {
     -- Cuánto ocupa. Lo dice quien lo escribió; sin decirlo, todo el ancho y un
     -- alto que no tape lo que viene después.
     height: Integer
+    -- Nombre legible y portable. Es también la etiqueta accesible del marco.
+    title: String
+    -- Conjunto cerrado; ausente significa ninguna capacidad excepcional.
+    capabilities: Set<EmbedCapability>
 }
 
 -- Una vista derivada de la fuente del bloque, no un tipo guardado junto a ella.
@@ -358,6 +384,11 @@ surface EmbeddedContent {
         -- corchetes angulares y su dirección entera, y se corrige como cualquier
         -- otro texto. No hay un editor de incrustaciones.
 
+    @guarantee ARemoteEmbedIntroducesItselfBeforeLoading
+        -- Antes del iframe se leen título, servidor y capacidades, y se puede
+        -- elegir «Mostrar» o «Mostrar y recordar este servidor». El teclado
+        -- alcanza ambos gestos y, al cargar, el foco no se pierde.
+
     @guarantee AuthoredExecutionIsVisiblyDifferentFromMarkdown
         -- Un HTML, p5.js o SVG ejecutable se reconoce como bloque que corre y siempre
         -- ofrece volver a su fuente. El mismo texto dentro de Markdown se ve como
@@ -379,11 +410,6 @@ surface EmbeddedContent {
 ------------------------------------------------------------
 -- Open Questions
 ------------------------------------------------------------
-
--- Una incrustación es una petición a otro servidor cada vez que se lee la página
--- que la lleva. Un día de bitácora con una incrustación se vuelve, para quien la
--- aloja, un registro de cuándo se relee ese día.
-open question "¿Debe lo incrustado esperar a que alguien lo pida —un marco vacío con su dirección y un gesto para traerlo— en vez de pedirse al llegar a él?"
 
 -- Lo incrustado no se imprime: en papel, y en el PDF que sale de imprimir, un
 -- marco es un rectángulo en blanco. Hoy se sustituye por su dirección, que es lo

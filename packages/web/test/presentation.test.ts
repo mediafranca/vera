@@ -110,7 +110,7 @@ describe('páginas que se pueden presentar', () => {
     assert.match(styles, /\.body > \.presentation-primary-medium \{[\s\S]*?flex: 1 1 0;[\s\S]*?min-height: 0 !important;/);
     assert.match(styles, /\.presentation-spatial \.body :is\(img, video\) \{[\s\S]*?width: auto !important;[\s\S]*?height: auto !important;[\s\S]*?max-width: calc\(100vw[\s\S]*?max-height: calc\(100dvh/);
     assert.match(styles, /\.presentation-spatial \.body \.executable iframe \{[\s\S]*?height: 100% !important;/);
-    assert.match(styles, /\.presentation-spatial \.body \.embed iframe \{[\s\S]*?height: 100% !important;/);
+    assert.match(styles, /\.presentation-spatial \.body \.embed :is\(iframe, \.embed-gate\) \{[\s\S]*?height: 100% !important;/);
     assert.match(styles, /\.presentation-spatial \.body \.embedded-map iframe \{[\s\S]*?height: 100% !important;/);
     assert.match(styles, /\.presentation-spatial > \.presentation-block > \.body:hover \{\s*background: transparent !important;/);
     assert.match(styles, /\.presentation-spatial \.body \.executable iframe \{[\s\S]*?border: 0 !important;[\s\S]*?box-shadow: none !important;/);

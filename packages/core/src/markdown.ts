@@ -135,8 +135,7 @@ function replaceMarkdownLinks(
  * La dirección corta sigue siendo la fuente —editar la vuelve a mostrar tal
  * cual— y el servidor local hace la única resolución necesaria. El iframe no
  * recibe la página de Vera ni el nombre de la nota: pide una ruta neutra del
- * mismo origen que redirige al visor de Google sólo cuando el navegador llega
- * a él (`loading=lazy`).
+ * mismo origen que redirige al visor de Google sólo después de «Mostrar».
  */
 export function googleMapIn(source: string, hosts: readonly string[] = []): string | null {
   const clean = source.trim();
@@ -163,11 +162,17 @@ export function googleMapIn(source: string, hosts: readonly string[] = []): stri
 
   const escaped = quoteAttribute(escapeHtml(clean));
   const resolver = `/embeds/google-map?url=${encodeURIComponent(clean)}`;
+  const gate = remoteEmbedGate({
+    src: resolver,
+    host: 'google.com',
+    height: 460,
+    title: 'Mapa de Google Maps',
+    referrerPolicy: 'no-referrer',
+    capabilities: [],
+  });
   return (
     `<figure class="embed google-map">` +
-    `<iframe src="${resolver}" height="460" loading="lazy" ` +
-    `sandbox="allow-scripts allow-forms allow-popups allow-same-origin" ` +
-    `referrerpolicy="no-referrer" title="Google Maps"></iframe>` +
+    gate +
     `<figcaption><span>mapa · Google Maps</span>` +
     `<a href="${escaped}" rel="noreferrer" target="_blank">abrir en Google Maps</a></figcaption>` +
     `</figure>`
@@ -227,8 +232,97 @@ export function linkedResourceIn(source: string): string | null {
 interface EmbedPresentation {
   className?: string;
   caption?: string;
+  title?: string;
   youtubeSource?: string;
   source?: { label: string; text: string };
+  capabilities?: readonly EmbedCapability[];
+}
+
+export type EmbedCapability = 'fullscreen' | 'clipboard' | 'camera' | 'microphone';
+
+const EMBED_CAPABILITY_NAMES: Readonly<Record<string, EmbedCapability>> = {
+  fullscreen: 'fullscreen',
+  'pantalla completa': 'fullscreen',
+  clipboard: 'clipboard',
+  portapapeles: 'clipboard',
+  camera: 'camera',
+  camara: 'camera',
+  microphone: 'microphone',
+  microfono: 'microphone',
+};
+
+/** Una autorización de dominio madre comprende sus subdominios, pero no sus vecinos. */
+export function embedHostAllowed(host: string, hosts: readonly string[]): boolean {
+  const candidate = host.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  return candidate !== '' && hosts.some((one) => {
+    const clean = one.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    return clean !== '' && (candidate === clean || candidate.endsWith(`.${clean}`));
+  });
+}
+
+function embedCapabilities(source: string | undefined): EmbedCapability[] | null {
+  if (source === undefined || source.trim() === '' || source.trim().toLowerCase() === 'ninguno') return [];
+  const capabilities: EmbedCapability[] = [];
+  for (const raw of source.split(',')) {
+    const key = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const capability = EMBED_CAPABILITY_NAMES[key];
+    if (capability === undefined) return null;
+    if (!capabilities.includes(capability)) capabilities.push(capability);
+  }
+  return capabilities;
+}
+
+function embedAllow(capabilities: readonly EmbedCapability[]): string {
+  return capabilities.flatMap((capability) => capability === 'clipboard'
+    ? ['clipboard-read', 'clipboard-write']
+    : [capability]).join('; ');
+}
+
+function embedCapabilityLabel(capability: EmbedCapability): string {
+  if (capability === 'fullscreen') return 'pantalla completa';
+  if (capability === 'clipboard') return 'portapapeles';
+  if (capability === 'camera') return 'cámara';
+  return 'micrófono';
+}
+
+function remoteEmbedGate(input: {
+  src: string;
+  host: string;
+  height: number;
+  title: string;
+  referrerPolicy: string;
+  capabilities: readonly EmbedCapability[];
+}): string {
+  const capabilities = input.capabilities.map(embedCapabilityLabel);
+  const allow = embedAllow(input.capabilities);
+  return `<div class="embed-gate" role="group" aria-label="${quoteAttribute(escapeHtml(input.title))}" ` +
+    `data-embed-src="${quoteAttribute(escapeHtml(input.src))}" data-embed-host="${quoteAttribute(escapeHtml(input.host))}" ` +
+    `data-embed-height="${input.height}" data-embed-title="${quoteAttribute(escapeHtml(input.title))}" ` +
+    `data-embed-referrerpolicy="${input.referrerPolicy}" data-embed-sandbox="allow-scripts allow-forms allow-popups allow-same-origin"` +
+    `${allow === '' ? '' : ` data-embed-allow="${allow}"`}>` +
+    `<strong>${escapeHtml(input.title)}</strong><span>servido por ${escapeHtml(input.host)}</span>` +
+    (capabilities.length === 0 ? '' : `<span>permite ${escapeHtml(capabilities.join(', '))}</span>`) +
+    `<div class="embed-gate-actions"><button type="button" class="embed-load">Mostrar</button>` +
+    `<label><input type="checkbox" class="embed-remember"> Recordar para este servidor</label></div></div>`;
+}
+
+/** Fuente declarativa de `/incrustar`; un valor inválido permanece como código. */
+function declarativeEmbed(source: string, hosts: readonly string[]): string | null {
+  const values = namedLines(source);
+  const address = (values.get('url') ?? '').trim();
+  const title = (values.get('titulo') ?? '').trim();
+  const height = Number(values.get('alto') ?? EMBED_HEIGHT);
+  const capabilities = embedCapabilities(values.get('permisos'));
+  let url: URL;
+  try { url = new URL(address); } catch { return null; }
+  if (url.protocol !== 'https:' || title === '' || title.length > 180 ||
+      !Number.isInteger(height) || height < 120 || height > 2000 || capabilities === null) return null;
+  const frame = `<iframe src="${url.href}" height="${height}"></iframe>`;
+  return embedIn(frame, hosts, {
+    title,
+    capabilities,
+    source: { label: 'fuente incrustación', text: source },
+  });
 }
 
 export function embedIn(
@@ -298,10 +392,7 @@ export function embedIn(
    * Se admite el servidor y sus subdominios: registrar `github.io` deja entrar a
    * `eadpucv.github.io`, y quien quiera sólo uno registra el nombre entero.
    */
-  const allowed = hosts.some((one) => {
-    const clean = one.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    return clean !== '' && (host === clean || host.endsWith(`.${clean}`));
-  });
+  const allowed = embedHostAllowed(host, hosts);
   if (!allowed) return null;
 
   const height = /^\d{2,4}$/.test(said.get('height') ?? '')
@@ -329,21 +420,23 @@ export function embedIn(
    * rechaza el reproductor con el error 153 si no recibe siquiera el origen que
    * lo contiene. En ese caso viaja sólo el origen, nunca la ruta de la nota.
    *
-   * `loading="lazy"` porque una bitácora con seis incrustaciones no puede saludar
-   * a seis servidores por el hecho de abrirse.
+   * La dirección remota vive como dato inerte hasta que la persona pulsa
+   * «Mostrar»; `loading="lazy"` queda como defensa adicional después de activar.
    */
   const referrerPolicy = host === 'www.youtube-nocookie.com'
     ? 'strict-origin-when-cross-origin'
     : 'no-referrer';
+
+  const capabilities = presentation.capabilities ?? [];
+  const title = presentation.title ?? providerTitle(source.trim()) ?? `Contenido de ${host}`;
+  const gate = remoteEmbedGate({ src, host, height, title, referrerPolicy, capabilities });
 
   return (
     // La dirección viaja en el marcado aunque en pantalla se lea sólo quién
     // aloja: impresa, una incrustación es un rectángulo en blanco, y lo único
     // que puede salvarla es decir dónde estaba.
     `<figure class="embed${presentation.className === undefined ? '' : ` ${presentation.className}`}" data-source="${quoteAttribute(escapeHtml(address))}">` +
-    `<iframe src="${quoteAttribute(escapeHtml(src))}" height="${height}" loading="lazy" ` +
-    `referrerpolicy="${referrerPolicy}" sandbox="allow-scripts allow-forms allow-popups allow-same-origin" ` +
-    `title="incrustado desde ${quoteAttribute(escapeHtml(host))}"></iframe>` +
+    gate +
     // Debajo, de dónde viene: un rectángulo que corre programa ajeno sin decir de
     // quién es se parece demasiado a una parte de Vera, y no lo es.
     `<figcaption>${presentation.caption === undefined ? '' : `${escapeHtml(presentation.caption)} · `}incrustado desde ${escapeHtml(host)}` +
@@ -386,6 +479,14 @@ function youtubeEmbed(source: string): string | null {
 /** Una URL reconocida se proyecta al reproductor oficial de su proveedor. */
 function providerEmbed(source: string): string | null {
   return youtubeEmbed(source) ?? vimeoEmbed(source) ?? soundCloudEmbed(source) ?? xPostEmbed(source);
+}
+
+function providerTitle(source: string): string | undefined {
+  if (youtubeVideo(source) !== null) return 'Video de YouTube';
+  if (vimeoEmbed(source) !== null) return 'Video de Vimeo';
+  if (soundCloudEmbed(source) !== null) return 'Audio de SoundCloud';
+  if (xPostEmbed(source) !== null) return 'Publicación de X';
+  return undefined;
 }
 
 function vimeoEmbed(source: string): string | null {
@@ -891,6 +992,7 @@ function youtubeClip(source: string, hosts: readonly string[]): string | null {
   return embedIn(iframe, hosts, {
     className: 'embed-clip',
     caption: `clip ${values.get('desde')}–${values.get('hasta')}`,
+    title: 'Clip de YouTube',
     youtubeSource: first,
     source: { label: 'fuente clip', text: source },
   });
@@ -1011,6 +1113,7 @@ function executableBlock(language: string, source: string, options: RenderOption
     return `<figure class="mathematical-formula">${mathematicalNotation(source, true)}</figure>`;
   }
   if (kind === 'iframe') return embedIn(source, options.embedHosts ?? []);
+  if (kind === 'incrustar' || kind === 'embed') return declarativeEmbed(source, options.embedHosts ?? []);
   if (kind === 'clip') return youtubeClip(source, options.embedHosts ?? []);
   if (kind === 'mapa' || kind === 'map') return embeddedMap(source);
   if (kind === 'mediawiki') {

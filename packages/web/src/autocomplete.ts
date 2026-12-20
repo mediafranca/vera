@@ -222,6 +222,7 @@ export interface Command {
     | 'formato'
     | 'tabla'
     | 'iframe'
+    | 'incrustar'
     | 'nota'
     | 'indice';
   /** Se oculta de la portada del menú, pero sigue disponible por su nombre. */
@@ -243,8 +244,15 @@ export const COMMANDS: Command[] = [
   { name: 'codigo', hint: 'bloque de código', inserts: '```\n\n```', caret: 4, group: 'formato' },
   { name: 'html', hint: 'HTML ejecutable y aislado', inserts: '```html-live\n\n```', caret: 13 },
   {
+    name: 'incrustar',
+    hint: 'contenido externo con título, tamaño y permisos',
+    inserts: '',
+    caret: 0,
+    acts: 'incrustar',
+  },
+  {
     name: 'iframe',
-    hint: 'incrustación externa: indicar URL y alto',
+    hint: 'forma histórica de /incrustar',
     inserts: '',
     caret: 0,
     acts: 'iframe',
@@ -379,6 +387,43 @@ export function iframeSource(address: string, height: number): string | null {
     return null;
   }
   return `\`\`\`iframe\n<iframe src="${url.href}" height="${height}"></iframe>\n\`\`\``;
+}
+
+export interface EmbedSourceInput {
+  address: string;
+  title: string;
+  height: number;
+  capabilities?: readonly ('fullscreen' | 'clipboard' | 'camera' | 'microphone')[];
+}
+
+/** Fuente portable y declarativa escrita por `/incrustar`. */
+export function embedSource(input: EmbedSourceInput): string | null {
+  let url: URL;
+  try {
+    url = new URL(input.address.trim());
+  } catch {
+    return null;
+  }
+  const title = input.title.trim().replace(/\s+/g, ' ');
+  if (url.protocol !== 'https:' || title === '' || title.length > 180 ||
+      !Number.isInteger(input.height) || input.height < 120 || input.height > 2000) return null;
+  const names: Record<string, string> = {
+    fullscreen: 'pantalla completa',
+    clipboard: 'portapapeles',
+    camera: 'cámara',
+    microphone: 'micrófono',
+  };
+  const capabilities = [...new Set(input.capabilities ?? [])];
+  if (capabilities.some((one) => names[one] === undefined)) return null;
+  const permissions = capabilities.length === 0 ? 'ninguno' : capabilities.map((one) => names[one]).join(', ');
+  return [
+    '```incrustar',
+    `url: ${url.href}`,
+    `título: ${title}`,
+    `alto: ${input.height}`,
+    `permisos: ${permissions}`,
+    '```',
+  ].join('\n');
 }
 
 /** Filtra por lo escrito. Sin consulta se ofrecen todos. */

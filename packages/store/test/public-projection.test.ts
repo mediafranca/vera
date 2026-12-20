@@ -228,6 +228,40 @@ describe('proyección pública', () => {
     assert.match(publishedPage, /mathematical-formula[^}]*color:inherit;background:transparent/);
   });
 
+  it('publica incrustaciones con el mismo consentimiento y gobierno del corpus', () => {
+    const target = scratch();
+    const corpus = graph();
+    const submit = (originId: string, change: Change): string => {
+      const result = corpus.submitOperation({ originId, participant: OWNER, change });
+      assert.equal(result.status, 'applied');
+      return result.status === 'applied' ? result.subjectId : '';
+    };
+    const governing = submit('public:embeds-page', {
+      kind: 'create_page', title: 'VERA: Incrustaciones', visibility: 'private',
+    });
+    submit('public:embeds-kind', {
+      kind: 'set_property', page: governing, propertyKey: 'special-kind', propertyValue: 'embeddings',
+    });
+    const host = submit('public:embeds-host', {
+      kind: 'create_block', page: governing, parent: null, position: 0, content: 'Ejemplo',
+    });
+    submit('public:embeds-server', {
+      kind: 'set_property', block: host, propertyKey: 'servidor', propertyValue: 'ejemplo.cl',
+    });
+    submit('public:embed', {
+      kind: 'create_block', page: publicPage(corpus), parent: null, position: 3,
+      content: '```incrustar\nurl: https://ejemplo.cl/herramienta\ntítulo: Herramienta\nalto: 640\npermisos: ninguno\n```',
+    });
+
+    projectPublicSite(corpus, target, published(corpus));
+    const html = readFileSync(join(target, 'pagina-publica', 'index.html'), 'utf8');
+    assert.match(html, /class="embed-gate"/);
+    assert.match(html, /data-embed-src="https:\/\/ejemplo\.cl\/herramienta"/);
+    assert.doesNotMatch(html, /<iframe[^>]+src="https:\/\/ejemplo\.cl/);
+    assert.match(html, /vera\.embed\.remembered-hosts\.v1/);
+    assert.match(html, /querySelector\('\.embed-load'\).*addEventListener\('click'/s);
+  });
+
   it('no filtra título, contenido ni manifiesto de páginas privadas', () => {
     const target = scratch();
     const corpus = graph();

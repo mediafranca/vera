@@ -6,6 +6,7 @@ import { api, type BlockView, type PageView } from './api.ts';
 import { decorateCodeBlocks } from './code-copy.ts';
 import { icon, type IconName } from './icons.ts';
 import { renderMermaid } from './mermaid.ts';
+import { wireRemoteEmbeds } from './remote-embeds.ts';
 import {
   DEFAULT_PRESENTATION_STYLESHEET,
   presentationThemeTitle,
@@ -359,6 +360,7 @@ export async function presentPage(
         notes.innerHTML = renderMarkdown(gloss, options);
         slide.append(notes);
       }
+      wireRemoteEmbeds(slide);
       // El slide aún está desconectado: aparcar aquí impide incluso el primer
       // arranque fugaz de un iframe oculto al incorporarlo a la presentación.
       parkFrames(slide);
