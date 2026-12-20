@@ -117,6 +117,7 @@ import {
   syncPresentation,
   type ColourScheme,
   type GraphRepresentation,
+  type GraphNodeFinish,
   type GraphViewMode,
   type WorkspaceLayout,
 } from './tokens.ts';
@@ -163,6 +164,7 @@ interface Workspace {
   layout: WorkspaceLayout;
   graphView: GraphViewMode;
   graphRepresentation: GraphRepresentation;
+  graphNodeFinish: GraphNodeFinish;
   /** Qué parte del grafo mira el dueño; no cambia quién es ni qué puede hacer. */
   mapScope: 'own_space' | 'published';
   /** Bloque en el que está enraizada la vista, o null para la página entera. */
@@ -186,6 +188,7 @@ const workspace: Workspace = {
   layout: session.layout(),
   graphView: session.graphView(),
   graphRepresentation: session.graphRepresentation(),
+  graphNodeFinish: session.graphNodeFinish(),
   mapScope: 'own_space',
   focusRoot: null,
   scheme: session.scheme(),
@@ -466,7 +469,6 @@ function reconcilePresentation(forceApply = false): void {
       autoRotateSwitch.checked = !reducedMotion && workspace.graphAutoRotate;
       setGraph3DAutoRotate(!reducedMotion && workspace.graphAutoRotate);
     }
-    void refreshGraph();
   });
 }
 
@@ -644,7 +646,7 @@ function setSpecialSurface(active: boolean): void {
 // Disposición
 // ---------------------------------------------------------------------------
 
-function applyLayout(): void {
+function applyLayout(graph: 'refresh' | 'reuse' = 'refresh'): void {
   if (workspace.graphView === 'graph_d4' && workspace.depth !== 1) setGraphReach(1, false);
   const root = $('#vera-root');
   // @invariant SinglePaneOnNarrowScreens: en un teléfono nunca hay vista dividida.
@@ -661,12 +663,16 @@ function applyLayout(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-representation]')) {
     button.setAttribute('aria-pressed', String(button.dataset['representation'] === workspace.graphRepresentation));
   }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-node-finish]')) {
+    button.setAttribute('aria-pressed', String(button.dataset['nodeFinish'] === workspace.graphNodeFinish));
+  }
   $('#map-representation-field').hidden = workspace.graphView === 'graph_d4';
+  $('#map-node-finish-field').hidden = workspace.graphView === 'graph_d4' || workspace.graphRepresentation !== 'node';
   $('#map-auto-rotate-field').hidden = workspace.graphView !== 'graph_3d';
   $('#map-reach-field').hidden = workspace.graphView === 'graph_d4';
   $('#map-reorganize').hidden = workspace.graphView === 'graph_d4';
 
-  if (effective !== 'text_only') drawGraph();
+  if (effective !== 'text_only') drawGraph(1, graph === 'reuse');
   else cleanupGraph3D();
 }
 
@@ -699,7 +705,10 @@ function setGraphReach(reach: number, redraw = true): void {
   // describen ya el mismo mapa.
   forgetPositions();
   forgetCamera();
-  if (redraw) void refreshGraph();
+  // El mapa que ya estaba visible permanece mientras llega exactamente el
+  // alcance pedido. Volver a grado uno para escalar otra vez hasta el destino
+  // hacía parecer que el control deshacía el gesto antes de obedecerlo.
+  if (redraw) void drawGraph(next);
 }
 
 /** Cambiar de dimensión tiene una sola entrada, incluida la guarda de D4. */
@@ -717,7 +726,7 @@ function setGraphView(view: GraphViewMode): void {
 function setLayout(layout: WorkspaceLayout): void {
   workspace.layout = layout;
   session.setLayout(layout);
-  applyLayout();
+  applyLayout('reuse');
 }
 
 // ---------------------------------------------------------------------------
@@ -2677,6 +2686,7 @@ async function drawFederatedReplicaGraph(
   const settings = {
     dark: workspace.scheme === 'dark', history: [], showEdges: true,
     representation: workspace.graphRepresentation,
+    nodeFinish: workspace.graphNodeFinish,
     autoRotate: workspace.graphAutoRotate,
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() || 'system-ui, sans-serif',
   };
@@ -3917,6 +3927,11 @@ async function bringItOver(taking: Behind): Promise<void> {
 
 let graphTurn = 0;
 let graphDelivery: AbortController | null = null;
+let graphSnapshot: {
+  key: string;
+  depth: number;
+  data: GraphData;
+} | null = null;
 
 /** Hace visible que el mapa está pidiendo o componiendo una entrega. */
 function setMapBusy(working: boolean): void {
@@ -3930,7 +3945,7 @@ function setMapBusy(working: boolean): void {
   );
 }
 
-async function drawGraph(reach = 1): Promise<void> {
+async function drawGraph(reach = 1, reuse = false): Promise<void> {
   if (federatedGraphContext !== null) {
     await drawFederatedReplicaGraph(federatedGraphContext.view, federatedGraphContext.current);
     return;
@@ -4011,22 +4026,40 @@ async function drawGraph(reach = 1): Promise<void> {
   }
   let data;
   const targetDepth = workspace.depth;
-  const requestedDepth = Math.min(targetDepth, Math.max(1, reach));
+  const snapshotKey = [
+    graphFocus,
+    workspace.mapScope,
+    workspace.graphView === 'graph_d4' ? 'd4' : 'spatial',
+    workspace.graphJournals ? 'journals' : 'without-journals',
+  ].join('\n');
+  const held = reuse && graphSnapshot?.key === snapshotKey && graphSnapshot.depth >= targetDepth
+    ? graphSnapshot
+    : null;
+  // Un cambio puramente visual vuelve a usar el anillo completo que ya llegó.
+  // No debe enseñar grado 1 y volver a pedir grado 2 como si el mapa fuese nuevo.
+  const requestedDepth = held === null
+    ? Math.min(targetDepth, Math.max(1, reach))
+    : targetDepth;
   try {
-    data = await api.graph(
-      graphFocus,
-      requestedDepth,
-      workspace.mapScope === 'published',
-      workspace.graphView === 'graph_d4' ? 'd4' : 'spatial',
-      delivery.signal,
-    );
-    data = journalsInMap(data, graphFocus, workspace.graphJournals);
-    data = {
-      ...data,
-      resources: (data.resources ?? []).filter(
-        resource => externalDestination(resource.url) !== null,
-      ),
-    };
+    if (held !== null) {
+      data = held.data;
+    } else {
+      data = await api.graph(
+        graphFocus,
+        requestedDepth,
+        workspace.mapScope === 'published',
+        workspace.graphView === 'graph_d4' ? 'd4' : 'spatial',
+        delivery.signal,
+      );
+      data = journalsInMap(data, graphFocus, workspace.graphJournals);
+      data = {
+        ...data,
+        resources: (data.resources ?? []).filter(
+          resource => externalDestination(resource.url) !== null,
+        ),
+      };
+      graphSnapshot = { key: snapshotKey, depth: requestedDepth, data };
+    }
   } catch {
     if (delivery.signal.aborted) return;
     /*
@@ -4605,8 +4638,8 @@ async function promoteTrace(from: number | null): Promise<void> {
   notice('Mesa de trabajo creada. La fase queda abierta para que tú la declares.');
 }
 
-async function refreshGraph(): Promise<void> {
-  if (workspace.layout !== 'text_only') await drawGraph();
+async function refreshGraph(reuse = false): Promise<void> {
+  if (workspace.layout !== 'text_only') await drawGraph(1, reuse);
 }
 
 // ---------------------------------------------------------------------------
@@ -4998,7 +5031,7 @@ function wireTheme(): void {
     else session.setScheme(next);
     applyTokens(tokens, next);
     drawTheme();
-    void refreshGraph();
+    void refreshGraph(true);
     void repaintMermaid($('#text'));
   });
 
@@ -5241,7 +5274,7 @@ function wireTheme(): void {
         if (isAnybody()) session.setPublicScheme(next);
         else session.setScheme(next);
         applyTokens(tokens, next);
-        void refreshGraph();
+        void refreshGraph(true);
         void repaintMermaid($('#text'));
         openSettings();
       },
@@ -5252,32 +5285,32 @@ function wireTheme(): void {
         else token.light = value;
         saveTokens(tokens);
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
       },
       onTokensImported: (next) => {
         tokens = next;
         saveTokens(tokens);
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
         openSettings();
       },
       designs: () => loadDesignLibrary(),
       onDesignSelected: (id) => {
         tokens = selectDesign(id);
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
         openSettings();
       },
       onDesignCreated: (copyCurrent) => {
         tokens = createDesign(copyCurrent);
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
         openSettings();
       },
       onDesignImported: (name, imported) => {
         tokens = importDesign(name, imported);
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
         openSettings();
       },
       onDesignRenamed: (name) => {
@@ -5292,7 +5325,7 @@ function wireTheme(): void {
         }
         tokens = next;
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
         openSettings();
       },
       onReset: () => {
@@ -5305,7 +5338,7 @@ function wireTheme(): void {
         tokens.splice(0, tokens.length, ...restored);
         saveTokens(tokens);
         applyTokens(tokens, workspace.scheme);
-        void refreshGraph();
+        void refreshGraph(true);
       },
       onPresentationStylesheetReset: async () => {
         try {
@@ -5522,7 +5555,7 @@ function wireDivider(): void {
     handle.setAttribute('aria-valuenow', String(Math.round(workspace.divider * 100)));
     if (finish) {
       session.setDivider(workspace.divider);
-      void refreshGraph();
+      void refreshGraph(true);
     }
   };
 
@@ -5713,7 +5746,16 @@ async function start(): Promise<void> {
       if (representation === workspace.graphRepresentation) return;
       workspace.graphRepresentation = representation;
       session.setGraphRepresentation(representation);
-      applyLayout();
+      applyLayout('reuse');
+    });
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-node-finish]')) {
+    const finish = button.dataset['nodeFinish'] as GraphNodeFinish;
+    button.addEventListener('click', () => {
+      if (finish === workspace.graphNodeFinish) return;
+      workspace.graphNodeFinish = finish;
+      session.setGraphNodeFinish(finish);
+      applyLayout('reuse');
     });
   }
 
@@ -5726,7 +5768,7 @@ async function start(): Promise<void> {
   let resizeTimer: number | undefined;
   window.addEventListener('resize', () => {
     window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => applyLayout(), 150);
+    resizeTimer = window.setTimeout(() => applyLayout('reuse'), 150);
   });
 
   /*

@@ -82,6 +82,8 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.doesNotMatch(appearance, /common\.open\s*=/);
     assert.doesNotMatch(appearance, /designs\.open\s*=/);
     assert.match(appearance, /themeSummaryState\.textContent = `\$\{active\.name\} ·/);
+    assert.match(styles, /\.appearance-designs\[open\] \{ padding-bottom: \.9rem; \}/);
+    assert.doesNotMatch(styles, /\.appearance-designs \{ padding-bottom:/);
   });
 
   it('compacta acciones, esquema, colores y muestra dentro del tema', () => {

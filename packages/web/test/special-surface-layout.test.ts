@@ -177,10 +177,18 @@ describe('superficies especiales', () => {
   });
 
   it('entrega el mapa por alcances crecientes sin retirar el que ya llegó', () => {
-    assert.match(main, /requestedDepth = Math\.min\(targetDepth, Math\.max\(1, reach\)\)/);
+    assert.match(main, /requestedDepth = held === null[\s\S]*?Math\.min\(targetDepth, Math\.max\(1, reach\)\)/);
     assert.match(main, /requestedDepth < targetDepth/);
     assert.match(main, /drawGraph\(requestedDepth \+ 1\)/);
     assert.match(main, /preserveDirection: requestedDepth > 1/);
+  });
+
+  it('reusa el vecindario completo para cambios visuales y de tamaño', () => {
+    assert.match(main, /let graphSnapshot:/);
+    assert.match(main, /reuse && graphSnapshot\?\.key === snapshotKey/);
+    assert.match(main, /graphSnapshot = \{ key: snapshotKey, depth: requestedDepth, data \}/);
+    assert.match(main, /applyLayout\('reuse'\)/);
+    assert.match(main, /setTimeout\(\(\) => applyLayout\('reuse'\), 150\)/);
   });
 
   it('entra a D4 con alcance uno antes de dibujarlo', () => {

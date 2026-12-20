@@ -481,6 +481,7 @@ const DIVIDER_KEY = 'vera.divider';
 const LAYOUT_KEY = 'vera.layout';
 const VIEW_KEY = 'vera.graphView';
 const REPRESENTATION_KEY = 'vera.graphRepresentation';
+const NODE_FINISH_KEY = 'vera.graphNodeFinish';
 const REACH_KEY = 'vera.graphReach';
 const JOURNALS_KEY = 'vera.graphJournals';
 const AUTO_ROTATE_KEY = 'vera.graphAutoRotate';
@@ -492,6 +493,8 @@ export type ColourScheme = 'light' | 'dark';
 export type WorkspaceLayout = 'text_only' | 'graph_only' | 'split';
 export type GraphViewMode = 'graph_2d' | 'graph_3d' | 'graph_d4';
 export type GraphRepresentation = 'title' | 'node';
+/** Acabado de los nodos circulares/esféricos: nube radial o disco plano. */
+export type GraphNodeFinish = 'radial' | 'flat';
 
 /**
  * D4 siempre entra por el anillo inmediato.
@@ -981,5 +984,10 @@ export const session = {
     (localStorage.getItem(REPRESENTATION_KEY) as GraphRepresentation | null) ?? 'title',
   setGraphRepresentation: (representation: GraphRepresentation) => {
     localStorage.setItem(REPRESENTATION_KEY, representation);
+  },
+  graphNodeFinish: (): GraphNodeFinish =>
+    (localStorage.getItem(NODE_FINISH_KEY) as GraphNodeFinish | null) ?? 'radial',
+  setGraphNodeFinish: (finish: GraphNodeFinish) => {
+    localStorage.setItem(NODE_FINISH_KEY, finish);
   },
 };

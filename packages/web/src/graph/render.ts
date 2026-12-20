@@ -47,6 +47,8 @@ export interface RenderSettings {
   showTitles?: boolean;
   /** La página se representa por su título o por una magnitud circular/esférica. */
   representation?: 'title' | 'node';
+  /** Acabado de la magnitud circular/esférica. */
+  nodeFinish?: 'radial' | 'flat';
   fontSize?: number;
   thread?: ThreadSettings | null;
   /** Hace orbitar lentamente la cámara 3D alrededor del eje vertical. */
@@ -411,6 +413,7 @@ export function renderGraph(
   const showEdges = settings.showEdges ?? true;
   const fontSize = settings.fontSize ?? 12;
   const representation = settings.representation ?? 'title';
+  const nodeFinish = settings.nodeFinish ?? 'radial';
   const sizeReference = graphSizeReference(data.nodes);
 
   const g = svg.append("g");
@@ -630,7 +633,7 @@ export function renderGraph(
   const fills = new Map<string, string>();
 
   if (representation === 'node') {
-    renderCircularNodes(node, dims, historyMap, colors, fontFamily, fontSize, fills, sizeReference, cloudFill);
+    renderCircularNodes(node, dims, historyMap, colors, fontFamily, fontSize, fills, sizeReference, cloudFill, nodeFinish);
   } else {
     renderTitleNodes(node, data, dims, historyMap, colors, fontFamily, fontSize, fills);
   }
@@ -656,8 +659,12 @@ export function renderGraph(
     node.select<SVGCircleElement>("circle.node-symbol")
       .attr("fill", (d: any) => d.id === selected
         ? colors.hoverAccent
-        : cloudFill(fills.get(d.id) ?? colors.textNormal))
-      .attr('fill-opacity', (d: any) => d.id === selected ? 0.62 : 1)
+        : nodeFinish === 'flat'
+          ? (fills.get(d.id) ?? colors.textNormal)
+          : cloudFill(fills.get(d.id) ?? colors.textNormal))
+      .attr('fill-opacity', (d: any) => d.id === selected
+        ? 0.62
+        : nodeFinish === 'flat' ? mapStyle.cloudMiddleOpacity : 1)
       .attr('stroke', (d: any) => d.id === selected ? colors.hoverAccent : 'none')
       .attr('stroke-width', (d: any) => d.id === selected ? mapStyle.nodeOutlineWidth : 0);
   };
@@ -753,9 +760,11 @@ export function renderGraph(
               else if (role === 'in') color = colors.linkIn;
               else if (role === 'both') color = colors.hoverAccent;
             }
-            return connected.has(n.id) ? color : cloudFill(color);
+            return connected.has(n.id) || nodeFinish === 'flat' ? color : cloudFill(color);
           })
-          .attr('fill-opacity', (n) => connected.has(n.id) ? 0.62 : 1);
+          .attr('fill-opacity', (n) => connected.has(n.id)
+            ? 0.62
+            : nodeFinish === 'flat' ? mapStyle.cloudMiddleOpacity : 1);
       }
       /*
        * Cada arista encendida con el color de su dirección.
@@ -1270,6 +1279,7 @@ function renderCircularNodes(
   fills: Map<string, string>,
   sizeReference: number,
   cloudFill: (color: string) => string,
+  nodeFinish: 'radial' | 'flat',
 ): void {
   const historyFill = (d: GraphNode): string | null => {
     const index = historyMap.get(d.id.toLowerCase());
@@ -1286,7 +1296,8 @@ function renderCircularNodes(
     group.append('circle')
       .attr('class', 'node-symbol')
       .attr('r', radius)
-      .attr('fill', cloudFill(fill))
+      .attr('fill', nodeFinish === 'flat' ? fill : cloudFill(fill))
+      .attr('fill-opacity', nodeFinish === 'flat' ? 0.4 : 1)
       .attr('stroke', 'none');
 
     const lines = wrapText(d.name, MAX_LABEL_CHARS);

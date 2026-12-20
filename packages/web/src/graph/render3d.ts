@@ -291,6 +291,7 @@ export function renderGraph3D(
   const dark = settings.dark ?? false;
   const showEdges = settings.showEdges ?? true;
   const representation = settings.representation ?? 'title';
+  const nodeFinish = settings.nodeFinish ?? 'radial';
   const sizeReference = graphSizeReference(data.nodes);
 
   const rootEl = document.getElementById("vera-root");
@@ -726,17 +727,37 @@ export function renderGraph3D(
     }
   }
 
-  const edges = links.map((l) => {
-    const line = document.createElementNS(SVG_NS, "line");
-    edgeLayer.append(line);
-    return {
-      line,
-      a: l.source,
-      b: l.target,
-      source: byId.get(l.source) as Point,
-      target: byId.get(l.target) as Point,
-    };
+  /*
+   * Miles de aristas no son miles de objetos interactivos: son el fondo del
+   * mapa. Dibujarlas como una línea SVG por vínculo obligaba a escribir seis
+   * atributos DOM por arista y por cuadro al girar. En grado dos eso son más de
+   * veinte mil mutaciones por cuadro. Cuatro trazados, agrupados por lejanía,
+   * conservan el desvanecimiento y reducen el trabajo DOM a cuatro escrituras.
+   * Las dos direcciones señaladas usan otros dos trazados sólo mientras se
+   * inspecciona un nodo.
+   */
+  const edgeBuckets = [0.16, 0.3, 0.45, 0.6].map((opacity) => {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('opacity', String(opacity));
+    edgeLayer.append(path);
+    return path;
   });
+  const outgoingEdges = document.createElementNS(SVG_NS, 'path');
+  outgoingEdges.setAttribute('stroke', colors.linkOut);
+  outgoingEdges.setAttribute('opacity', '0.8');
+  const incomingEdges = document.createElementNS(SVG_NS, 'path');
+  incomingEdges.setAttribute('stroke', colors.linkIn);
+  incomingEdges.setAttribute('opacity', '0.8');
+  edgeLayer.append(outgoingEdges, incomingEdges);
+  const edges = links.map((l) => ({
+    a: l.source,
+    b: l.target,
+    // Los extremos ya se proyectan arriba como nodos. Reutilizar esas
+    // coordenadas evita proyectar de nuevo dos puntos por cada arista: en grado
+    // dos eran casi ocho mil proyecciones redundantes por cuadro.
+    source: drawnById.get(l.source) as Drawn,
+    target: drawnById.get(l.target) as Drawn,
+  }));
 
   // ---------------------------------------------------------------------
   // La cámara.
@@ -1036,8 +1057,11 @@ export function renderGraph3D(
             : role === 'in'
               ? colors.linkIn
               : 'none';
-        d.sphere.setAttribute('fill', outlined ? fill : cloudFill(fill));
-        d.sphere.setAttribute('fill-opacity', outlined ? '0.62' : '1');
+        d.sphere.setAttribute('fill', outlined || nodeFinish === 'flat' ? fill : cloudFill(fill));
+        d.sphere.setAttribute(
+          'fill-opacity',
+          outlined ? '0.62' : nodeFinish === 'flat' ? String(mapStyle.cloudMiddleOpacity) : '1',
+        );
         d.sphere.setAttribute('stroke', outlined ? outline : 'none');
         d.sphere.setAttribute('stroke-width', outlined ? String(mapStyle.nodeOutlineWidth) : '0');
       }
@@ -1098,29 +1122,27 @@ export function renderGraph3D(
       one.text.setAttribute("y", (d.sy - d.sh / 2 - 4).toFixed(1));
     }
 
+    const neutral = edgeBuckets.map(() => [] as string[]);
+    const outgoing: string[] = [];
+    const incoming: string[] = [];
     for (const e of edges) {
-      const a = project(e.source, orbit, lens);
-      const b = project(e.target, orbit, lens);
-      e.line.setAttribute("x1", a.x.toFixed(1));
-      e.line.setAttribute("y1", a.y.toFixed(1));
-      e.line.setAttribute("x2", b.x.toFixed(1));
-      e.line.setAttribute("y2", b.y.toFixed(1));
-
-      if (hovered === null) {
-        // Seis decimas, como en dos dimensiones, atenuadas ademas por la lejania.
-        e.line.setAttribute("opacity", (0.6 * lejania((a.depth + b.depth) / 2, orbit.distance)).toFixed(2));
-        e.line.removeAttribute("stroke");
-        continue;
+      const a = e.source;
+      const b = e.target;
+      const segment = `M${a.sx.toFixed(1)},${a.sy.toFixed(1)}L${b.sx.toFixed(1)},${b.sy.toFixed(1)}`;
+      const alpha = lejania((a.depth + b.depth) / 2, orbit.distance);
+      const bucket = Math.min(edgeBuckets.length - 1, Math.floor(alpha * edgeBuckets.length));
+      neutral[bucket]?.push(segment);
+      if (hovered !== null) {
+        if (e.a === hovered) outgoing.push(segment);
+        if (e.b === hovered) incoming.push(segment);
       }
-      // Una arista se lee si se ve entera y sola. Las que tocan al nombre bajo
-      // el puntero se encienden con el color de su dirección —lo que esta
-      // página nombra y lo que la nombra a ella son dos hechos distintos— y las
-      // demás se apagan hasta insinuarse.
-      const mine = e.a === hovered || e.b === hovered;
-      e.line.setAttribute("opacity", mine ? "0.8" : "0.1");
-      if (mine) e.line.setAttribute("stroke", e.a === hovered ? colors.linkOut : colors.linkIn);
-      else e.line.removeAttribute("stroke");
     }
+    edgeBuckets.forEach((path, index) => {
+      path.setAttribute('d', neutral[index]?.join('') ?? '');
+      path.setAttribute('opacity', hovered === null ? String([0.16, 0.3, 0.45, 0.6][index]) : '0.1');
+    });
+    outgoingEdges.setAttribute('d', outgoing.join(''));
+    incomingEdges.setAttribute('d', incoming.join(''));
   };
 
   /*
@@ -1653,7 +1675,10 @@ export function renderGraph3D(
      * que en el teléfono, gratis.
      */
     if (event.ctrlKey || event.metaKey) {
-      orbit = zoomBy(orbit, Math.exp(event.deltaY * 0.01));
+      // El delta del pellizco es deliberadamente pequeño en navegadores de
+      // escritorio. Multiplicarlo evita repetir el gesto varias veces para
+      // obtener un cambio visible sin alterar la rueda de ratón.
+      orbit = zoomBy(orbit, Math.exp(event.deltaY * 0.025));
     } else {
       if (!trackpad && looksLikeTrackpad(event)) trackpad = true;
       if (trackpad) {

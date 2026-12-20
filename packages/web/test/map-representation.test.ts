@@ -22,8 +22,19 @@ describe('representación del mapa', () => {
   it('recuerda una preferencia compartida sin cambiar posiciones ni cámara', () => {
     assert.match(main, /session\.setGraphRepresentation\(representation\)/);
     const handler = main.match(/button\.addEventListener\('click', \(\) => \{[\s\S]*?setGraphRepresentation[\s\S]*?\n    \}\);/)?.[0] ?? '';
-    assert.match(handler, /applyLayout\(\)/);
+    assert.match(handler, /applyLayout\('reuse'\)/);
     assert.doesNotMatch(handler, /forgetPositions|forgetCamera|refreshGraph/);
+  });
+
+  it('permite comparar un nodo radial con uno plano sin volver a pedir el mapa', () => {
+    assert.match(html, /id="map-node-finish-field"/);
+    assert.match(html, /data-node-finish="radial"/);
+    assert.match(html, /data-node-finish="flat"/);
+    assert.match(main, /session\.setGraphNodeFinish\(finish\)/);
+    assert.match(main, /map-node-finish-field'\)\.hidden[\s\S]*?graphRepresentation !== 'node'/);
+    assert.match(main, /setGraphNodeFinish\(finish\)[\s\S]*?applyLayout\('reuse'\)/);
+    assert.match(graph2d, /nodeFinish === 'flat'/);
+    assert.match(graph3d, /nodeFinish === 'flat'/);
   });
 
   it('usa todo el rango visible sin dejar que la cola larga aplaste las diferencias', () => {
@@ -56,8 +67,15 @@ describe('representación del mapa', () => {
     assert.match(graph2d, /role === 'out'\) return colors\.linkOut/);
     assert.match(graph3d, /const outlined = isSelected \|\| \(hovered !== null && lit\.has\(d\.node\.id\)\)/);
     assert.match(graph3d, /role === 'in'[\s\S]*?colors\.linkIn/);
-    assert.match(graph3d, /outlined \? fill : cloudFill\(fill\)/);
-    assert.match(graph2d, /connected\.has\(n\.id\) \? color : cloudFill\(color\)/);
+    assert.match(graph3d, /outlined \|\| nodeFinish === 'flat' \? fill : cloudFill\(fill\)/);
+    assert.match(graph2d, /connected\.has\(n\.id\) \|\| nodeFinish === 'flat' \? color : cloudFill\(color\)/);
+  });
+
+  it('agrupa las aristas espaciales en trazados y amplifica el pellizco del trackpad', () => {
+    assert.match(graph3d, /const edgeBuckets = \[0\.16, 0\.3, 0\.45, 0\.6\]/);
+    assert.doesNotMatch(graph3d, /const edges = links\.map\(\(l\) => \{[\s\S]*?createElementNS\(SVG_NS, "line"\)/);
+    assert.match(graph3d, /path\.setAttribute\('d', neutral\[index\]/);
+    assert.match(graph3d, /Math\.exp\(event\.deltaY \* 0\.025\)/);
   });
 
   it('comparte gradiente y grosores gobernados entre 2D y 3D', () => {

@@ -7605,7 +7605,7 @@ body.settings-open #text {
 .appearance-group > :not(summary) { margin-inline: .9rem; }
 .appearance-common-list { margin-block: .9rem; }
 
-.appearance-designs { padding-bottom: .9rem; }
+.appearance-designs[open] { padding-bottom: .9rem; }
 .appearance-theme-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

@@ -2000,7 +2000,9 @@ surface VeraWorkspace {
         -- cerradas. El resumen de temas nombra el tema y esquema vigentes; al
         -- abrirlo, crear, duplicar y eliminar son acciones icónicas con nombre
         -- accesible. La muestra viva se pliega dentro de Colores del tema y los
-        -- colores ocupan dos columnas cuando hay ancho y una en teléfono.
+        -- colores ocupan dos columnas cuando hay ancho y una en teléfono. Una
+        -- sección cerrada ocupa la misma altura que sus pares; el contenido de
+        -- Temas de color no deja relleno invisible bajo su resumen.
 
     @guarantee PresentationAndMapAppearanceAreGoverned
         -- Apariencia gives Presentations and Map their own folded sections.
@@ -2544,6 +2546,10 @@ surface VeraWorkspace {
         -- touch reveals the name and its incoming and outgoing neighbourhood.
         -- A second touch opens it. The preference is shared by 2D and 3D and is
         -- absent from D4, whose connective grammar is not a node projection.
+        -- Node also offers Radial and Flat finishes in the map controls. Flat
+        -- keeps the same governed colour and opacity but omits the radial
+        -- gradient, so rendering cost can be compared without changing what
+        -- page size means.
         -- In Title, names must not overlap each other: two names on top of one
         -- another is neither of them.
 
@@ -2569,6 +2575,20 @@ surface VeraWorkspace {
         -- Disconnected components remain disconnected, but they are composed as
         -- one compact drawing before framing. An isolated page must not push a
         -- dense component so far away that its readable names shrink into a knot.
+
+    @guarantee VisualMapChangesReuseTheArrivedNeighbourhood
+        -- Changing node representation or finish, changing theme, resizing the
+        -- panel or returning from text to the same map reuses the deepest
+        -- neighbourhood already delivered. It must not fall back visibly to
+        -- degree one and request the same higher degree again. Changing the
+        -- page, scope, projection, journal inclusion or graph meaning still
+        -- requests canonical data.
+
+    @guarantee SpatialEdgesMoveAsOneDrawing
+        -- In 3D, ordinary edges are projected as a small bounded set of SVG
+        -- paths grouped by depth, not one mutable DOM element per relation.
+        -- Rotation preserves depth fading and directional highlighting while
+        -- keeping DOM writes per frame independent of the edge count.
 }
 
 ------------------------------------------------------------
