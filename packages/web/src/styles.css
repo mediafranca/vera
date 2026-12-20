@@ -14299,7 +14299,7 @@ html[data-working-slow='true']::after {
   grid-template-columns: minmax(7rem, 1fr) minmax(10rem, 1.2fr);
   min-width: 0;
 }
-.appearance-surface > .settings-note { margin: .65rem 0 .85rem; }
+.appearance-surface > .settings-note { margin-block: .75rem; }
 .appearance-surface-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(18rem, 1fr));
@@ -14311,7 +14311,7 @@ html[data-working-slow='true']::after {
 }
 .appearance-surface-actions {
   align-items: center;
-  margin: .75rem 0 1rem;
+  margin-block: .75rem 1rem;
 }
 .appearance-designs > .settings-reset { margin-top: .5rem; }
 @media (max-width: 640px) {

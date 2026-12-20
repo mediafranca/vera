@@ -92,6 +92,7 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(settings, /administrationIconButton\('trash-2', `Eliminar \$\{active\.name\}`/);
     assert.match(settings, /themeToolbar\.append\(themeControls, actions, chooser\)/);
     assert.match(settings, /colours\.append\(coloursHeading, coloursNote, appearancePreview\(\), advancedList\)/);
+    assert.match(settings, /designs\.append\(designsSummary, designsNote, themeToolbar, intro, colours\)/);
     assert.doesNotMatch(settings, /advancedSummary\.textContent = 'Colores del tema'/);
     assert.match(styles, /\.appearance-color-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
     assert.match(styles, /@media \(max-width: 640px\)[\s\S]*\.appearance-color-grid\s*\{[^}]*grid-template-columns:\s*1fr/s);
@@ -105,6 +106,8 @@ describe('prioridades de interfaz posteriores al móvil', () => {
     assert.match(styles, /\.settings-action \{[^}]*line-height: 1rem;/s);
     assert.match(styles, /\.token-portability-actions \{[^}]*gap: \.5rem;/s);
     assert.match(styles, /\.appearance-designs > \.settings-reset \{[^}]*margin-top: \.5rem;/s);
+    assert.match(styles, /\.appearance-surface > \.settings-note \{ margin-block: \.75rem; \}/);
+    assert.match(styles, /\.appearance-surface-actions \{[^}]*margin-block: \.75rem 1rem;/s);
   });
 
   it('reemplaza los rótulos administrativos por breadcrumbs navegables', () => {
