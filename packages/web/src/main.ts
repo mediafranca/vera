@@ -607,14 +607,23 @@ function drawMemory(host: HTMLElement): void {
      * ya puede configurarse.
      */
     const elsewhere = new Set(['connections', 'service', 'publication', 'activity', 'instructions', 'governance']);
-    const pendingKinds = KNOWN.filter((kind) =>
+    const effectiveKinds = new Set(['embeddings']);
+    const remainingKinds = KNOWN.filter((kind) =>
       kind.mode !== 'documentación' &&
       !ontologyKinds.has(kind.key) &&
       !elsewhere.has(kind.key),
     );
-    for (const kind of pendingKinds) {
+    for (const kind of remainingKinds) {
       const declared = found.find((page) => page.kind === kind.key);
       const item = row(kind.label, `${declared === undefined ? 'Sin declarar' : visibleTitle(declared.title)} · ${kind.what}`);
+      if (declared !== undefined && effectiveKinds.has(kind.key)) {
+        const state = document.createElement('small'); state.textContent = 'Efectivo'; item.append(state);
+        item.addEventListener('click', () => {
+          closeSettings();
+          void openPage(declared.id, null, { gesture: 'opened_directly' });
+        });
+        continue;
+      }
       item.disabled = true;
       item.classList.add('is-pending');
       const state = document.createElement('small'); state.textContent = 'Pendiente'; item.append(state);

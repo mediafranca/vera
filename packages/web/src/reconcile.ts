@@ -1,6 +1,7 @@
 // El diálogo del desacuerdo: dos manos, un bloque, una decisión.
 //
-// Ver specs/offline-reconciliation.allium, @guarantee ADisagreementIsResolvedOneBlockAtATime.
+// Ver specs/offline-reconciliation.allium, @guarantee ADisagreementIsResolvedOneBlockAtATime
+// y @guarantee OneCriterionCanResolveTheWholeSet.
 //
 // La unidad es el bloque y no la línea, y no es una decisión de dibujo: el bloque
 // es lo único de lo que Vera tiene identidad. Elegir línea a línea dejaría un texto
@@ -110,6 +111,17 @@ export function askAboutDisagreements(
 
     const foot = hostDocument.createElement('footer');
     foot.className = 'reconcile-foot';
+    if (found.length > 1) {
+      const keepAllLocal = hostDocument.createElement('button');
+      keepAllLocal.type = 'button';
+      keepAllLocal.className = 'reconcile-all-local';
+      keepAllLocal.textContent = 'Aplicar la mía a todos';
+      keepAllLocal.addEventListener('click', () => {
+        for (const one of found) decided.set(one.block, { kind: 'keep_local' });
+        close(decided);
+      });
+      foot.append(keepAllLocal);
+    }
     foot.append(leave, done);
 
     sayHowMany();
