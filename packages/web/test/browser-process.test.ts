@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
-  PRELUDE_LINES,
+  WORKER_PRELUDE_LINES,
   browserProcessDocument,
   browserRuns,
   looksLikeBrowserProcess,
   readBrowserProcess,
+  workerScript,
   writeBrowserProcess,
 } from '../src/browser-process.ts';
 import { looksLikeProcess, readProcessBlock, writeProcessBlock } from '../src/process-block.ts';
@@ -47,25 +48,39 @@ describe('/proceso que corre en el navegador', () => {
     assert.equal(readBrowserProcess(writeBrowserProcess({ ...base, language: 'python' }))?.language, 'python');
   });
 
-  it('encierra el código sin red y sin dejar que el código ni la entrada cierren su etiqueta', () => {
+  it('el documento del recinto sólo deja correr su propio guion, sin red ni navegación declarada', () => {
     const made = browserProcessDocument('display("</script><script>parent.x()</script>")', '</script><script>parent.y()</script>');
-    assert.match(made, /connect-src 'none'/);
     assert.match(made, /default-src 'none'/);
-    // La entrada, el puente y el módulo del programa: ninguna etiqueta más.
-    assert.equal(made.match(/<script/g)?.length, 3 + 1);
-    assert.equal(made.match(/<\/script>/g)?.length, 3);
+    assert.match(made, /connect-src 'none'/);
+    assert.match(made, /form-action 'none'/);
+    assert.match(made, /worker-src blob:/);
+    assert.doesNotMatch(made, /unsafe-inline'; style/);
+    const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(made)?.[1];
+    assert.ok(nonce);
+    // Un solo guion, el del nonce: ni el código ni la entrada abren o cierran otro.
+    assert.equal(made.match(/<script/g)?.length, 1);
+    assert.equal(made.match(/<\/script>/g)?.length, 1);
+    assert.match(made, new RegExp(`<script nonce="${nonce}">`));
+    assert.notEqual(nonce, /nonce-([0-9a-f]{32})/.exec(browserProcessDocument(''))?.[1]);
+  });
+
+  it('el programa corre en un Worker que el recinto termina', () => {
+    const made = browserProcessDocument('while (true) {}', null, 750);
+    assert.match(made, /new Worker\(URL\.createObjectURL\(new Blob\(/);
+    assert.match(made, /veraWorker\.terminate\(\)/);
+    assert.match(made, /no terminó en 0\.75 s y se detuvo'\), 750\)/);
   });
 
   it('entrega la entrada como dato y null cuando la cadena parte aquí', () => {
-    assert.match(browserProcessDocument('', 'hola "tú"'), /globalThis\.entrada = "hola \\"tú\\"";/);
-    assert.match(browserProcessDocument(''), /globalThis\.entrada = null;/);
+    assert.match(workerScript('', 'hola "tú"'), /self\.entrada = "hola \\"tú\\"";/);
+    assert.match(workerScript(''), /self\.entrada = null;/);
   });
 
-  it('sabe en qué línea del documento empieza el código, con o sin entrada', () => {
+  it('sabe en qué línea del guion empieza el programa, con o sin entrada', () => {
     for (const input of [null, 'dos\nlíneas']) {
-      const lines = browserProcessDocument('primera\nsegunda', input).split('\n');
-      assert.equal(lines[PRELUDE_LINES], 'primera');
-      assert.equal(lines[PRELUDE_LINES + 1], 'segunda');
+      const lines = workerScript('primera\nsegunda', input).split('\n');
+      assert.equal(lines[WORKER_PRELUDE_LINES], 'primera');
+      assert.equal(lines[WORKER_PRELUDE_LINES + 1], 'segunda');
     }
   });
 

@@ -169,8 +169,17 @@ Queda fuera de este corte, a sabiendas:
   del recinto, sangra con Tab y ejecuta con Ctrl/Cmd+Enter. Sus colores salen
   de los tokens de Vera. Guarda al ejecutar y al salir del editor; lo escrito y
   no guardado se pierde si se recarga la página sin salir de él.
-- **El plazo.** Diez segundos para que termine el nivel superior. Un bucle
-  síncrono sin fin no se corta quitando el recinto; haría falta un Worker.
+- **El recinto.** El programa corre en un Worker dentro del iframe: no tiene
+  DOM ni ventana, así que no puede navegar ni pedir una dirección, y el recinto
+  lo termina al acabar, al fallar, al pulsar Detener o a los diez segundos. El
+  iframe sólo presenta lo que el programa entrega con `display`: texto, o
+  marcado `html`/`svg` que se sanea antes de mostrarse. Por eso un programa no
+  recibe eventos de lo que dibuja; la interacción llega con los controles de la
+  fase 2.
+- **Las pruebas del recinto.** `browser-process.browser.test.ts` ejecuta el
+  documento real en Chrome sin ventana: que nada llegue a la red, que un bucle
+  sin fin se corte sin congelar la página, y que `svg` dibuje. Se salta, y lo
+  dice, donde no hay Chrome ni Chromium (`CHROME_PATH`).
 
 Las fases 1 a 4 cubren los cuatro usos. Cada una termina en una página de Vera
 que la demuestra.
