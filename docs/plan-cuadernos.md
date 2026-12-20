@@ -1,10 +1,10 @@
 # Plan: la página como programa
 
-Estado al escribirlo (2026-12-20): `specs/reactive-notebook.allium` es nueva y
-pasa `allium check`; `packages/core/src/notebook.ts` calcula dependencias,
-estados y el alcance de un Play, con pruebas; nada de esto se ve todavía en la
-interfaz. La [matriz de trazabilidad](plan-maestro/matriz-trazabilidad.md) es la
-autoridad sobre el estado; este documento explica el porqué y el orden.
+Estado (2026-12-20): `specs/reactive-notebook.allium` pasa `allium check`;
+`packages/core/src/notebook.ts` calcula dependencias, estados y el alcance de un
+Play, con pruebas; la fase 1 ya se ve en la interfaz: `/celda` declara una celda
+JavaScript que corre aislada. La [matriz de trazabilidad](plan-maestro/matriz-trazabilidad.md)
+es la autoridad sobre el estado; este documento explica el porqué y el orden.
 
 ## 1. Qué se busca
 
@@ -120,12 +120,30 @@ decisión de «un Play por bloque» dejó fuera por ahora.
 | Fase | Entrega | Demostración en Vera | Estado |
 | --- | --- | --- | --- |
 | 0 | Spec y núcleo puro del grafo | Este documento | Hecho |
-| 1 | Celda JS aislada, editor de código, mostrar y ocultar | Un gráfico | Pendiente |
+| 1 | Celda JS aislada, editor de código, mostrar y ocultar | Un gráfico | Hecho, con lo que se anota abajo |
 | 2 | Espacio común, valores entre celdas, controles, estados y Play | Un control que mueve un gráfico | Pendiente |
 | 3 | Fuentes: archivos propios y direcciones gobernadas, tabla | Un CSV propio y una API pública | Pendiente |
 | 4 | Cadena mixta con `/proceso`, ejecutor uniforme | PICTOS con un solo Play | Pendiente |
 | 5 | Otros lenguajes: SQL y Python en el recinto; nativos como proceso | Una consulta sobre una hoja de cálculo | Pendiente |
 | 6 | Vista guardada en papel y publicación, exportación | Un cuaderno publicado | Pendiente |
+
+### Qué entrega la fase 1 y qué deja
+
+Una celda es un bloque cuya fuente entera es una valla `celda`, con el lenguaje
+y, si corresponde, `oculto` en su primera línea. Se declara con `/celda`. Tiene
+`display(valor)` y las plantillas `html` y `svg`; un gráfico se dibuja hoy con
+SVG escrito a mano, porque Plot todavía no está empaquetado. Queda fuera de este corte, a sabiendas:
+
+- **El nombre.** `celda` es provisional; es una constante (`CELL_FENCE`).
+- **La vista guardada.** Al recargar, la celda vuelve a «Listo» sin resultado.
+  Guardar la última vista como derivado es de la fase 6.
+- **Ocultar todas a la vez.** Cada celda guarda su elección; el gesto de página
+  espera al bloque del espacio común, que es donde tiene sentido ponerlo.
+- **El editor.** Es un campo de texto monoespaciado con sangría y
+  Ctrl/Cmd+Enter; no colorea sintaxis. Un editor con resaltado es una
+  dependencia nueva y no se decidió cuál.
+- **El plazo.** Diez segundos para que termine el nivel superior. Un bucle
+  síncrono sin fin no se corta quitando el recinto; haría falta un Worker.
 
 Las fases 1 a 4 cubren los cuatro usos. Cada una termina en una página de Vera
 que la demuestra.
