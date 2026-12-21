@@ -77,7 +77,14 @@ import { renderTemplateInspector } from './template-inspector.ts';
 import { answerQueryBlock } from './query-block.ts';
 import { renderMermaid, renderMermaidProgressively } from './mermaid.ts';
 import { decorateCodeBlocks } from './code-copy.ts';
-import { looksLikeBrowserProcess, renderBrowserProcess, writeBrowserProcess } from './browser-process.ts';
+import {
+  looksLikeBrowserProcess, notebookCounts, notebookPage, parameterMoved, parameterSaved,
+  renderBrowserProcess, writeBrowserProcess, type NotebookHost,
+} from './browser-process.ts';
+import {
+  COMMON_SPACE_SOURCE, looksLikeCommonSpace, looksLikeParameter, readParameter,
+  renderCommonSpace, renderParameter, validName, writeParameter,
+} from './notebook-page.ts';
 import { is, isTextComposing } from './bindings.ts';
 import { icon, type IconName } from './icons.ts';
 import {
@@ -4760,11 +4767,41 @@ export function applyFrontMatterMode(root: ParentNode, open: boolean): void {
  * tres excepciones que terminan de componerse fuera de Markdown se reconocen por
  * su fuente canónica.
  */
+/**
+ * El primer bloque del cuaderno trae el espacio común de la página
+ * (@invariant TheFirstCellBringsTheCommonSpace): nace justo antes de él, a la
+ * vista. Si la página ya lo tiene, no hay nada que crear.
+ */
+function commonSpaceIfMissing(view: PageView, page: string, before: BlockView): Change[] {
+  if (view.blocks.some((other) => looksLikeCommonSpace(other.content))) return [];
+  return [{
+    kind: 'create_block', stableId: mint('block'), page, parent: before.parent, position: before.position,
+    content: COMMON_SPACE_SOURCE,
+  }];
+}
+
+/**
+ * Envía cambios uno tras otro y se detiene en el primero rechazado.
+ *
+ * No es un lote atómico a propósito: el bloque desde el que se teclea un
+ * comando puede estar recién creado y seguir en la cola de sincronización, y
+ * un lote directo al servidor llegaría antes que él. Por la cola, llegan en orden.
+ */
+async function submitInOrder(changes: readonly Change[]): Promise<string | null> {
+  for (const change of changes) {
+    const result = await api.submit(change);
+    if (result.status === 'rejected') return result.reason;
+  }
+  return null;
+}
+
 export function hasDerivedRepresentation(source: string, rendered: ParentNode): boolean {
   return looksLikeDrawing(source)
     || looksLikeQuery(source)
     || looksLikeProcess(source)
     || looksLikeBrowserProcess(source)
+    || looksLikeParameter(source)
+    || looksLikeCommonSpace(source)
     || rendered.querySelector(
       ':is(.table-scroll, .embed, .embedded-map, .executable, .mediawiki-figure, .mathematical-formula, code.language-mermaid)',
     ) !== null;
@@ -7168,30 +7205,46 @@ export function renderOutliner(
       if (task === null && looksLikeProcess(node.block.content)) {
         row.classList.add('process-row');
         renderProcess(text, node);
-      } else if (task === null && looksLikeBrowserProcess(node.block.content)) {
+      } else if (
+        task === null
+        && (looksLikeBrowserProcess(node.block.content) || looksLikeParameter(node.block.content)
+          || looksLikeCommonSpace(node.block.content))
+      ) {
         row.classList.add('process-row');
-        renderBrowserProcess(text, {
-          block: node.block.stableId,
-          content: node.block.content,
+        // Lo que el cuaderno necesita saber de la página: sus bloques y cómo
+        // guardarlos. Guardar una fuente es editar el bloque, como cualquier otra.
+        const notebook: NotebookHost = {
+          page: page.id,
+          blocks: page.blocks,
           readOnly,
-          resolveInput: (id) => {
-            const found = page.blocks.find((candidate) => candidate.stableId === id);
-            if (found === undefined) return { missing: 'ese bloque no está en esta página' };
-            // ponytail: un proceso todavía no entrega un valor a otro; su
-            // fuente no es su resultado. Lo resuelve la fase 2 (valores con
-            // nombre) y la cadena con salidas aceptadas de la fase 4.
-            if (looksLikeProcess(found.content) || looksLikeBrowserProcess(found.content)) {
-              return { missing: 'es otro proceso, y un proceso aún no entrega su resultado al siguiente' };
-            }
-            return { content: found.content };
-          },
-          // Guardar el código es editar el bloque: la fuente es lo que queda.
-          save: async (content) => {
-            const done = await submitQuietly({ kind: 'edit_block', block: node.block.stableId, content });
-            if (done) node.block.content = content;
+          isServerProcess: looksLikeProcess,
+          save: async (block, content) => {
+            const done = await submitQuietly({ kind: 'edit_block', block, content });
+            const kept = page.blocks.find((candidate) => candidate.stableId === block);
+            if (done && kept !== undefined) kept.content = content;
             return done;
           },
-        });
+        };
+        if (looksLikeBrowserProcess(node.block.content)) {
+          renderBrowserProcess(text, { ...notebook, block: node.block.stableId });
+        } else if (looksLikeParameter(node.block.content)) {
+          notebookPage(notebook);
+          renderParameter(text, {
+            content: node.block.content,
+            readOnly,
+            onInput: (name, value) => parameterMoved(page.id, name, value),
+            save: async (content) => {
+              const done = await notebook.save(node.block.stableId, content);
+              const saved = readParameter(content);
+              if (done && saved !== null) parameterSaved(page.id, saved.name);
+              return done;
+            },
+          });
+        } else {
+          notebookPage(notebook);
+          const counts = notebookCounts(page.id);
+          renderCommonSpace(text, counts.parameters, counts.named);
+        }
       } else {
         text.innerHTML = renderMarkdown(task === null ? node.block.content : task.said, options);
         decorateCodeBlocks(text);
@@ -8323,7 +8376,11 @@ export function renderOutliner(
       openTableVisualEditor(node, body, table);
       return;
     }
-    if (looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content) || looksLikeBrowserProcess(node.block.content)) {
+    if (
+      looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content)
+      || looksLikeBrowserProcess(node.block.content) || looksLikeParameter(node.block.content)
+      || looksLikeCommonSpace(node.block.content)
+    ) {
       body.focus();
       return;
     }
@@ -10553,22 +10610,68 @@ function startEditing(
        * cadena parte aquí— y lo que ya estaba escrito pasa a ser su código.
        */
       const written = editor.value.replace(/\/proceso\S*\s*$/, '').trimEnd();
-      void api.submit({
-        kind: 'edit_block',
-        block: block.stableId,
-        content: writeBrowserProcess({
-          language: 'js',
-          input: context.near.previousVisible?.block ?? null,
-          hidden: false,
-          code: written,
-        }),
-      }).then((result) => {
-        if (result.status === 'rejected') {
-          toast(`no se pudo crear el proceso: ${result.reason}`);
+      // La edición va primera y sin esperar nada: es la que cierra lo tecleado.
+      void submitInOrder([
+        {
+          kind: 'edit_block',
+          block: block.stableId,
+          content: writeBrowserProcess({
+            language: 'js',
+            name: null,
+            input: context.near.previousVisible?.block ?? null,
+            hidden: false,
+            code: written,
+          }),
+        },
+        ...commonSpaceIfMissing(context.view, context.page, block),
+      ]).then((problem) => {
+        if (problem !== null) {
+          toast(`no se pudo crear el proceso: ${problem}`);
           return;
         }
         callbacks.onReload(null);
       }).catch(() => toast('no se pudo crear el proceso: sin conexión con el servidor'));
+      return;
+    }
+
+    /*
+     * Un parámetro es una declaración del espacio común: el bloque pasa a ser
+     * un control con nombre y se va a vivir bajo ese espacio, que nace aquí si
+     * la página no lo tenía. Lo escrito antes del comando, si sirve de nombre,
+     * es su nombre.
+     */
+    if (acts === 'parametro') {
+      const written = editor.value.replace(/\/par[aá]m\S*\s*$/, '').trim();
+      const taken = new Set(context.view.blocks.flatMap((other) => readParameter(other.content)?.name ?? []));
+      let name = validName(written) && !taken.has(written) ? written : '';
+      for (let count = 1; name === ''; count += 1) if (!taken.has(`valor${count}`)) name = `valor${count}`;
+      const born = commonSpaceIfMissing(context.view, context.page, block);
+      const made = born[0];
+      const common = made?.kind === 'create_block'
+        ? made.stableId
+        : context.view.blocks.find((other) => looksLikeCommonSpace(other.content))?.stableId;
+      if (common === undefined) return;
+      void submitInOrder([
+        {
+          kind: 'edit_block',
+          block: block.stableId,
+          content: writeParameter({ name, control: 'rango', value: '50', min: 0, max: 100, step: 1 }),
+        },
+        ...born,
+        {
+          kind: 'move_block',
+          block: block.stableId,
+          page: context.page,
+          parent: common,
+          position: context.view.blocks.filter((other) => other.parent === common).length,
+        },
+      ]).then((problem) => {
+        if (problem !== null) {
+          toast(`no se pudo crear el parámetro: ${problem}`);
+          return;
+        }
+        callbacks.onReload(null);
+      }).catch(() => toast('no se pudo crear el parámetro: sin conexión con el servidor'));
       return;
     }
 

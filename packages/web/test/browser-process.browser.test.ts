@@ -34,6 +34,8 @@ interface CaseResult {
   status?: string;
   message?: string;
   line?: number;
+  /** Lo que el proceso devolvió con `return`. */
+  value?: unknown;
   /** Latidos de la página mientras el proceso corría: si se congela, no hay. */
   ticks: number;
   elapsed: number;
@@ -97,6 +99,22 @@ describe('el recinto del proceso en un navegador real', { skip: chrome === null 
             document: browserProcessDocument('const a = 1;\nconst x = ;'),
             settle: 0,
           },
+          // Un proceso entrega con `return`; el siguiente lo recibe con el nombre declarado.
+          gives: {
+            sandbox: SANDBOX,
+            document: browserProcessDocument('return entrada.match(/\\d+/g).map(Number);', '3, 8, 5'),
+            settle: 0,
+          },
+          takes: {
+            sandbox: SANDBOX,
+            document: browserProcessDocument('return { suma: datos.length + alto, de: entrada.de };', { de: 'otro' }, 10_000, { datos: [3, 8, 5], alto: 100 }),
+            settle: 0,
+          },
+          unpassable: {
+            sandbox: SANDBOX,
+            document: browserProcessDocument('return () => 1;'),
+            settle: 0,
+          },
           svg: {
             // Sólo para mirar lo dibujado: con origen propio el iframe no se deja leer.
             sandbox: `${SANDBOX} allow-same-origin`,
@@ -122,7 +140,7 @@ const run = (name, one) => new Promise(resolve => {
     const elapsed = performance.now() - started;
     setTimeout(() => {
       clearInterval(beat);
-      const result = { status: event.data.status, message: event.data.message, line: event.data.line, ticks, elapsed };
+      const result = { status: event.data.status, message: event.data.message, line: event.data.line, value: event.data.value, ticks, elapsed };
       if (one.inspect) {
         const circles = [...frame.contentDocument.querySelectorAll('circle')];
         result.inspected = {
@@ -202,6 +220,18 @@ const run = (name, one) => new Promise(resolve => {
     assert.equal((results['runtimeError']?.line ?? 0) - 1, 3);
     assert.equal(results['syntaxError']?.status, 'failed');
     assert.equal((results['syntaxError']?.line ?? 0) - 1, 2);
+  });
+
+  it('lo que un proceso devuelve llega al siguiente con su nombre, y a su entrada', () => {
+    assert.equal(results['gives']?.status, 'finished');
+    assert.deepEqual(results['gives']?.value, [3, 8, 5]);
+    assert.equal(results['takes']?.status, 'finished');
+    assert.deepEqual(results['takes']?.value, { suma: 103, de: 'otro' });
+  });
+
+  it('devolver algo que no se puede pasar a otro proceso es un fallo que se dice', () => {
+    assert.equal(results['unpassable']?.status, 'failed');
+    assert.match(results['unpassable']?.message ?? '', /no se puede pasar a otro proceso/);
   });
 
   it('la plantilla svg dibuja dentro de una raíz SVG, suelta o anidada', () => {

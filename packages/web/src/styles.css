@@ -14769,3 +14769,17 @@ html[data-working-slow='true']::after {
 .browser-process :is(.process-run, .process-toggle) { flex: none; font: .8rem var(--font-ui); }
 .browser-process .process-status { flex: none; }
 .browser-process .process-input { flex: 1 0 100%; order: 5; }
+
+/* El cuaderno: nombre que entrega un proceso, aviso con arreglo, parámetros y espacio común. */
+.process-name { flex: none; display: inline-flex; align-items: center; gap: .35em; font: .75rem var(--font-ui); color: var(--text-dim); }
+.process-name input { width: 9em; padding: .1em .4em; font: .8rem var(--font-mono); color: var(--text); background: transparent; border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.process-name input[aria-invalid="true"] { border-color: var(--warning); }
+.process-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin: .4rem 0 0; font: .8rem var(--font-ui); color: var(--text-dim); }
+.process-notice[hidden] { display: none; }
+.parameter-block label { display: flex; align-items: center; gap: .8em; font: .85rem var(--font-ui); }
+.parameter-name { font-family: var(--font-mono); color: var(--accent); min-width: 5em; }
+.parameter-block input[type="range"] { flex: 1 1 8em; max-width: 22em; accent-color: var(--accent); }
+.parameter-block input:is([type="number"], [type="text"]) { padding: .15em .45em; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.parameter-block output { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-dim); min-width: 3em; }
+.common-space { font: .8rem var(--font-ui); letter-spacing: .02em; color: var(--text-dim); }
+.browser-process .process-identity { flex: none; white-space: nowrap; }

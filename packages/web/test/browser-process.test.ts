@@ -12,16 +12,39 @@ import {
 } from '../src/browser-process.ts';
 import { looksLikeProcess, readProcessBlock, writeProcessBlock } from '../src/process-block.ts';
 
-const base = { language: 'js', input: null, hidden: false, code: 'const a = 1;\ndisplay(a);' };
+const base = { language: 'js', name: null, input: null, hidden: false, code: 'const a = 1;\ndisplay(a);' };
 
 describe('/proceso que corre en el navegador', () => {
   it('dice en su fuente dónde se ejecuta, en qué lenguaje, su entrada y si se ve', () => {
     const source = writeBrowserProcess(base);
-    assert.match(source, /^```proceso\nejecutor: navegador\nlenguaje: js\nentrada: ninguna\ncódigo: visible\n---\n/);
+    assert.match(source, /^```proceso\nejecutor: navegador\nlenguaje: js\nnombre: ninguno\nentrada: ninguna\ncódigo: visible\n---\n/);
     assert.deepEqual(readBrowserProcess(source), base);
     const chained = { ...base, input: 'block:anterior', hidden: true };
     assert.match(writeBrowserProcess(chained), /\nentrada: \(\(block:anterior\)\)\ncódigo: oculto\n/);
     assert.deepEqual(readBrowserProcess(writeBrowserProcess(chained)), chained);
+  });
+
+  it('declara con qué nombre entrega lo que devuelve, y sin esa línea no entrega nada', () => {
+    const named = { ...base, name: 'datos' };
+    assert.match(writeBrowserProcess(named), /\nnombre: datos\n/);
+    assert.deepEqual(readBrowserProcess(writeBrowserProcess(named)), named);
+    // Una fuente escrita antes de que existieran los nombres se sigue leyendo.
+    const before = '```proceso\nejecutor: navegador\nlenguaje: js\nentrada: ninguna\ncódigo: visible\n---\ndisplay(1)\n```';
+    assert.equal(readBrowserProcess(before)?.name, null);
+    // Un nombre que el código no podría escribir, o que el recinto ya ocupa, no es un nombre.
+    for (const bad of ['dos palabras', '1dato', 'display', 'entrada']) {
+      assert.equal(readBrowserProcess(writeBrowserProcess({ ...base, name: bad }))?.name, null);
+    }
+  });
+
+  it('entrega al programa los valores de otros bloques como datos, sin dejarlos cerrar nada', () => {
+    const script = workerScript('return alto * 2;', { filas: [1, 2] }, { alto: 120, texto: '</script>"; self.x = 1; "' });
+    assert.match(script, /self\.entrada = \{"filas":\[1,2\]\};/);
+    assert.match(script, /for \(const \[name, value\] of \[\["alto",120\],\["texto","<\/script>\\"; self\.x = 1; \\""\]\]\) self\[name\] = value;/);
+    // El preludio sigue en una línea: los errores del programa conservan su número.
+    assert.equal(script.split('\n')[WORKER_PRELUDE_LINES], 'return alto * 2;');
+    assert.match(script, /value => \{ try \{ self\.postMessage\(\{ done: true, value \}\)/);
+    assert.equal(browserProcessDocument('1', null, 10_000, { t: '</script>' }).match(/<\/script>/g)?.length, 1);
   });
 
   it('es el mismo elemento que el proceso del servidor y ninguno se lee como el otro', () => {
@@ -89,7 +112,7 @@ describe('/proceso que corre en el navegador', () => {
     // Import dinámico: CodeMirror no entra en el arranque de Vera.
     assert.match(source, /void import\('\.\/code-editor\.ts'\)/);
     assert.doesNotMatch(source, /^import \{[^}]*\} from '\.\/code-editor\.ts'/m);
-    assert.match(source, /plain\.textContent = code\(\)/);
+    assert.match(source, /fallback\.textContent = code\(\)/);
     const editor = readFileSync(new URL('../src/code-editor.ts', import.meta.url), 'utf8');
     assert.match(editor, /'aria-label': options\.label/);
     assert.match(editor, /key: 'Mod-Enter'/);
