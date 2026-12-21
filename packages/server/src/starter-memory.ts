@@ -139,6 +139,12 @@ function synchronizeCanonicalDistributionPages(
       continue;
     }
     if (target !== undefined && !force && pageHasHumanChanges(graph, target.id)) {
+      if (!graph.propertiesOf(target.id).some((property) =>
+        property.key === 'distribución' && property.value === 'canónica')) {
+        submit(`starter-memory:v12:${snapshot.slug}:property:distribution`, {
+          kind: 'set_property', page: target.id, propertyKey: 'distribución', propertyValue: 'canónica',
+        });
+      }
       preserved += 1;
       continue;
     }

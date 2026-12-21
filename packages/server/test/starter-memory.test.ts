@@ -298,6 +298,9 @@ describe('memoria inicial distribuida', () => {
     const preserved = upgraded.pageTitled('VERA — Manual');
     assert.ok(preserved);
     assert.ok(upgraded.blocksOf(preserved.id).some((block) => block.content === '# Mi manual de Vera'));
+    assert.ok(upgraded.propertiesOf(preserved.id).some((property) =>
+      property.key === 'distribución' && property.value === 'canónica'),
+    'la procedencia canónica se marca sin reemplazar el contenido intervenido');
     reopened.close();
   });
 
