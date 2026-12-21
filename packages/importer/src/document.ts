@@ -98,14 +98,7 @@ class Headings {
 
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BULLET = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
-const FENCE = /^\s*(```|~~~)/;
-
-/** Cuántos niveles de lista declara esta sangría. Dos espacios o un tabulador. */
-function listLevel(indent: string): number {
-  const tabs = (indent.match(/\t/g) ?? []).length;
-  const spaces = (indent.match(/ /g) ?? []).length;
-  return tabs + Math.floor(spaces / 2);
-}
+const FENCE = /^\s*(`{3,}|~{3,})/;
 
 /**
  * Lee un documento Markdown corriente: encabezados, párrafos, listas, tablas y
@@ -125,11 +118,21 @@ export function parseMarkdownDocument(source: string): ParsedDocument {
   // repetirlo dentro sería tener el mismo texto dos veces en pantalla.
   let seenAnything = false;
 
+  const list: Array<{ indent: number; depth: number; index: number }> = [];
+  let separated = true;
   let paragraph: string[] = [];
+  let paragraphDepth = 0;
+  const indentOf = (line: string): number => (line.match(/^[ \t]*/)?.[0] ?? '').replace(/\t/g, '    ').length;
+  const depthFor = (line: string): number => {
+    const item = list.at(-1);
+    if (item !== undefined && indentOf(line) > item.indent) return item.depth + 1;
+    list.length = 0;
+    return headings.under;
+  };
   const flush = (): void => {
     const text = paragraph.join('\n').trim();
     paragraph = [];
-    if (text !== '') pieces.push({ depth: headings.under, content: text });
+    if (text !== '') pieces.push({ depth: paragraphDepth, content: text });
   };
 
   for (let at = 0; at < lines.length; at += 1) {
@@ -140,22 +143,26 @@ export function parseMarkdownDocument(source: string): ParsedDocument {
     const fence = FENCE.exec(line);
     if (fence !== null) {
       flush();
+      const depth = depthFor(line);
       const mark = fence[1] ?? '```';
       const held = [line];
-      at += 1;
-      while (at < lines.length) {
+      while (at + 1 < lines.length) {
+        at += 1;
         const next = lines[at] ?? '';
         held.push(next);
-        at += 1;
-        if (next.trimStart().startsWith(mark)) break;
+        const closing = next.trim();
+        if (closing.length >= mark.length && [...closing].every((one) => one === mark[0])) break;
       }
-      pieces.push({ depth: headings.under, content: held.join('\n') });
+      pieces.push({ depth, content: held.join('\n') });
+      separated = true;
       continue;
     }
 
     const heading = HEADING.exec(line);
     if (heading !== null) {
       flush();
+      list.length = 0;
+      separated = true;
       const level = (heading[1] ?? '#').length;
       const text = (heading[2] ?? '').trim();
       if (!seenAnything && level === 1 && title === null && text !== '') {
@@ -172,20 +179,29 @@ export function parseMarkdownDocument(source: string): ParsedDocument {
     if (bullet !== null) {
       flush();
       seenAnything = true;
-      pieces.push({
-        depth: headings.under + listLevel(bullet[1] ?? ''),
-        content: (bullet[2] ?? '').trim(),
-      });
+      const indent = indentOf(line);
+      while (list.length > 0 && list.at(-1)!.indent >= indent) list.pop();
+      const depth = headings.under + list.length;
+      list.push({ indent, depth, index: pieces.length });
+      pieces.push({ depth, content: (bullet[2] ?? '').trim() });
+      separated = false;
       continue;
     }
 
     if (line.trim() === '') {
       flush();
+      separated = true;
       continue;
     }
 
     seenAnything = true;
-    paragraph.push(line);
+    const item = list.at(-1);
+    if (!separated && paragraph.length === 0 && item !== undefined && indentOf(line) > item.indent) {
+      pieces[item.index]!.content += `\n${line.trimStart()}`;
+      continue;
+    }
+    if (paragraph.length === 0) paragraphDepth = depthFor(line);
+    paragraph.push(line.trimStart());
   }
   flush();
 

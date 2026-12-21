@@ -13,6 +13,14 @@ su historia nunca constituyó. Una biblioteca nueva recibe además el *starter*
 ontológico gobernado de la distribución: 36 propiedades, 16 objetos y 13
 relaciones iniciales, editables desde sus páginas rectoras.
 
+La memoria inicial incluye completas las páginas canónicas **VERA — Manual**,
+**VERA — Argumentos** y **VERA — Queries**, además de los principios, el
+gobierno, la práctica de escritura de la bibliotecaria y **VERA:
+Incrustaciones**. El snapshot se genera desde el corpus canónico: no existe una
+edición abreviada escrita para el instalador. Los proveedores remotos incluidos
+—YouTube, Vimeo, SoundCloud, X y Google Maps— llegan gobernados y utilizables;
+los servidores personales de la biblioteca fuente quedan fuera.
+
 Desktop también puede custodiar la clave del runtime embebido de la
 bibliotecaria. La guarda cifrada mediante `safeStorage`, fuera de SQLite y del
 grafo. El renderer sólo puede reemplazarla, retirarla o consultar si existe;
@@ -202,6 +210,9 @@ que se revisen con frecuencia las notas de versión.
 Antes del tag:
 
 ```sh
+python3 scripts/export-canonical-distribution.py \
+  "$VERA_CANONICAL_DB" packages/server/src/canonical-distribution.ts
+git diff --exit-code -- packages/server/src/canonical-distribution.ts
 npm ci
 npm run spec
 npm test -- --test-concurrency=1

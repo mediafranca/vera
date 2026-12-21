@@ -13749,6 +13749,12 @@ html[data-working-slow='true']::after {
   color: var(--accent);
 }
 
+.reconcile-foot .reconcile-all-local {
+  margin-right: auto;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .reconcile-done:disabled {
   opacity: 0.5;
   cursor: default;

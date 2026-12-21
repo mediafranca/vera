@@ -101,6 +101,32 @@ contract DesktopLibraryConstitution {
         -- names the library profile, owner librarian and effective outcome of
         -- each optional capability. It links to the pages where those settings
         -- can later be inspected or changed, without copying secrets.
+
+    @invariant CanonicalManualsAreDistributedWhole
+        -- A new Desktop library receives the same versioned manual pages that
+        -- Vera publishes from its canonical corpus: Manual, Argumentos and
+        -- Queries. The installer never maintains shorter handwritten editions.
+        -- The committed snapshot is generated from those pages, carries one
+        -- digest and is updated as a unit before a release.
+
+    @invariant GovernedCapabilitiesArriveUsable
+        -- Code and governance ship together. In particular, the canonical
+        -- Incrustaciones page declares the built-in remote providers, so pasting
+        -- a YouTube URL and requesting its transcript are not silently disabled
+        -- in a clean installation. Personal hosts from the source library are
+        -- not inherited by another person's library.
+
+    @invariant CanonicalPagesRemainExplicitAndEditable
+        -- The complete manuals, embedding governance, principles, government
+        -- and native-writing practice are visibly marked as canonical pages of
+        -- the distribution. The smaller set that actually constitutes the owner
+        -- librarian remains explicit too; manuals are not silently injected into
+        -- every runtime prompt. All are editable pages rather than hidden prose.
+
+    @invariant DistributionUpdatesPreserveHumanManualEdits
+        -- A later release may replace an untouched distribution snapshot with a
+        -- newer canonical one. If a person has edited that page, the migration
+        -- preserves the local page instead of overwriting human authorship.
 }
 
 ------------------------------------------------------------

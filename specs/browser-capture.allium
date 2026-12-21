@@ -21,6 +21,8 @@ use "./core.allium" as core
 
 external entity CapturaWeb {
     fuente: String
+    titulo_destino: String
+    tipo: TipoDeCapturaWeb
     contenido: String
     identificador_de_idempotencia: String
     capturada_en: Timestamp
@@ -43,6 +45,7 @@ external entity ReferenciaWeb {
 }
 
 enum ClaseDeReferenciaWeb { pagina_web | articulo_academico }
+enum TipoDeCapturaWeb { seleccion | articulo }
 
 ------------------------------------------------------------
 -- Contracts
@@ -71,8 +74,15 @@ contract DepositoDelegadoDeCapturas {
 
     @invariant LaClasificacionLaDecideLaPersona
         -- Antes de guardar, la persona puede elegir un tipo declarado y
-        -- escribir conceptos. Vera valida el tipo contra VERA: Objetos y
-        -- asienta ambas propiedades en la misma referencia capturada.
+        -- escribir conceptos separados por comas y editar el título de una
+        -- página nueva. Referencia es el tipo inicial; Web, Libro y Repositorio
+        -- completan el vocabulario básico de captura. VERA: Objetos lo amplía.
+        -- El selector sólo ofrece tipos admitidos por esta puerta. Las etiquetas
+        -- se normalizan sin duplicados y se suman a los conceptos existentes.
+        -- El título revisado nunca cambia DOI, URL o procedencia y no renombra
+        -- una página que ya existe. El título original de la fuente queda dentro
+        -- del subárbol de procedencia. El tipo elegido al crear la página tampoco
+        -- vuelve al valor inicial por una captura posterior.
 
     @invariant LaRutaLocalNoSaleAInternet
         -- Si Vera Clip y Vera Desktop comparten equipo, la captura se entrega
@@ -85,8 +95,32 @@ contract DepositoDelegadoDeCapturas {
 
     @invariant LaCapturaNoEsUnaEntradaDeBitacora
         -- DOI o URL canónica identifican una Referencia del corpus. La página
-        -- completa mantiene su cuerpo allí y una selección añade un fragmento
-        -- citable a la misma Referencia.
+        -- completa y las selecciones añaden aportes citables a esa misma página.
+
+    @invariant CadaCapturaEsUnAppend
+        -- Cada gesto nuevo añade un subárbol propio y fechado, incluso si otra
+        -- captura tiene la misma URL o contenido. Un artículo incluye el cuerpo
+        -- legible completo; una selección incluye sólo el fragmento escogido.
+        -- Ninguno reemplaza capturas anteriores ni las ediciones de la persona.
+        -- Un reintento conserva página y bloque aunque el cliente cambie por error
+        -- la clase de captura al repetir la misma clave idempotente.
+
+    @invariant LaFechaEsDelGestoYNoDeLaPagina
+        -- Cada subárbol y sus descendientes conservan URL, clase de captura y
+        -- fecha originales, incluso después de anexar otro aporte o editarlo.
+        -- La fecha de última consulta de la página no sustituye esa procedencia.
+
+    @invariant ElContenidoSeMaterializaComoArbol
+        -- La puerta comparte el lector de documentos: separa encabezados,
+        -- párrafos y elementos de lista y materializa su anidación en bloques.
+        -- Código y tablas permanecen enteros. El orden y la profundidad salen
+        -- de marcas explícitas; nunca de inferencia semántica o tipográfica.
+        -- La captura se valida completa antes de escribir y se aplica atómicamente.
+
+    @invariant UnaCapturaExcesivaNoDejaUnaPaginaParcial
+        -- Si la lectura supera config.maximo_bloques_de_contenido_por_captura,
+        -- se rechaza el gesto completo sin escribir página, propiedades ni
+        -- bloques. Clip muestra el motivo para escoger una sección menor.
 
     @invariant ElRegistroMuestraElGesto
         -- Las operaciones necesarias para crear página, propiedades y cuerpo
@@ -116,6 +150,14 @@ entity ClienteDeCaptura {
         active -> revoked
         terminal: revoked
     }
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    maximo_bloques_de_contenido_por_captura: Integer = 500
 }
 
 ------------------------------------------------------------

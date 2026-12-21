@@ -1361,7 +1361,7 @@ describe('POST /captures', () => {
     };
     assert.equal(response.status, 200, JSON.stringify(schema));
     assert.equal(schema.defaultType, 'Referencia');
-    assert.ok(schema.types.includes('Referencia'));
+    for (const type of ['Referencia', 'Web', 'Libro', 'Repositorio']) assert.ok(schema.types.includes(type));
     assert.ok(schema.types.includes('Organización'));
     assert.deepEqual(schema.properties, { kind: 'tipo', concepts: 'concepto' });
     assert.equal('pages' in schema, false, 'capture no abre títulos del corpus');
@@ -1483,6 +1483,82 @@ describe('POST /captures', () => {
     assert.match(captured[0]?.originId ?? '', /^capture:/);
     assert.equal(captured[0]?.summary, 'capturó «Una organización capturada» con Vera Clip');
   });
+
+  it('anexa artículos y selecciones de una URL sin reemplazar ediciones ni fechas anteriores', async () => {
+    const url = 'https://append.example/article';
+    const sendCapture = async (key: string, kind: string, content: string, capturedAt: string, title: string, concepts: string[], type = 'Referencia') => {
+      const response = await fetch(`${base}/captures`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${captureSecret}`, 'x-vera-client': 'vera-clip' },
+        body: JSON.stringify({ kind, title, url, content, capturedAt, idempotencyKey: key,
+          source: { title: 'Título original detectado' }, classification: { type, concepts } }),
+      });
+      const json = await response.json() as { page: string; block: string; status: string };
+      assert.ok(response.ok, JSON.stringify(json));
+      return json;
+    };
+    const first = await sendCapture('append-first', 'article', 'Primer párrafo.\n\nSegundo párrafo.', '2026-12-20T10:00:00Z', 'Título elegido', ['uno'], 'Web');
+    type CapturedPage = { title: string; blocks: { stableId: string; parent: string | null; position: number; content: string }[]; properties: { key: string; value: string }[] };
+    const original = await get(`/pages/${encodeURIComponent(first.page)}`) as CapturedPage;
+    const paragraph = original.blocks.find((block) => block.content === 'Primer párrafo.')!;
+    assert.ok(paragraph);
+    await write({ kind: 'edit_block', block: paragraph.stableId, content: 'Mi edición posterior.' });
+    const selection = await sendCapture('append-selection', 'selection', 'Otra sección.', '2026-12-20T11:00:00Z', 'No renombrar', ['DOS', 'UNO']);
+    const repeated = await sendCapture('append-selection', 'selection', 'Otra sección.', '2026-12-20T11:00:00Z', 'No renombrar', ['DOS', 'UNO']);
+    const crossKindRetry = await sendCapture('append-first', 'selection', 'No importa.', '2026-12-20T10:00:00Z', 'Tampoco renombrar', []);
+    const secondArticle = await sendCapture('append-second-article', 'article', 'Una versión posterior.', '2026-12-20T12:00:00Z', 'Otro título', []);
+    assert.equal(selection.page, first.page);
+    assert.equal(secondArticle.page, first.page);
+    assert.notEqual(secondArticle.block, first.block);
+    assert.equal(repeated.block, selection.block);
+    assert.equal(repeated.status, 'duplicate');
+    assert.equal(crossKindRetry.block, first.block);
+    assert.equal(crossKindRetry.status, 'duplicate');
+    const page = await get(`/pages/${encodeURIComponent(first.page)}`) as CapturedPage;
+    assert.equal(page.title, 'Título elegido');
+    assert.equal(page.blocks.filter((block) => block.parent === null).length, 3);
+    assert.equal(page.blocks.filter((block) => block.content === 'Otra sección.').length, 1);
+    assert.ok(page.blocks.some((block) => block.content === 'Mi edición posterior.'));
+    assert.ok(page.blocks.some((block) => block.content === 'Segundo párrafo.'));
+    assert.ok(page.blocks.some((block) => block.content === 'Título original: Título original detectado'));
+    assert.ok(page.properties.some((one) => one.key === 'tipo' && one.value === 'Web'));
+    assert.ok(page.properties.some((one) => one.key === 'concepto' && one.value === 'uno, DOS'));
+    for (const block of [first.block, paragraph.stableId]) {
+      const history = await get(`/blocks/${encodeURIComponent(block)}/history`) as { origin: { capturedAt: string; source: string; sourceKind: string } };
+      assert.deepEqual(history.origin, { kind: 'capture', route: 'Vera Clip', source: url, sourceKind: 'article', capturedAt: '2026-12-20T10:00:00.000Z' });
+    }
+  });
+
+  it('materializa párrafos y listas anidadas sin aplanarlos dentro de un bloque', async () => {
+    const response = await fetch(`${base}/captures`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${captureSecret}`, 'x-vera-client': 'vera-clip' },
+      body: JSON.stringify({ kind: 'article', title: 'Árbol', url: 'https://outline.example',
+        content: '# Sección\n\nUno.\n\nDos.\n\n- padre\n    - hijo\n        - nieto\n- hermano',
+        capturedAt: '2026-12-20T12:00:00Z', idempotencyKey: 'structured-capture' }),
+    });
+    const accepted = await response.json() as { page: string; block: string };
+    assert.equal(response.status, 202, JSON.stringify(accepted));
+    const page = await get(`/pages/${encodeURIComponent(accepted.page)}`) as { blocks: { stableId: string; parent: string | null; content: string }[] };
+    const block = (content: string) => page.blocks.find((one) => one.content === content)!;
+    assert.equal(block('# Sección').parent, accepted.block);
+    assert.equal(block('Uno.').parent, block('# Sección').stableId);
+    assert.equal(block('Dos.').parent, block('# Sección').stableId);
+    assert.equal(block('hijo').parent, block('padre').stableId);
+    assert.equal(block('nieto').parent, block('hijo').stableId);
+    assert.equal(block('hermano').parent, block('padre').parent);
+  });
+
+  it('rechaza una captura de más de 500 bloques sin crear una página parcial', async () => {
+    const response = await fetch(`${base}/captures`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${captureSecret}`, 'x-vera-client': 'vera-clip' },
+      body: JSON.stringify({ kind: 'article', title: 'Captura excesiva', url: 'https://too-many.example',
+        content: Array.from({ length: 501 }, (_, index) => `Párrafo ${index}`).join('\n\n'),
+        capturedAt: '2026-12-20T12:00:00Z', idempotencyKey: 'too-many-blocks' }),
+    });
+    assert.equal(response.status, 413);
+    const pages = await get('/pages') as { title: string }[];
+    assert.ok(!pages.some((page) => page.title === 'Captura excesiva'));
+  });
+
 });
 
 describe('GET /activity', () => {

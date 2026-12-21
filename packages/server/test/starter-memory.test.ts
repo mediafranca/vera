@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -17,8 +18,19 @@ import {
   STARTER_PROPERTY_DEFINITIONS,
   STARTER_RELATION_DEFINITIONS,
 } from '../src/starter-governance.ts';
+import {
+  CANONICAL_DISTRIBUTION_PAGES,
+  CANONICAL_DISTRIBUTION_SHA256,
+} from '../src/canonical-distribution.ts';
 
 describe('memoria inicial distribuida', () => {
+  it('conserva íntegro el snapshot generado desde las páginas canónicas', () => {
+    assert.equal(
+      createHash('sha256').update(JSON.stringify(CANONICAL_DISTRIBUTION_PAGES)).digest('hex'),
+      CANONICAL_DISTRIBUTION_SHA256,
+    );
+  });
+
   it('crea una memoria útil, atribuida e idempotente', () => {
     const databasePath = join(mkdtempSync(join(tmpdir(), 'vera-starter-')), 'vera.sqlite');
     const owner = { id: 'participant:nueva', name: 'Persona Nueva' };
@@ -37,10 +49,11 @@ describe('memoria inicial distribuida', () => {
       },
     });
     assert.equal(first.version, STARTER_MEMORY_VERSION);
-    assert.equal(first.applied, STARTER_CHANGES.length + 5 + 6 + 12);
+    assert.ok(first.applied > STARTER_CHANGES.length,
+      'la distribución incluye las páginas canónicas completas además de la semilla mínima');
     assert.equal(first.duplicates, 0);
-    assert.equal(first.pages, 18);
-    assert.ok(first.blocks > 90);
+    assert.equal(first.pages, 21);
+    assert.ok(first.blocks > 590);
 
     const store = openStore({ path: databasePath, graphName: 'mind' });
     const graph = loadGraph(store, 'mind');
@@ -84,15 +97,18 @@ describe('memoria inicial distribuida', () => {
         '2026-11-05',
         'Vera',
         'VERA — Acceder desde tus otros dispositivos',
+        'VERA — Argumentos',
         'VERA — Conectar una inteligencia artificial',
         'VERA — Manual',
         'VERA — Página de ejemplo',
         'VERA — Primeros pasos',
         'VERA — Principios',
+        'VERA — Queries',
         'VERA — Teclado y atajos',
         'VERA: Conexiones',
         'VERA: Diagnóstico',
         'VERA: Gobierno',
+        'VERA: Incrustaciones',
         'VERA: Objetos',
         'VERA: Propiedades',
         'VERA: Relaciones',
@@ -122,6 +138,28 @@ describe('memoria inicial distribuida', () => {
     const constitutive = store.db.prepare(`SELECT role FROM agent_constitution_pages
       WHERE agent_id=? AND page_id=? AND status='active'`).get(librarian.agent_id, writing.id) as any;
     assert.equal(constitutive.role, 'practice');
+    for (const snapshot of CANONICAL_DISTRIBUTION_PAGES) {
+      const canonical = graph.pageTitled(snapshot.title);
+      assert.ok(canonical, `falta la página canónica ${snapshot.title}`);
+      assert.equal(graph.blocksOf(canonical.id).length, snapshot.blocks.length,
+        `${snapshot.title} debe llegar completa, no como resumen del instalador`);
+      assert.ok(graph.propertiesOf(canonical.id).some((property) =>
+        property.key === 'distribución' && property.value === 'canónica'),
+      `${snapshot.title} debe quedar marcada como página canónica de la distribución`);
+    }
+    const manual = graph.pageTitled('VERA — Manual');
+    assert.ok(manual);
+    assert.equal(graph.blocksOf(manual.id).length, 217);
+    const embeddings = graph.pageTitled('VERA: Incrustaciones');
+    assert.ok(embeddings);
+    const embedHosts = graph.blocksOf(embeddings.id).flatMap((block) =>
+      graph.propertiesOf(block.stableId)
+        .filter((property) => property.key === 'servidor')
+        .map((property) => property.value));
+    assert.ok(embedHosts.includes('youtube-nocookie.com'));
+    assert.ok(embedHosts.includes('player.vimeo.com'));
+    assert.ok(!embedHosts.includes('herbertspencer.net'),
+      'una instalación nueva no hereda autorizaciones personales de la biblioteca fuente');
     const connections = graph.pages().find((page) => page.title === 'VERA: Conexiones');
     assert.ok(connections);
     assert.ok(graph.propertiesOf(connections.id).some((property) =>
@@ -184,7 +222,8 @@ describe('memoria inicial distribuida', () => {
     const authored = graph.operations().filter((operation) =>
       operation.originId.startsWith('starter-memory:v')
     );
-    assert.equal(authored.length, STARTER_CHANGES.length);
+    assert.ok(authored.length > STARTER_CHANGES.length,
+      'las páginas canónicas conservan operaciones de distribución propias');
     assert.ok(authored.every((operation) => operation.submission.submittedBy === DISTRIBUTION_PARTICIPANT));
     assert.ok(authored.every((operation) => operation.submission.channel === 'agent_generation'));
     const personality = graph.pageTitled('Agente de biblioteca');
@@ -233,6 +272,36 @@ describe('memoria inicial distribuida', () => {
       }),
       /ya pertenece a participant:primera/,
     );
+  });
+
+  it('conserva un manual intervenido por su dueña al actualizar la distribución', () => {
+    const databasePath = join(mkdtempSync(join(tmpdir(), 'vera-starter-manual-edit-')), 'vera.sqlite');
+    const owner = { id: 'participant:editora', name: 'Editora' };
+    initializeStarterMemory({ databasePath, owner });
+    const store = openStore({ path: databasePath, graphName: 'mind' });
+    const graph = loadGraph(store, 'mind');
+    const manual = graph.pageTitled('VERA — Manual');
+    assert.ok(manual);
+    const firstBlock = graph.blocksOf(manual.id).find((block) => block.parent === null);
+    assert.ok(firstBlock);
+    const edited = graph.submitOperation({
+      originId: 'human:manual-edit', participant: owner.id, channel: 'typed_text',
+      change: { kind: 'edit_block', block: firstBlock.stableId, content: '# Mi manual de Vera' },
+    });
+    assert.equal(edited.status, 'applied');
+    if (edited.status === 'applied') recordOperation(store, graph, edited.operation);
+    store.close();
+
+    initializeStarterMemory({ databasePath });
+    const reopened = openStore({ path: databasePath, graphName: 'mind' });
+    const upgraded = loadGraph(reopened, 'mind');
+    const preserved = upgraded.pageTitled('VERA — Manual');
+    assert.ok(preserved);
+    assert.ok(upgraded.blocksOf(preserved.id).some((block) => block.content === '# Mi manual de Vera'));
+    assert.ok(upgraded.propertiesOf(preserved.id).some((property) =>
+      property.key === 'distribución' && property.value === 'canónica'),
+    'la procedencia canónica se marca sin reemplazar el contenido intervenido');
+    reopened.close();
   });
 
   it('actualiza una biblioteca histórica sin volver a sembrar su portada', () => {
