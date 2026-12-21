@@ -543,23 +543,32 @@ surface NotebookPage {
 -- Open Questions
 ------------------------------------------------------------
 
--- Ningún bloque corre sin sus entradas. Queda decidir qué hace Play cuando
--- faltan. Una respuesta lo deshabilita y dice qué falta. La otra ejecuta
--- primero, en orden, los bloques anteriores que no tienen salida o quedaron
--- desactualizados, luego el bloque y luego los que dependen de él. La segunda
--- hace válido un Play en cualquier punto de la cadena y es la recomendada.
-open question "Cuando a un bloque le falta una entrada, ¿Play queda deshabilitado hasta ejecutar el anterior, o ejecuta primero lo que falta aguas arriba?"
+-- Decidido por Herbert Spencer el 2026-12-20, con sus palabras entre comillas.
+--
+-- Cuando falta una entrada: «muestra el problema al usuario y ofrece ejecutar
+-- lo que falta (autofix)». Play no corre a ciegas ni queda mudo: el bloque dice
+-- qué falta y ofrece un gesto que ejecuta primero lo anterior y luego a él.
+-- Implementado para los procesos de navegador (fase 2).
+--
+-- Cuando la cadena llega a un proceso que ejecuta el servidor: «antes de
+-- ejecutarlo pone un play "en el servidor" y el usuario lo ejecuta de un
+-- viaje». Lectura de quien implementa, por confirmar en la fase 4: la cadena
+-- se detiene ante ese bloque, que muestra su propio Play rotulado como del
+-- servidor, y un solo gesto lo ejecuta entero; nada gasta sin ese gesto. No
+-- está implementado: hoy un proceso del servidor no entra en la cadena y el
+-- bloque que depende de él lo dice.
+--
+-- Al mover un control: «se actualizan automáticamente, como en observable».
+-- Los procesos de navegador que dependen del control se vuelven a ejecutar
+-- solos. Implementado (fase 2); qué pasa cuando esa cadena alcanza un bloque
+-- que gasta lo responde la decisión anterior.
 
--- Hoy la salida de un proceso espera su Aceptar antes de alimentar al
--- siguiente (@invariant AcceptedOutputsCanBecomeInputs). Si la cadena avanza
--- con un solo Play, tiene que avanzar sobre salidas provisionales.
-open question "¿La cadena avanza sobre salidas todavía provisionales y un solo Aceptar vale para toda la corrida, o cada proceso sigue pidiendo su propio Aceptar y la cadena se detiene en él?"
-
--- Un control también cambia una entrada. Si su cambio desencadena la cadena y
--- la cadena llega a un proceso, cada movimiento del control cuesta una
--- inferencia.
-open question "Al mover un control, ¿se ejecutan solas las celdas de cálculo que dependen de él y la cadena se detiene ante el primer bloque que gasta, o un control sólo marca como desactualizado y nada corre sin Play?"
-
+-- Rumbo decidido por Herbert Spencer el 2026-12-20: «Todo es código». Pedir
+-- algo a un modelo será una función más dentro del código del proceso, y no
+-- una segunda fuente. Obliga a revisar en la fase 4 cómo se anuncia el gasto
+-- (@invariant TheCostIsAnnouncedBeforeItIsSpent) y dónde queda el Aceptar
+-- (@invariant AcceptedOutputsCanBecomeInputs). La pregunta que sigue queda
+-- abierta dentro de ese rumbo.
 -- Un proceso puede pedir su trabajo de tres maneras: a una conexión gobernada
 -- con su secreto, al modelo de la instalación, o publicando una solicitud que
 -- un agente externo reclama y resuelve con sus propias credenciales. La tercera

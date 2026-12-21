@@ -125,7 +125,7 @@ decisión de «un Play por bloque» dejó fuera por ahora.
 | --- | --- | --- | --- |
 | 0 | Spec y núcleo puro del grafo | Este documento | Hecho |
 | 1 | Celda JS aislada, editor de código, mostrar y ocultar | Un gráfico | Hecho, con lo que se anota abajo |
-| 2 | Espacio común, valores entre celdas, controles, estados y Play | Un control que mueve un gráfico | Pendiente |
+| 2 | Espacio común, valores entre celdas, controles, estados y Play | Un control que mueve un gráfico | Hecho, con lo que se anota abajo |
 | 3 | Fuentes: archivos propios y direcciones gobernadas, tabla | Un CSV propio y una API pública | Pendiente |
 | 4 | Cadena mixta con `/proceso`, ejecutor uniforme | PICTOS con un solo Play | Pendiente |
 | 5 | Otros lenguajes: SQL y Python en el recinto; nativos como proceso | Una consulta sobre una hoja de cálculo | Pendiente |
@@ -184,19 +184,53 @@ Queda fuera de este corte, a sabiendas:
 Las fases 1 a 4 cubren los cuatro usos. Cada una termina en una página de Vera
 que la demuestra.
 
+### Qué entrega la fase 2 y qué deja
+
+Entrega:
+
+- **Valores con nombre.** La plantilla del proceso gana una línea `nombre:`.
+  Lo que el programa devuelve con `return` llega a los demás procesos de la
+  página como una variable con ese nombre, y a `entrada` del proceso que lo
+  declara como antecesor. El orden lo deciden las dependencias, no la posición.
+- **Play en cadena.** Un Play ejecuta el proceso y los que dependen de él, y el
+  botón dice antes cuántos son. Si falta algo anterior, el bloque dice qué
+  falta y ofrece «Ejecutar lo que falta y este».
+- **Parámetros.** `/parámetro` crea un control con nombre (deslizador, número,
+  texto o casilla, según su fuente). Al moverlo, los procesos que lo usan se
+  vuelven a ejecutar solos; al soltarlo, el valor queda guardado en la fuente.
+- **Espacio común.** Nace solo, como bloque visible, con el primer proceso o
+  parámetro de la página. Los parámetros viven bajo él.
+
+Deja, a propósito:
+
+- **Los valores viven en memoria.** Al recargar hay que ejecutar otra vez; la
+  vista guardada es de la fase 6.
+- **Qué usa un proceso se detecta por su nombre escrito en el código**, sin
+  analizarlo: un nombre que nadie entrega no se anuncia antes y falla al
+  ejecutar con el error del propio lenguaje.
+- **El control y sus límites se editan en la fuente del parámetro**; no hay
+  formulario para elegir tipo, mínimo, máximo ni paso.
+- **No hay definiciones compartidas** en el espacio común (funciones o
+  constantes como fuente): sólo parámetros.
+- **Un proceso que ejecuta el servidor no entra en la cadena.** El bloque que
+  depende de él lo dice. Es la fase 4.
+- **Un resultado calculado fuera de pantalla puede quedar con más alto del
+  necesario** hasta volver a ejecutarlo.
+
 ## 6. Lo que bloquea cada fase
 
-Las ocho preguntas abiertas de la spec no pesan igual. Tres deciden cómo se
-comporta Play y conviene responderlas antes de la fase 2:
+Las tres preguntas que decidían cómo se comporta Play las respondió Herbert
+Spencer el 2026-12-20; quedaron registradas en la spec con sus palabras:
 
-1. Cuando falta una entrada, ¿Play queda deshabilitado o ejecuta primero lo que
-   falta? `playPlan` implementa ambas respuestas tras un parámetro sin valor por
-   omisión, de modo que la decisión no exige reescribir nada.
-2. ¿La cadena avanza sobre salidas provisionales con un solo Aceptar, o se
-   detiene en cada proceso? Hoy rige `AcceptedOutputsCanBecomeInputs`, que
-   detiene la cadena.
-3. ¿Un control ejecuta solas las celdas de cálculo que dependen de él, o sólo
-   marca?
+1. Cuando falta una entrada, el bloque muestra el problema y ofrece ejecutar lo
+   que falta. Hecho en la fase 2.
+2. Ante un proceso del servidor, la cadena pone un Play «en el servidor» y se
+   ejecuta de un viaje. Es de la fase 4, y la lectura exacta está por confirmar.
+3. Un control actualiza solos los procesos que dependen de él. Hecho en la
+   fase 2.
+
+Además fijó el rumbo de la fase 4: todo proceso es código, y pedir algo a un
+modelo será una función dentro de él.
 
 Las demás pueden esperar a su fase: ejecutor uniforme y espera de un agente
 (fase 4), conexiones declaradas en el espacio común y cupo (fase 4), salidas
