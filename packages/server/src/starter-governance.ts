@@ -86,6 +86,7 @@ export const STARTER_PROPERTY_DEFINITIONS: readonly StarterPropertyDefinition[] 
   { id: 'accessed', name: 'consultado', labels: { es: 'consultado', en: 'accessed' }, field: 'texto', says: 'instante ISO 8601 en que se consultó la fuente web' },
   { id: 'keyword', name: 'palabra clave', labels: { es: 'palabra clave', en: 'keyword' }, field: 'texto', many: true, says: 'término descriptivo declarado por la fuente' },
   { id: 'summary', name: 'resumen', labels: { es: 'resumen', en: 'summary' }, field: 'texto', input: 'textarea', says: 'síntesis bibliográfica declarada por la fuente' },
+  { id: 'distribution', name: 'distribución', labels: { es: 'distribución', en: 'distribution' }, field: 'una de', values: ['canónica'], says: 'si la página pertenece al conjunto canónico que Vera distribuye completo' },
   { id: 'presence', name: 'presencia', labels: { es: 'presencia', en: 'presence' }, field: 'una de', values: ['en Zotero', 'huérfana'], says: 'si el ítem continúa presente en el servicio de origen' },
   { id: 'service', name: 'servicio', labels: { es: 'servicio', en: 'service' }, field: 'una de', says: 'con qué servicio externo habla una página de servicio' },
   { id: 'library', name: 'biblioteca', labels: { es: 'biblioteca', en: 'library' }, field: 'texto', says: 'con qué biblioteca o cuenta de ese servicio' },
