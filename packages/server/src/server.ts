@@ -4319,7 +4319,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const content = typeof body.content === 'string' ? body.content.trim() : '';
       const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '';
       const capturedAt = typeof body.capturedAt === 'string' ? Date.parse(body.capturedAt) : Number.NaN;
-      if (kind === null || title === '' || content === '' || idempotencyKey === '' || !Number.isFinite(capturedAt)) {
+      if (kind === null || title === '' || title.length > 4_096 || content === '' || idempotencyKey === '' || !Number.isFinite(capturedAt)) {
         send(response, 422, { error: 'la captura necesita kind, title, content, capturedAt e idempotencyKey válidos' });
         return;
       }
@@ -4378,17 +4378,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const prior = graph.operations().find((operation) => operation.originId === `${origin}:receipt`);
       if (prior !== undefined) {
         const page = pageTouchedBy(prior.submission.change, prior.subjectId, (block) => graph.block(block)?.page);
-        const block = graph.block(blockId) !== undefined || kind === 'selection'
-          ? blockId : `block:reference:${referenceFingerprint}:body`;
+        const originalBlock = graph.operations().find((operation) => [
+          `${origin}:content:0`, `${origin}:fragment`, `${origin}:body`,
+        ].includes(operation.originId))?.subjectId;
+        const block = originalBlock ?? (graph.block(blockId) !== undefined || kind === 'selection'
+          ? blockId : `block:reference:${referenceFingerprint}:body`);
         send(response, 200, { status: 'duplicate', page, block, reference: { kind: reference.kind, identity: reference.identity } });
         return;
       }
 
+      const captureTypes = new Set(captureTypeNames().map(titleKey));
       const sameReference = graph.pages().find((page) => {
         const properties = graph.propertiesOf(page.id);
         if (properties.some((one) => titleKey(one.key) === titleKey('clip') && one.value === reference.identity)) return true;
         const isReference = properties.some((one) =>
-          titleKey(one.key) === titleKey(propertyNames().kind) && titleKey(one.value) === titleKey('Referencia'));
+          titleKey(one.key) === titleKey(propertyNames().kind) && captureTypes.has(titleKey(one.value)));
         if (!isReference) return false;
         if (reference.doi !== null && properties.some((one) =>
           titleKey(one.key) === titleKey('doi') && one.value.trim().toLocaleLowerCase() === reference.doi!.toLocaleLowerCase())) return true;
@@ -4404,9 +4408,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const domain = new URL(reference.canonicalUrl).hostname.replace(/^www\./, '');
         const year = reference.publishedAt?.match(/\d{4}/)?.[0] ?? '';
         const suffix = [domain, year].filter(Boolean).join(', ');
-        const firstAlternative = suffix === '' ? `${reference.title} (web)` : `${reference.title} (${suffix})`;
-        const pageTitle = graph.pageTitled(reference.title) === undefined
-          ? reference.title
+        const firstAlternative = suffix === '' ? `${title} (web)` : `${title} (${suffix})`;
+        const pageTitle = graph.pageTitled(title) === undefined
+          ? title
           : graph.pageTitled(firstAlternative) === undefined
             ? firstAlternative
             : `${firstAlternative} · ${referenceFingerprint.slice(0, 8)}`;
@@ -4429,6 +4433,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       for (const [index, property] of properties.entries()) {
         const existing = currentProperties.find((one) => titleKey(one.key) === titleKey(property.key));
         const always = titleKey(property.key) === titleKey('consultado');
+        const classification = titleKey(property.key) === titleKey(names.kind);
+        if (existing !== undefined && classification) continue;
         if (existing !== undefined && !always && !fromClip && titleKey(property.key) !== titleKey(names.topic)) continue;
         if (existing?.value === property.value && !always) continue;
         changes.push({
@@ -4437,8 +4443,13 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         });
       }
 
+      const rawSource = body.source !== null && typeof body.source === 'object' && !Array.isArray(body.source)
+        ? body.source as Record<string, unknown> : {};
+      const sourceTitle = typeof rawSource.title === 'string' && rawSource.title.replace(/\s+/gu, ' ').trim() !== ''
+        ? rawSource.title.replace(/\s+/gu, ' ').trim().slice(0, 4_096)
+        : reference.title;
       const planned = clipContentChanges(graph, {
-        page: pageId, root: blockId, origin, content, kind, capturedAt: new Date(capturedAt).toISOString(), url: parsedUrl.toString(),
+        page: pageId, root: blockId, origin, content, kind, capturedAt: new Date(capturedAt).toISOString(), url: parsedUrl.toString(), sourceTitle,
       });
       if ('error' in planned) { send(response, planned.status, { error: planned.error }); return; }
       changes.push(...planned.changes);

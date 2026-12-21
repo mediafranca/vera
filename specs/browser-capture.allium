@@ -80,7 +80,9 @@ contract DepositoDelegadoDeCapturas {
         -- El selector sólo ofrece tipos admitidos por esta puerta. Las etiquetas
         -- se normalizan sin duplicados y se suman a los conceptos existentes.
         -- El título revisado nunca cambia DOI, URL o procedencia y no renombra
-        -- una página que ya existe.
+        -- una página que ya existe. El título original de la fuente queda dentro
+        -- del subárbol de procedencia. El tipo elegido al crear la página tampoco
+        -- vuelve al valor inicial por una captura posterior.
 
     @invariant LaRutaLocalNoSaleAInternet
         -- Si Vera Clip y Vera Desktop comparten equipo, la captura se entrega
@@ -100,6 +102,8 @@ contract DepositoDelegadoDeCapturas {
         -- captura tiene la misma URL o contenido. Un artículo incluye el cuerpo
         -- legible completo; una selección incluye sólo el fragmento escogido.
         -- Ninguno reemplaza capturas anteriores ni las ediciones de la persona.
+        -- Un reintento conserva página y bloque aunque el cliente cambie por error
+        -- la clase de captura al repetir la misma clave idempotente.
 
     @invariant LaFechaEsDelGestoYNoDeLaPagina
         -- Cada subárbol y sus descendientes conservan URL, clase de captura y

@@ -1486,17 +1486,17 @@ describe('POST /captures', () => {
 
   it('anexa artículos y selecciones de una URL sin reemplazar ediciones ni fechas anteriores', async () => {
     const url = 'https://append.example/article';
-    const sendCapture = async (key: string, kind: string, content: string, capturedAt: string, title: string, concepts: string[]) => {
+    const sendCapture = async (key: string, kind: string, content: string, capturedAt: string, title: string, concepts: string[], type = 'Referencia') => {
       const response = await fetch(`${base}/captures`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${captureSecret}`, 'x-vera-client': 'vera-clip' },
         body: JSON.stringify({ kind, title, url, content, capturedAt, idempotencyKey: key,
-          classification: { type: 'Referencia', concepts } }),
+          source: { title: 'Título original detectado' }, classification: { type, concepts } }),
       });
       const json = await response.json() as { page: string; block: string; status: string };
       assert.ok(response.ok, JSON.stringify(json));
       return json;
     };
-    const first = await sendCapture('append-first', 'article', 'Primer párrafo.\n\nSegundo párrafo.', '2026-12-20T10:00:00Z', 'Título elegido', ['uno']);
+    const first = await sendCapture('append-first', 'article', 'Primer párrafo.\n\nSegundo párrafo.', '2026-12-20T10:00:00Z', 'Título elegido', ['uno'], 'Web');
     type CapturedPage = { title: string; blocks: { stableId: string; parent: string | null; position: number; content: string }[]; properties: { key: string; value: string }[] };
     const original = await get(`/pages/${encodeURIComponent(first.page)}`) as CapturedPage;
     const paragraph = original.blocks.find((block) => block.content === 'Primer párrafo.')!;
@@ -1504,18 +1504,23 @@ describe('POST /captures', () => {
     await write({ kind: 'edit_block', block: paragraph.stableId, content: 'Mi edición posterior.' });
     const selection = await sendCapture('append-selection', 'selection', 'Otra sección.', '2026-12-20T11:00:00Z', 'No renombrar', ['DOS', 'UNO']);
     const repeated = await sendCapture('append-selection', 'selection', 'Otra sección.', '2026-12-20T11:00:00Z', 'No renombrar', ['DOS', 'UNO']);
+    const crossKindRetry = await sendCapture('append-first', 'selection', 'No importa.', '2026-12-20T10:00:00Z', 'Tampoco renombrar', []);
     const secondArticle = await sendCapture('append-second-article', 'article', 'Una versión posterior.', '2026-12-20T12:00:00Z', 'Otro título', []);
     assert.equal(selection.page, first.page);
     assert.equal(secondArticle.page, first.page);
     assert.notEqual(secondArticle.block, first.block);
     assert.equal(repeated.block, selection.block);
     assert.equal(repeated.status, 'duplicate');
+    assert.equal(crossKindRetry.block, first.block);
+    assert.equal(crossKindRetry.status, 'duplicate');
     const page = await get(`/pages/${encodeURIComponent(first.page)}`) as CapturedPage;
     assert.equal(page.title, 'Título elegido');
     assert.equal(page.blocks.filter((block) => block.parent === null).length, 3);
     assert.equal(page.blocks.filter((block) => block.content === 'Otra sección.').length, 1);
     assert.ok(page.blocks.some((block) => block.content === 'Mi edición posterior.'));
     assert.ok(page.blocks.some((block) => block.content === 'Segundo párrafo.'));
+    assert.ok(page.blocks.some((block) => block.content === 'Título original: Título original detectado'));
+    assert.ok(page.properties.some((one) => one.key === 'tipo' && one.value === 'Web'));
     assert.ok(page.properties.some((one) => one.key === 'concepto' && one.value === 'uno, DOS'));
     for (const block of [first.block, paragraph.stableId]) {
       const history = await get(`/blocks/${encodeURIComponent(block)}/history`) as { origin: { capturedAt: string; source: string; sourceKind: string } };
