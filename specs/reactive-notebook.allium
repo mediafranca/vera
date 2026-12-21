@@ -201,17 +201,32 @@ contract DataEntersThroughVera {
         -- Propuesto. Un archivo guardado en Vera —una tabla, un CSV, un JSON,
         -- una hoja de cálculo— se declara como fuente en el espacio común y las
         -- celdas lo piden por su nombre. El formato no cambia el gesto.
+        -- Fase 3 (2026-12-20): hecho para CSV, TSV, JSON y texto; la hoja de
+        -- cálculo queda fuera. Para eso Vera admite como adjunto un CSV, TSV o
+        -- JSON cuyos bytes son texto, que antes rechazaba. Por confirmar.
 
     @invariant RemoteSourcesAreGoverned
         -- Propuesto. Una dirección de Internet sólo es fuente si su servidor
         -- está declarado por el corpus, del mismo modo que una incrustación
         -- (@invariant OnlyFromAServerTheCorpusRegistered). Una dirección pegada
         -- no decide sola que Vera vaya a buscarla.
+        -- Fase 3 (2026-12-20): el servidor se declara en la misma página
+        -- rectora que las incrustaciones, pero en una lista aparte (propiedad
+        -- `fuente de datos`): dejar que un servidor se muestre dentro de una
+        -- página no autoriza a Vera a ir a buscarle datos, ni al revés. El dato
+        -- lo trae el servidor de Vera, sólo por https, sólo para quien
+        -- administra la instancia y con las defensas de la investigación
+        -- pública (sin red interna, redirecciones revalidadas, plazo y tope de
+        -- tamaño). La lista aparte es una decisión de autoridad tomada al
+        -- implementar: por confirmar.
 
     @invariant ARemoteDatumIsDatedWhenItArrives
         -- Propuesto. Lo traído de fuera se conserva con su origen y la fecha en
         -- que llegó. Un resultado que cita ese dato puede reproducirse aunque
         -- la dirección cambie o desaparezca.
+        -- Fase 3 (2026-12-20): la fuente dice de dónde y a qué hora llegó, pero
+        -- sólo mientras la página está abierta. Conservar el dato es de la
+        -- fase 6, junto con la vista guardada.
 
     @invariant NothingIsFetchedByOpeningThePage
         -- Decidido. Abrir una página no contacta ninguna fuente remota. Traer

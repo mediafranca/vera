@@ -126,7 +126,7 @@ decisión de «un Play por bloque» dejó fuera por ahora.
 | 0 | Spec y núcleo puro del grafo | Este documento | Hecho |
 | 1 | Celda JS aislada, editor de código, mostrar y ocultar | Un gráfico | Hecho, con lo que se anota abajo |
 | 2 | Espacio común, valores entre celdas, controles, estados y Play | Un control que mueve un gráfico | Hecho, con lo que se anota abajo |
-| 3 | Fuentes: archivos propios y direcciones gobernadas, tabla | Un CSV propio y una API pública | Pendiente |
+| 3 | Fuentes: archivos propios y direcciones gobernadas, tabla | Un CSV propio y una API pública | Hecho, con lo que se anota abajo |
 | 4 | Cadena mixta con `/proceso`, ejecutor uniforme | PICTOS con un solo Play | Pendiente |
 | 5 | Otros lenguajes: SQL y Python en el recinto; nativos como proceso | Una consulta sobre una hoja de cálculo | Pendiente |
 | 6 | Vista guardada en papel y publicación, exportación | Un cuaderno publicado | Pendiente |
@@ -216,6 +216,43 @@ Deja, a propósito:
   depende de él lo dice. Es la fase 4.
 - **Un resultado calculado fuera de pantalla puede quedar con más alto del
   necesario** hasta volver a ejecutarlo.
+
+### Qué entrega la fase 3 y qué deja
+
+Entrega:
+
+- **Fuentes.** `/fuente` convierte un bloque que tiene un archivo adjunto o una
+  dirección https en una fuente con nombre, bajo el espacio común. Los procesos
+  la usan por ese nombre. Declararla no trae nada: se trae con su Play o cuando
+  un proceso que la usa ofrece «Ejecutar lo que falta».
+- **Archivos propios.** Vera admite ahora como adjunto un CSV, TSV o JSON (sólo
+  si es texto). Un CSV llega al código como filas con sus columnas; los números
+  llegan como números.
+- **Direcciones gobernadas.** Una dirección de fuera sólo se trae si su servidor
+  está en «Fuentes de datos» de la página «VERA: Incrustaciones». La trae el
+  servidor de Vera, no el recinto, que sigue sin red.
+- **Tabla.** `tabla(filas)` dibuja filas como tabla dentro del resultado, con
+  un tope de filas a la vista.
+
+Decisiones tomadas al implementar, por confirmar:
+
+- **Lista aparte para datos.** Autorizar un servidor para incrustarse no lo
+  autoriza como fuente de datos, ni al revés. Es más estricto que reutilizar la
+  lista de incrustaciones.
+- **Vera acepta archivos de datos.** Antes sólo aceptaba imágenes, audios y PDF.
+- **Sólo quien administra la instancia trae fuentes remotas.**
+
+Deja, a propósito:
+
+- **El dato no se guarda.** Origen y hora se muestran mientras la página está
+  abierta; al recargar hay que traerlo otra vez. Guardarlo es de la fase 6.
+- **Sin hojas de cálculo** (xlsx, ods): sólo CSV, TSV, JSON y texto.
+- **Tope de 750 kB por fuente remota**, el mismo de la investigación pública.
+- **Sin cabeceras ni claves**: sólo direcciones públicas que responden a un GET.
+- **Nombre, origen y formato se editan en la fuente del bloque**; no hay
+  formulario.
+- **El tamaño de una tabla grande entre procesos no se midió** (riesgo anotado
+  en la sección 7).
 
 ## 6. Lo que bloquea cada fase
 
