@@ -13,8 +13,9 @@ import {
   STARTER_PROPERTY_DEFINITIONS,
   STARTER_RELATION_DEFINITIONS,
 } from './starter-governance.ts';
+import { CANONICAL_DISTRIBUTION_PAGES } from './canonical-distribution.ts';
 
-export const STARTER_MEMORY_VERSION = 11;
+export const STARTER_MEMORY_VERSION = 12;
 export const DISTRIBUTION_PARTICIPANT = 'participant:vera-distribution';
 
 export type InstallationCapabilityOutcome = 'deferred' | 'configured' | 'unavailable' | 'failed';
@@ -34,8 +35,177 @@ interface StarterChange {
   readonly change: Change;
 }
 
+type CanonicalDistributionPage = (typeof CANONICAL_DISTRIBUTION_PAGES)[number];
+
+const canonicalProperties = (
+  graph: VeraGraph,
+  subject: string,
+): readonly { key: string; value: string }[] => graph.propertiesOf(subject)
+  .map(({ key, value }) => ({ key, value }))
+  .sort((left, right) => left.key.localeCompare(right.key) || left.value.localeCompare(right.value));
+
+function canonicalPageShape(graph: VeraGraph, pageId: string): unknown {
+  const blocks = graph.blocksOf(pageId);
+  const children = new Map<string | null, typeof blocks>();
+  for (const block of blocks) {
+    const siblings = children.get(block.parent) ?? [];
+    children.set(block.parent, [...siblings, block]);
+  }
+  const outline = (parent: string | null): unknown[] => (children.get(parent) ?? [])
+    .slice()
+    .sort((left, right) => left.position - right.position || left.stableId.localeCompare(right.stableId))
+    .map((block) => ({
+      content: block.content,
+      properties: canonicalProperties(graph, block.stableId),
+      children: outline(block.stableId),
+    }));
+  return { properties: canonicalProperties(graph, pageId), blocks: outline(null) };
+}
+
+function distributedBlockContent(
+  snapshot: CanonicalDistributionPage,
+  content: string,
+  profile: InstanceProfile,
+): string {
+  return profile === 'collective' && snapshot.title === 'VERA — Principios' &&
+    content.startsWith('Vera es una [[Vera|memoria personal soberana]]')
+    ? content.replace(
+      'Vera es una [[Vera|memoria personal soberana]]: el corpus pertenece a quien lo cultiva',
+      'Vera es una [[Vera|memoria colectiva soberana]]: el corpus pertenece a su comunidad gobernada',
+    )
+    : content;
+}
+
+function canonicalSnapshotShape(snapshot: CanonicalDistributionPage, profile: InstanceProfile): unknown {
+  const children = new Map<string | null, typeof snapshot.blocks[number][]>();
+  for (const block of snapshot.blocks) {
+    const siblings = children.get(block.parent) ?? [];
+    children.set(block.parent, [...siblings, block]);
+  }
+  const outline = (parent: string | null): unknown[] => (children.get(parent) ?? [])
+    .slice()
+    .sort((left, right) => left.position - right.position || left.key.localeCompare(right.key))
+    .map((block) => ({
+      content: distributedBlockContent(snapshot, block.content, profile),
+      properties: block.properties,
+      children: outline(block.key),
+    }));
+  return {
+    properties: [...snapshot.properties, { key: 'distribución', value: 'canónica' }]
+      .sort((left, right) => left.key.localeCompare(right.key) || left.value.localeCompare(right.value)),
+    blocks: outline(null),
+  };
+}
+
+function pageHasHumanChanges(graph: VeraGraph, pageId: string): boolean {
+  const blocks = new Set(graph.blocksOf(pageId).map((block) => block.stableId));
+  return graph.operations().some((operation) => {
+    if (operation.submission.submittedBy === DISTRIBUTION_PARTICIPANT) return false;
+    const change = operation.submission.change;
+    if ('page' in change && change.page === pageId) return true;
+    if ('block' in change && change.block !== undefined && blocks.has(change.block)) return true;
+    return false;
+  });
+}
+
+function synchronizeCanonicalDistributionPages(
+  store: ReturnType<typeof openStore>,
+  graph: VeraGraph,
+  force: boolean,
+  profile: InstanceProfile,
+): { applied: number; duplicates: number; preserved: number } {
+  let applied = 0;
+  let duplicates = 0;
+  let preserved = 0;
+  const submit = (originId: string, change: Change): void => {
+    const outcome = graph.submitOperation({
+      originId,
+      participant: DISTRIBUTION_PARTICIPANT,
+      channel: 'agent_generation',
+      change,
+    });
+    if (outcome.status === 'rejected') {
+      throw new Error(`no se pudo distribuir una página canónica: ${outcome.reason}`);
+    }
+    if (outcome.status === 'applied') {
+      recordOperation(store, graph, outcome.operation);
+      applied += 1;
+    } else duplicates += 1;
+  };
+
+  for (const snapshot of CANONICAL_DISTRIBUTION_PAGES) {
+    let target = graph.pageTitled(snapshot.title);
+    if (target !== undefined && JSON.stringify(canonicalPageShape(graph, target.id)) === JSON.stringify(canonicalSnapshotShape(snapshot, profile))) {
+      continue;
+    }
+    if (target !== undefined && !force && pageHasHumanChanges(graph, target.id)) {
+      preserved += 1;
+      continue;
+    }
+    if (target === undefined) {
+      const pageId = `page:distribution:${snapshot.slug}`;
+      submit(`starter-memory:v12:${snapshot.slug}:page`, {
+        kind: 'create_page', stableId: pageId, title: snapshot.title, visibility: 'private',
+      });
+      target = graph.page(pageId);
+      if (target === undefined) throw new Error(`no se pudo crear ${snapshot.title}`);
+    } else {
+      const blocks = graph.blocksOf(target.id);
+      const depths = new Map<string, number>();
+      const depth = (id: string): number => {
+        const known = depths.get(id);
+        if (known !== undefined) return known;
+        const parent = blocks.find((block) => block.stableId === id)?.parent;
+        const value = parent === null || parent === undefined ? 0 : depth(parent) + 1;
+        depths.set(id, value);
+        return value;
+      };
+      for (const block of blocks.slice().sort((left, right) => depth(right.stableId) - depth(left.stableId))) {
+        submit(`starter-memory:v12:${snapshot.slug}:remove:${block.stableId}`, {
+          kind: 'remove_block', block: block.stableId,
+        });
+      }
+      for (const property of canonicalProperties(graph, target.id)) {
+        submit(`starter-memory:v12:${snapshot.slug}:remove-property:${property.key}`, {
+          kind: 'remove_property', page: target.id, propertyKey: property.key,
+        });
+      }
+    }
+    for (const property of snapshot.properties) {
+      submit(`starter-memory:v12:${snapshot.slug}:property:${property.key}`, {
+        kind: 'set_property', page: target.id, propertyKey: property.key, propertyValue: property.value,
+      });
+    }
+    submit(`starter-memory:v12:${snapshot.slug}:property:distribution`, {
+      kind: 'set_property', page: target.id, propertyKey: 'distribución', propertyValue: 'canónica',
+    });
+    const pending = [...snapshot.blocks];
+    const ids = new Map<string, string>();
+    while (pending.length > 0) {
+      const index = pending.findIndex((block) => block.parent === null || ids.has(block.parent));
+      if (index < 0) throw new Error(`árbol canónico inválido en ${snapshot.title}`);
+      const [block] = pending.splice(index, 1);
+      if (block === undefined) continue;
+      const blockId = `block:distribution:${snapshot.slug}:${block.key}`;
+      const content = distributedBlockContent(snapshot, block.content, profile);
+      submit(`starter-memory:v12:${snapshot.slug}:block:${block.key}`, {
+        kind: 'create_block', stableId: blockId, page: target.id,
+        parent: block.parent === null ? null : ids.get(block.parent) ?? null,
+        position: block.position, content,
+      });
+      ids.set(block.key, blockId);
+      for (const property of block.properties) {
+        submit(`starter-memory:v12:${snapshot.slug}:block:${block.key}:property:${property.key}`, {
+          kind: 'set_property', block: blockId, propertyKey: property.key, propertyValue: property.value,
+        });
+      }
+    }
+  }
+  return { applied, duplicates, preserved };
+}
+
 const LATE_GOVERNANCE_PROPERTY_IDS = [
-  'discard-request', 'same-as-page', 'clip', 'accessed', 'keyword', 'summary',
+  'discard-request', 'same-as-page', 'clip', 'accessed', 'keyword', 'summary', 'distribution',
 ] as const;
 
 /**
@@ -624,6 +794,9 @@ export function initializeStarterMemory(options: InitializeStarterMemoryOptions)
     const labelMigration = migrateStarterPropertyLabels(store, graph);
     applied += labelMigration.applied;
     duplicates += labelMigration.duplicates;
+    const canonicalDistribution = synchronizeCanonicalDistributionPages(store, graph, newGraph, profile);
+    applied += canonicalDistribution.applied;
+    duplicates += canonicalDistribution.duplicates;
 
     if (newGraph) {
       const librarian = activeOwnerLibrarian(store);
