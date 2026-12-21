@@ -5757,8 +5757,11 @@ pre.copyable-code {
   content: '';
   position: absolute;
   inset-block: 0;
-  left: calc(50% - 3px);
-  width: 6px;
+  /* El blanco táctil conserva 24 px, pero la regla visual nace exactamente
+     donde termina el mapa. Centrarla dentro del blanco dejaba 9 px vacíos que
+     parecían un margen interior y convertía la separación en una franja. */
+  left: 0;
+  width: 1px;
   background: var(--rule);
 }
 

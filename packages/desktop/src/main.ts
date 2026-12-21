@@ -265,7 +265,9 @@ function installApplicationMenu(): void {
       {
         label: 'Buscar en la página…',
         accelerator: 'CommandOrControl+F',
-        click: (_item, window) => window?.webContents.send('vera-page-search:open'),
+        click: (_item, window) => {
+          if (window instanceof BrowserWindow) window.webContents.send('vera-page-search:open');
+        },
       },
     ],
   };

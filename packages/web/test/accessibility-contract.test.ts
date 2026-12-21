@@ -15,6 +15,7 @@ describe('contrato transversal de accesibilidad', () => {
     assert.match(html, /id="divider"[^>]+aria-valuemin="15"[^>]+aria-valuemax="85"[^>]+aria-valuenow="50"/);
     assert.match(main, /handle\.setAttribute\('aria-valuenow'/);
     assert.match(styles, /#divider::before\s*\{/);
+    assert.match(styles, /#divider::before\s*\{[\s\S]*?left: 0;[\s\S]*?width: 1px;/);
     assert.doesNotMatch(styles.match(/#graph\s*\{[^}]*\}/s)?.[0] ?? '', /border-right/);
   });
 
