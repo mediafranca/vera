@@ -331,6 +331,7 @@ import {
 } from './services.ts';
 import { children, item, search, whoami, type ZoteroItem } from './zotero.ts';
 import { propertiesForClip, readClipReference } from './clip-reference.ts';
+import { clipContentChanges } from './clip-content.ts';
 import { youtubeTranscript, youtubeTranscriptChoices } from './youtube-transcript.ts';
 import { readLinks, urlsIn } from './process.ts';
 import { describeStructure, readingPasses, readStructure } from './structure.ts';
@@ -2135,6 +2136,21 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     sourceKind: 'selection' | 'article';
     capturedAt: string;
   } | null => {
+    const captureRoot = /^block:capture:[^:]+/.exec(blockId)?.[0];
+    const sourceId = captureRoot === undefined ? '' : `${captureRoot}:source`;
+    const sourceCreation = graph.operations().find((operation) =>
+      operation.subjectId === sourceId && operation.submission.change.kind === 'create_block');
+    const source = sourceCreation?.submission.change.kind === 'create_block'
+      ? sourceCreation.submission.change.content
+      : '';
+    const parsed = /^Fuente: (https?:\/\/\S+) · captura de (selección|artículo) · (.+)$/.exec(source);
+    if (parsed !== null) return {
+      kind: 'capture',
+      route: 'Vera Clip',
+      source: parsed[1]!,
+      sourceKind: parsed[2] === 'selección' ? 'selection' : 'article',
+      capturedAt: parsed[3]!,
+    };
     if (/^block:(?:reference:[^:]+:body|capture:[^:]+:fragment)$/.test(blockId)) {
       const block = graph.block(blockId);
       if (block === undefined) return null;
@@ -2150,23 +2166,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         capturedAt,
       };
     }
-    const captureRoot = /^block:capture:[^:]+/.exec(blockId)?.[0];
-    if (captureRoot === undefined) return null;
-    const sourceId = `${captureRoot}:source`;
-    const sourceCreation = graph.operations().find((operation) =>
-      operation.subjectId === sourceId && operation.submission.change.kind === 'create_block');
-    const source = sourceCreation?.submission.change.kind === 'create_block'
-      ? sourceCreation.submission.change.content
-      : '';
-    const parsed = /^Fuente: (https?:\/\/\S+) · captura de (selección|artículo) · (.+)$/.exec(source);
-    if (parsed === null) return null;
-    return {
-      kind: 'capture',
-      route: 'Vera Clip',
-      source: parsed[1]!,
-      sourceKind: parsed[2] === 'selección' ? 'selection' : 'article',
-      capturedAt: parsed[3]!,
-    };
+    return null;
   };
 
   /** La publicación que ocupa una ruta canónica legible del sitio. */
@@ -2451,6 +2451,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
    */
   const captureTypeNames = (): string[] => {
     const names = new Map<string, string>();
+    for (const name of ['Referencia', 'Web', 'Libro', 'Repositorio']) names.set(titleKey(name), name);
     for (const one of STARTER_OBJECT_DEFINITIONS) names.set(titleKey(one.name), one.name);
     for (const one of declaredObjects()) names.set(titleKey(one.name), one.name);
     return [...names.values()];
@@ -4271,8 +4272,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * Puerta estrecha de Vera Clip.
      *
      * La web entra como una Referencia unitaria, no como ruido cronológico en
-     * la bitácora. Una página completa mantiene un cuerpo vivo en esa referencia;
-     * una selección añade un fragmento citable. DOI o URL canónica reúnen nuevas
+     * la bitácora. Cada gesto añade un subárbol fechado a esa referencia,
+     * tanto si captura el artículo completo como una selección. DOI o URL canónica reúnen nuevas
      * capturas de la misma fuente, mientras la clave del gesto hace idempotente
      * cada entrega concreta.
      */
@@ -4318,7 +4319,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const content = typeof body.content === 'string' ? body.content.trim() : '';
       const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '';
       const capturedAt = typeof body.capturedAt === 'string' ? Date.parse(body.capturedAt) : Number.NaN;
-      if (kind === null || title === '' || content === '' || idempotencyKey === '' || !Number.isFinite(capturedAt)) {
+      if (kind === null || title === '' || title.length > 4_096 || content === '' || idempotencyKey === '' || !Number.isFinite(capturedAt)) {
         send(response, 422, { error: 'la captura necesita kind, title, content, capturedAt e idempotencyKey válidos' });
         return;
       }
@@ -4373,21 +4374,25 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       const fingerprint = hashBytes(Buffer.from(idempotencyKey, 'utf8'));
       const referenceFingerprint = hashBytes(Buffer.from(reference.identity, 'utf8')).slice(0, 32);
       const origin = `capture:${fingerprint}`;
+      const blockId = `block:capture:${fingerprint.slice(0, 32)}:${kind === 'selection' ? 'fragment' : 'body'}`;
       const prior = graph.operations().find((operation) => operation.originId === `${origin}:receipt`);
       if (prior !== undefined) {
         const page = pageTouchedBy(prior.submission.change, prior.subjectId, (block) => graph.block(block)?.page);
-        const block = kind === 'selection'
-          ? `block:capture:${fingerprint.slice(0, 32)}:fragment`
-          : `block:reference:${referenceFingerprint}:body`;
+        const originalBlock = graph.operations().find((operation) => [
+          `${origin}:content:0`, `${origin}:fragment`, `${origin}:body`,
+        ].includes(operation.originId))?.subjectId;
+        const block = originalBlock ?? (graph.block(blockId) !== undefined || kind === 'selection'
+          ? blockId : `block:reference:${referenceFingerprint}:body`);
         send(response, 200, { status: 'duplicate', page, block, reference: { kind: reference.kind, identity: reference.identity } });
         return;
       }
 
+      const captureTypes = new Set(captureTypeNames().map(titleKey));
       const sameReference = graph.pages().find((page) => {
         const properties = graph.propertiesOf(page.id);
         if (properties.some((one) => titleKey(one.key) === titleKey('clip') && one.value === reference.identity)) return true;
         const isReference = properties.some((one) =>
-          titleKey(one.key) === titleKey(propertyNames().kind) && titleKey(one.value) === titleKey('Referencia'));
+          titleKey(one.key) === titleKey(propertyNames().kind) && captureTypes.has(titleKey(one.value)));
         if (!isReference) return false;
         if (reference.doi !== null && properties.some((one) =>
           titleKey(one.key) === titleKey('doi') && one.value.trim().toLocaleLowerCase() === reference.doi!.toLocaleLowerCase())) return true;
@@ -4403,9 +4408,9 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const domain = new URL(reference.canonicalUrl).hostname.replace(/^www\./, '');
         const year = reference.publishedAt?.match(/\d{4}/)?.[0] ?? '';
         const suffix = [domain, year].filter(Boolean).join(', ');
-        const firstAlternative = suffix === '' ? `${reference.title} (web)` : `${reference.title} (${suffix})`;
-        const pageTitle = graph.pageTitled(reference.title) === undefined
-          ? reference.title
+        const firstAlternative = suffix === '' ? `${title} (web)` : `${title} (${suffix})`;
+        const pageTitle = graph.pageTitled(title) === undefined
+          ? title
           : graph.pageTitled(firstAlternative) === undefined
             ? firstAlternative
             : `${firstAlternative} · ${referenceFingerprint.slice(0, 8)}`;
@@ -4417,11 +4422,20 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         titleKey(one.key) === titleKey('fuente') && one.value.trim().toLocaleLowerCase() === 'vera-clip');
       const names = propertyNames();
       const properties = propertiesForClip(reference, names.kind, declaredType);
-      if (concepts.length > 0) properties.push({ key: names.topic, value: concepts.join(', ') });
+      if (concepts.length > 0) {
+        const existing = currentProperties.find((one) => titleKey(one.key) === titleKey(names.topic));
+        const combined = new Map<string, string>();
+        for (const concept of [...listedValues(existing?.value ?? ''), ...concepts]) {
+          if (!combined.has(titleKey(concept))) combined.set(titleKey(concept), concept);
+        }
+        properties.push({ key: names.topic, value: [...combined.values()].join(', ') });
+      }
       for (const [index, property] of properties.entries()) {
         const existing = currentProperties.find((one) => titleKey(one.key) === titleKey(property.key));
         const always = titleKey(property.key) === titleKey('consultado');
-        if (existing !== undefined && !always && !fromClip) continue;
+        const classification = titleKey(property.key) === titleKey(names.kind);
+        if (existing !== undefined && classification) continue;
+        if (existing !== undefined && !always && !fromClip && titleKey(property.key) !== titleKey(names.topic)) continue;
         if (existing?.value === property.value && !always) continue;
         changes.push({
           originId: always ? `${origin}:receipt` : `${origin}:property:${index}`,
@@ -4429,23 +4443,16 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         });
       }
 
-      const roots = sameReference === undefined ? [] : graph.blocksOf(pageId).filter((block) => block.parent === null);
-      let position = roots.length;
-      const blockId = kind === 'selection'
-        ? `block:capture:${fingerprint.slice(0, 32)}:fragment`
-        : `block:reference:${referenceFingerprint}:body`;
-      const existingBody = graph.block(blockId);
-      if (existingBody === undefined) {
-        changes.push({
-          originId: `${origin}:${kind === 'selection' ? 'fragment' : 'body'}`,
-          change: { kind: 'create_block', stableId: blockId, page: pageId, parent: null, position: position++, content },
-        });
-      } else if (kind === 'article' && existingBody.content !== content) {
-        changes.push({
-          originId: `${origin}:body`,
-          change: { kind: 'edit_block', block: blockId, content },
-        });
-      }
+      const rawSource = body.source !== null && typeof body.source === 'object' && !Array.isArray(body.source)
+        ? body.source as Record<string, unknown> : {};
+      const sourceTitle = typeof rawSource.title === 'string' && rawSource.title.replace(/\s+/gu, ' ').trim() !== ''
+        ? rawSource.title.replace(/\s+/gu, ' ').trim().slice(0, 4_096)
+        : reference.title;
+      const planned = clipContentChanges(graph, {
+        page: pageId, root: blockId, origin, content, kind, capturedAt: new Date(capturedAt).toISOString(), url: parsedUrl.toString(), sourceTitle,
+      });
+      if ('error' in planned) { send(response, planned.status, { error: planned.error }); return; }
+      changes.push(...planned.changes);
 
       const trial = graph.replayFromLog();
       const applied: Operation[] = [];

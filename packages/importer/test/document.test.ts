@@ -54,6 +54,34 @@ describe('parseMarkdownDocument', () => {
     assert.equal(parsed.pieces[0]?.content, '```js\nconst a = 1;\n\nconst b = 2;\n```');
   });
 
+  it('no pierde el párrafo que sigue inmediatamente a un cercado ni cierra con uno más corto', () => {
+    assert.deepEqual(parseMarkdownDocument('````md\n```\n````\nDespués.').pieces, [
+      { depth: 0, content: '````md\n```\n````' }, { depth: 0, content: 'Después.' },
+    ]);
+  });
+
+  it('lee listas con tabs o cuatro espacios sin inventar niveles y conserva continuaciones', () => {
+    const parsed = parseMarkdownDocument('## Lista\n\n- padre\n  continuación\n\n  párrafo del padre\n    - hijo\n        - nieto\n- hermano\n\t- otro hijo\n\nFuera de la lista.');
+    assert.deepEqual(parsed.pieces, [
+      { depth: 0, content: '## Lista' },
+      { depth: 1, content: 'padre\ncontinuación' },
+      { depth: 2, content: 'párrafo del padre' },
+      { depth: 2, content: 'hijo' },
+      { depth: 3, content: 'nieto' },
+      { depth: 1, content: 'hermano' },
+      { depth: 2, content: 'otro hijo' },
+      { depth: 1, content: 'Fuera de la lista.' },
+    ]);
+  });
+
+  it('mantiene una tabla y un bloque de código como unidades enteras', () => {
+    const table = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+    const code = '```js\nconst x = 1;\n\nconst y = 2;\n```';
+    assert.deepEqual(parseMarkdownDocument(`${table}\n\n${code}`).pieces, [
+      { depth: 0, content: table }, { depth: 0, content: code },
+    ]);
+  });
+
   it('junta las líneas de un párrafo y las separa en la línea en blanco', () => {
     const parsed = parseMarkdownDocument('uno\nsigue\n\ndos\n');
     assert.deepEqual(parsed.pieces, [
