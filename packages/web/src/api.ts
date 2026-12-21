@@ -2056,6 +2056,10 @@ export const api = {
 
   media: () => json<CatalogAsset[]>('/media'),
 
+  /** Pide al servidor una fuente remota de un cuaderno; falla con el motivo si el corpus no la autorizó. */
+  fetchSource: (url: string) =>
+    json<{ text: string; from: string; fetchedAt: string }>('/sources/fetch', { method: 'POST', body: JSON.stringify({ url }) }),
+
   deleteMedia: async (hash: string): Promise<{ deleted: true; detached: number } | { error: string }> => {
     const response = await fetch(`/media/${encodeURIComponent(hash)}`, { method: 'DELETE' });
     return await response.json() as { deleted: true; detached: number } | { error: string };

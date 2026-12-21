@@ -188,6 +188,19 @@ async function boundedBody(response: UndiciResponse): Promise<Uint8Array> {
   return joined;
 }
 
+/**
+ * Trae el texto de una dirección pública para una fuente de datos de un
+ * cuaderno. Quien llama ya comprobó que el corpus autorizó ese servidor; aquí
+ * rigen las mismas defensas que para la investigación: sólo direcciones
+ * públicas, redirecciones revalidadas, plazo y tope de tamaño.
+ */
+export async function fetchPublicText(address: string): Promise<{ url: string; status: number; text: string }> {
+  if (new URL(address).protocol !== 'https:') throw new Error('una fuente remota debe ser HTTPS');
+  const fetched = await guardedFetch(address, { headers: { accept: 'application/json, text/csv, text/plain, */*;q=0.5' } });
+  if (new URL(fetched.url).protocol !== 'https:') throw new Error('la fuente redirigió fuera de HTTPS');
+  return { url: fetched.url, status: fetched.status, text: new TextDecoder('utf8').decode(fetched.bytes) };
+}
+
 async function guardedFetch(input: string, init?: {
   method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string;
 }): Promise<{

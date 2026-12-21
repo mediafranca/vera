@@ -79,8 +79,9 @@ import { renderMermaid, renderMermaidProgressively } from './mermaid.ts';
 import { decorateCodeBlocks } from './code-copy.ts';
 import {
   looksLikeBrowserProcess, notebookCounts, notebookPage, parameterMoved, parameterSaved,
-  renderBrowserProcess, writeBrowserProcess, type NotebookHost,
+  renderBrowserProcess, renderSource, writeBrowserProcess, type NotebookHost,
 } from './browser-process.ts';
+import { formatOf, looksLikeSource, nameFrom, originIn, readSource, sourceKind, writeSource } from './notebook-source.ts';
 import {
   COMMON_SPACE_SOURCE, looksLikeCommonSpace, looksLikeParameter, readParameter,
   renderCommonSpace, renderParameter, validName, writeParameter,
@@ -2532,58 +2533,73 @@ function renderEmbeddingsGovernance(page: PageView, callbacks: OutlinerCallbacks
   element: HTMLElement;
   declaring: Set<string>;
 } {
-  const element = document.createElement('section');
-  element.className = 'embeddings-governance';
-  const title = document.createElement('h2'); title.textContent = 'Servidores autorizados';
-  const note = document.createElement('p'); note.className = 'governing-note';
-  note.textContent = 'Sólo estos servidores HTTPS pueden ejecutar contenido remoto dentro de una página. La autorización viaja con la biblioteca; ninguna credencial se guarda aquí.';
-  const list = document.createElement('ul'); list.className = 'embeddings-hosts';
+  const element = document.createElement('div');
   const declaring = new Set<string>();
-  for (const block of page.blocks) {
-    const host = page.blockProperties?.[block.stableId]
-      ?.find((property) => property.key.trim().toLowerCase() === 'servidor')?.value.trim();
-    if (host === undefined || host === '') continue;
-    declaring.add(block.stableId);
-    const item = document.createElement('li');
-    const address = document.createElement('code'); address.textContent = host;
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Retirar';
-    remove.addEventListener('click', () => {
-      remove.disabled = true;
-      void submitQuietly({ kind: 'remove_block', block: block.stableId }).then((applied) => {
-        if (applied) callbacks.onReload(null, { fromCorpus: true });
-        else remove.disabled = false;
+  // Dos permisos distintos en la misma página rectora: mostrar algo de un
+  // servidor dentro de una página, y dejar que Vera vaya a buscarle datos.
+  const section = (key: string, heading: string, explained: string, none: string, action: string): void => {
+    const part = document.createElement('section');
+    part.className = 'embeddings-governance';
+    const title = document.createElement('h2'); title.textContent = heading;
+    const note = document.createElement('p'); note.className = 'governing-note';
+    note.textContent = explained;
+    const list = document.createElement('ul'); list.className = 'embeddings-hosts';
+    let count = 0;
+    for (const block of page.blocks) {
+      const host = page.blockProperties?.[block.stableId]
+        ?.find((property) => property.key.trim().toLowerCase() === key)?.value.trim();
+      if (host === undefined || host === '') continue;
+      declaring.add(block.stableId);
+      count += 1;
+      const item = document.createElement('li');
+      const address = document.createElement('code'); address.textContent = host;
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Retirar';
+      remove.setAttribute('aria-label', `retirar ${host}`);
+      remove.addEventListener('click', () => {
+        remove.disabled = true;
+        void submitQuietly({ kind: 'remove_block', block: block.stableId }).then((applied) => {
+          if (applied) callbacks.onReload(null, { fromCorpus: true });
+          else remove.disabled = false;
+        });
       });
-    });
-    item.append(address, remove); list.append(item);
-  }
-  if (declaring.size === 0) {
-    const empty = document.createElement('li'); empty.className = 'settings-note';
-    empty.textContent = 'Ningún servidor autorizado.'; list.append(empty);
-  }
-  const form = document.createElement('form'); form.className = 'embeddings-host-form';
-  const input = document.createElement('input'); input.type = 'text'; input.placeholder = 'ejemplo.org';
-  input.setAttribute('aria-label', 'Servidor HTTPS');
-  const add = document.createElement('button'); add.type = 'submit'; add.textContent = 'Autorizar servidor';
-  const problem = document.createElement('span'); problem.className = 'settings-note';
-  form.append(input, add, problem);
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const host = normalisedEmbedHost(input.value);
-    if (host === null) {
-      problem.textContent = 'Escribe un servidor HTTPS sin ruta, puerto ni credenciales.';
-      return;
+      item.append(address, remove); list.append(item);
     }
-    add.disabled = true; problem.textContent = '';
-    const block = `block:${crypto.randomUUID()}`;
-    const position = Math.max(-1, ...page.blocks.filter((one) => one.parent === null).map((one) => one.position)) + 1;
-    void submitQuietly({ kind: 'create_block', stableId: block, page: page.id, parent: null, position, content: host })
-      .then((created) => created && submitQuietly({ kind: 'set_property', block, propertyKey: 'servidor', propertyValue: host }))
-      .then((applied) => {
-        if (applied) callbacks.onReload(null, { fromCorpus: true });
-        else add.disabled = false;
-      });
-  });
-  element.append(title, note, list, form);
+    if (count === 0) {
+      const empty = document.createElement('li'); empty.className = 'settings-note';
+      empty.textContent = none; list.append(empty);
+    }
+    const form = document.createElement('form'); form.className = 'embeddings-host-form';
+    const input = document.createElement('input'); input.type = 'text'; input.placeholder = 'ejemplo.org';
+    input.setAttribute('aria-label', `Servidor HTTPS: ${heading.toLowerCase()}`);
+    const add = document.createElement('button'); add.type = 'submit'; add.textContent = action;
+    const problem = document.createElement('span'); problem.className = 'settings-note';
+    form.append(input, add, problem);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const host = normalisedEmbedHost(input.value);
+      if (host === null) {
+        problem.textContent = 'Escribe un servidor HTTPS sin ruta, puerto ni credenciales.';
+        return;
+      }
+      add.disabled = true; problem.textContent = '';
+      const block = `block:${crypto.randomUUID()}`;
+      const position = Math.max(-1, ...page.blocks.filter((one) => one.parent === null).map((one) => one.position)) + 1;
+      void submitQuietly({ kind: 'create_block', stableId: block, page: page.id, parent: null, position, content: host })
+        .then((created) => created && submitQuietly({ kind: 'set_property', block, propertyKey: key, propertyValue: host }))
+        .then((applied) => {
+          if (applied) callbacks.onReload(null, { fromCorpus: true });
+          else add.disabled = false;
+        });
+    });
+    part.append(title, note, list, form);
+    element.append(part);
+  };
+  section('servidor', 'Servidores autorizados', 'Sólo estos servidores HTTPS pueden ejecutar contenido remoto dentro de una página. La autorización viaja con la biblioteca; ninguna credencial se guarda aquí.', 'Ningún servidor autorizado.', 'Autorizar servidor');
+  section(
+    'fuente de datos', 'Fuentes de datos',
+    'Sólo de estos servidores HTTPS puede Vera traer datos para un proceso, y sólo cuando alguien lo ejecuta. Es un permiso aparte del anterior: mostrar un servidor dentro de una página no lo autoriza como fuente.',
+    'Ninguna fuente de datos autorizada.', 'Autorizar fuente',
+  );
   return { element, declaring };
 }
 
@@ -4801,6 +4817,7 @@ export function hasDerivedRepresentation(source: string, rendered: ParentNode): 
     || looksLikeProcess(source)
     || looksLikeBrowserProcess(source)
     || looksLikeParameter(source)
+    || looksLikeSource(source)
     || looksLikeCommonSpace(source)
     || rendered.querySelector(
       ':is(.table-scroll, .embed, .embedded-map, .executable, .mediawiki-figure, .mathematical-formula, code.language-mermaid)',
@@ -7208,7 +7225,7 @@ export function renderOutliner(
       } else if (
         task === null
         && (looksLikeBrowserProcess(node.block.content) || looksLikeParameter(node.block.content)
-          || looksLikeCommonSpace(node.block.content))
+          || looksLikeSource(node.block.content) || looksLikeCommonSpace(node.block.content))
       ) {
         row.classList.add('process-row');
         // Lo que el cuaderno necesita saber de la página: sus bloques y cómo
@@ -7224,9 +7241,21 @@ export function renderOutliner(
             if (done && kept !== undefined) kept.content = content;
             return done;
           },
+          // Un archivo de Vera se lee de su almacén; lo de fuera lo trae el
+          // servidor, que es quien sabe si el corpus autorizó a ese servidor.
+          loadSource: async (origin) => {
+            if (sourceKind(origin) === 'remota') return api.fetchSource(origin);
+            const asset = assetResolver(page)?.(origin);
+            if (asset === null || asset === undefined) throw new Error('ese archivo no está adjunto a esta página');
+            const response = await fetch(asset.url);
+            if (!response.ok) throw new Error(`Vera no pudo leer el archivo (${response.status})`);
+            return { text: await response.text(), from: 'Vera' };
+          },
         };
         if (looksLikeBrowserProcess(node.block.content)) {
           renderBrowserProcess(text, { ...notebook, block: node.block.stableId });
+        } else if (looksLikeSource(node.block.content)) {
+          renderSource(text, { ...notebook, block: node.block.stableId });
         } else if (looksLikeParameter(node.block.content)) {
           notebookPage(notebook);
           renderParameter(text, {
@@ -7243,7 +7272,7 @@ export function renderOutliner(
         } else {
           notebookPage(notebook);
           const counts = notebookCounts(page.id);
-          renderCommonSpace(text, counts.parameters, counts.named);
+          renderCommonSpace(text, counts.parameters, counts.sources, counts.named);
         }
       } else {
         text.innerHTML = renderMarkdown(task === null ? node.block.content : task.said, options);
@@ -8379,7 +8408,7 @@ export function renderOutliner(
     if (
       looksLikeDrawing(node.block.content) || looksLikeProcess(node.block.content)
       || looksLikeBrowserProcess(node.block.content) || looksLikeParameter(node.block.content)
-      || looksLikeCommonSpace(node.block.content)
+      || looksLikeSource(node.block.content) || looksLikeCommonSpace(node.block.content)
     ) {
       body.focus();
       return;
@@ -10208,6 +10237,18 @@ function startEditing(
   };
 
   /**
+   * Un comando convierte este bloque en otra cosa: lo tecleado ya no es lo que
+   * hay que guardar. Sin esto, al perder el foco la edición guardaría su texto
+   * encima de la fuente nueva, y el borrador local la reclamaría al volver.
+   */
+  const becomes = (content: string): string => {
+    leaving = true;
+    session.settled(content);
+    discardEditingDraft(block.stableId, content);
+    return content;
+  };
+
+  /**
    * @invariant TypingIsNeverLost: el texto en curso queda durable en este
    * dispositivo, pero no se disfraza de revisión antes de terminar la jugada.
    */
@@ -10615,13 +10656,13 @@ function startEditing(
         {
           kind: 'edit_block',
           block: block.stableId,
-          content: writeBrowserProcess({
+          content: becomes(writeBrowserProcess({
             language: 'js',
             name: null,
             input: context.near.previousVisible?.block ?? null,
             hidden: false,
             code: written,
-          }),
+          })),
         },
         ...commonSpaceIfMissing(context.view, context.page, block),
       ]).then((problem) => {
@@ -10655,7 +10696,7 @@ function startEditing(
         {
           kind: 'edit_block',
           block: block.stableId,
-          content: writeParameter({ name, control: 'rango', value: '50', min: 0, max: 100, step: 1 }),
+          content: becomes(writeParameter({ name, control: 'rango', value: '50', min: 0, max: 100, step: 1 })),
         },
         ...born,
         {
@@ -10672,6 +10713,53 @@ function startEditing(
         }
         callbacks.onReload(null);
       }).catch(() => toast('no se pudo crear el parámetro: sin conexión con el servidor'));
+      return;
+    }
+
+    /*
+     * Una fuente es la otra declaración del espacio común: un archivo adjunto
+     * o una dirección https que ya está escrita en el bloque pasa a tener
+     * nombre, y los procesos la piden por él. Declararla no trae nada.
+     */
+    if (acts === 'fuente') {
+      const written = editor.value.replace(/\/fuente\S*\s*$/, '').trim();
+      const found = originIn(written);
+      const taken = new Set(context.view.blocks.flatMap((other) =>
+        readSource(other.content)?.name ?? readParameter(other.content)?.name ?? []));
+      const wanted = found !== null && validName(found.rest) ? found.rest
+        : found === null && validName(written) ? written
+        : nameFrom(found?.origin ?? '');
+      let name = wanted;
+      for (let count = 2; taken.has(name); count += 1) name = `${wanted}${count}`;
+      const born = commonSpaceIfMissing(context.view, context.page, block);
+      const made = born[0];
+      const common = made?.kind === 'create_block'
+        ? made.stableId
+        : context.view.blocks.find((other) => looksLikeCommonSpace(other.content))?.stableId;
+      if (common === undefined) return;
+      const origin = found?.origin ?? '';
+      void submitInOrder([
+        {
+          kind: 'edit_block',
+          block: block.stableId,
+          content: becomes(writeSource({ name, origin, format: formatOf(origin) })),
+        },
+        ...born,
+        {
+          kind: 'move_block',
+          block: block.stableId,
+          page: context.page,
+          parent: common,
+          position: context.view.blocks.filter((other) => other.parent === common).length,
+        },
+      ]).then((problem) => {
+        if (problem !== null) {
+          toast(`no se pudo crear la fuente: ${problem}`);
+          return;
+        }
+        if (found === null) toast('fuente creada sin origen: adjunta un CSV o JSON, o escribe una dirección https en su fuente');
+        callbacks.onReload(null);
+      }).catch(() => toast('no se pudo crear la fuente: sin conexión con el servidor'));
       return;
     }
 
@@ -10834,7 +10922,8 @@ function startEditing(
         file.type.startsWith('image/') ||
         file.type.startsWith('audio/') ||
         file.type === 'application/pdf' ||
-        /\.(?:avif|gif|jpe?g|png|svg|webp|aac|flac|m4a|mp3|oga|ogg|opus|wav|webm|pdf)$/i.test(file.name),
+        // Datos que un proceso puede leer como fuente (`/fuente`).
+        /\.(?:avif|gif|jpe?g|png|svg|webp|aac|flac|m4a|mp3|oga|ogg|opus|wav|webm|pdf|csv|tsv|json)$/i.test(file.name),
     );
 
   editor.addEventListener('paste', (event) => {

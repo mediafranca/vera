@@ -39,7 +39,10 @@ interface CaseResult {
   /** Latidos de la página mientras el proceso corría: si se congela, no hay. */
   ticks: number;
   elapsed: number;
-  inspected?: { root: string | null; namespace: string | null; circles: number };
+  inspected?: {
+    root: string | null; namespace: string | null; circles: number;
+    head: string[]; cells: string[]; numeric: number; images: number; caption: string | null;
+  };
 }
 
 const chrome = findChrome();
@@ -110,6 +113,15 @@ describe('el recinto del proceso en un navegador real', { skip: chrome === null 
             document: browserProcessDocument('return { suma: datos.length + alto, de: entrada.de };', { de: 'otro' }, 10_000, { datos: [3, 8, 5], alto: 100 }),
             settle: 0,
           },
+          // Filas que llegaron de una fuente, mostradas como tabla; el marcado de una celda no se ejecuta ni se interpreta.
+          table: {
+            sandbox: `${SANDBOX} allow-same-origin`,
+            document: browserProcessDocument('display(tabla(ventas, 2));', null, 10_000, {
+              ventas: [{ mes: 'enero', total: 3 }, { mes: '<img src=x onerror=alert(1)>', total: 4.5, nota: { a: 1 } }, { mes: 'marzo', total: 1 }],
+            }),
+            inspect: true,
+            settle: 50,
+          },
           unpassable: {
             sandbox: SANDBOX,
             document: browserProcessDocument('return () => 1;'),
@@ -147,6 +159,11 @@ const run = (name, one) => new Promise(resolve => {
           root: circles[0]?.parentElement?.localName ?? null,
           namespace: circles[0]?.namespaceURI ?? null,
           circles: circles.filter(circle => circle.ownerSVGElement !== null).length,
+          head: [...frame.contentDocument.querySelectorAll('th')].map(cell => cell.textContent),
+          cells: [...frame.contentDocument.querySelectorAll('td')].map(cell => cell.textContent),
+          numeric: frame.contentDocument.querySelectorAll('td.n').length,
+          images: frame.contentDocument.querySelectorAll('img').length,
+          caption: frame.contentDocument.querySelector('caption')?.textContent ?? null,
         };
       }
       frame.remove();
@@ -232,6 +249,16 @@ const run = (name, one) => new Promise(resolve => {
   it('devolver algo que no se puede pasar a otro proceso es un fallo que se dice', () => {
     assert.equal(results['unpassable']?.status, 'failed');
     assert.match(results['unpassable']?.message ?? '', /no se puede pasar a otro proceso/);
+  });
+
+  it('tabla dibuja filas con sus columnas, corta en el límite y no interpreta el marcado de una celda', () => {
+    const table = results['table'];
+    assert.equal(table?.status, 'finished');
+    assert.deepEqual(table?.inspected?.head, ['mes', 'total', 'nota']);
+    assert.deepEqual(table?.inspected?.cells, ['enero', '3', '', '<img src=x onerror=alert(1)>', '4.5', '{"a":1}']);
+    assert.equal(table?.inspected?.numeric, 2);
+    assert.equal(table?.inspected?.images, 0);
+    assert.equal(table?.inspected?.caption, '2 de 3 filas');
   });
 
   it('la plantilla svg dibuja dentro de una raíz SVG, suelta o anidada', () => {

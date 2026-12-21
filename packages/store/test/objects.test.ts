@@ -13,6 +13,7 @@ import {
   hashBytes,
   isPresentableImage,
   mediaTypeFor,
+  dataMediaType,
   objectPath,
   objectSize,
   putObject,
@@ -109,6 +110,23 @@ describe('hasObject', () => {
 
   it('es falso para algo que ni siquiera es un hash, sin lanzar', () => {
     assert.equal(hasObject(root, '../../etc/passwd'), false);
+  });
+});
+
+describe('dataMediaType', () => {
+  const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+  it('admite CSV, TSV y JSON cuando sus bytes son texto', () => {
+    assert.equal(dataMediaType('ventas.csv', bytes('mes,total\nenero,3\n')), 'text/csv; charset=utf-8');
+    assert.equal(dataMediaType('ventas.TSV', bytes('mes\ttotal\n')), 'text/tab-separated-values; charset=utf-8');
+    assert.equal(dataMediaType('datos.json', bytes('{"a":1}')), 'application/json; charset=utf-8');
+  });
+
+  it('no admite otra extensión ni un binario con nombre de dato', () => {
+    assert.equal(dataMediaType('programa.exe', bytes('mes,total')), null);
+    assert.equal(dataMediaType('notas.txt', bytes('hola')), null);
+    assert.equal(dataMediaType('falso.csv', new Uint8Array([0x4d, 0x5a, 0x00, 0x03])), null);
+    assert.equal(dataMediaType('falso.csv', new Uint8Array([0xff, 0xfe, 0xfd])), null);
   });
 });
 

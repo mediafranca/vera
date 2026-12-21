@@ -56,6 +56,7 @@ import {
   namesFromRelationRoles,
   CHANGE_KINDS as CORE_CHANGE_KINDS,
   CONTRIBUTION_CHANNELS,
+  embedHostAllowed,
 } from '@vera/core';
 import type {
   Change,
@@ -108,7 +109,7 @@ import {
   type DiagramRenderer, type PdfRenderer,
 } from './paper.ts';
 import { googleMapEmbedUrl, resolveGoogleMapPoint } from './google-map.ts';
-import { HASH, hashBytes, mediaTypeFor, objectPath, putObject, sniffMediaType } from '@vera/store/objects';
+import { HASH, dataMediaType, hashBytes, mediaTypeFor, objectPath, putObject, sniffMediaType } from '@vera/store/objects';
 import { activityOf } from './activity.ts';
 import { forgetSecret, revealSecret, saveSecret, secretsOf, useSecret } from '@vera/store/secrets';
 import { clientsSeen, exposuresOf, recordExposure } from '@vera/store/exposures';
@@ -196,7 +197,7 @@ import {
   resemblesLibrarianToolCall,
   runLibrarianTool,
 } from './librarian-tools.ts';
-import { closeExternalResearch } from './external-research.ts';
+import { closeExternalResearch, fetchPublicText } from './external-research.ts';
 import {
   LIBRARIAN_RUNTIME_ID,
   LIBRARIAN_RUNTIME_LABEL,
@@ -3192,6 +3193,23 @@ export function createVeraServer(options: ServerOptions): VeraServer {
    * así que lo decide el corpus, en la página que ya gobierna el resto de su
    * vocabulario. Ver specs/executable-content-sandbox.allium.
    */
+  /**
+   * Los servidores de los que Vera puede traer datos para un cuaderno.
+   *
+   * Es una lista aparte de la de incrustaciones aunque viva en la misma página
+   * rectora: dejar que un servidor muestre algo dentro de una página no es
+   * dejar que Vera vaya a buscarle datos. Ninguno por omisión.
+   */
+  const dataHosts = (): string[] => {
+    const page = governing('embeddings');
+    if (page === undefined) return [];
+    return graph.blocksOf(page.id)
+      .flatMap((block) => graph.propertiesOf(block.stableId)
+        .filter((property) => property.key.trim().toLowerCase() === 'fuente de datos')
+        .map((property) => property.value.trim().toLowerCase()))
+      .filter((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host));
+  };
+
   const embedHosts = (): string[] => {
     const page = governing('embeddings');
     const current = page === undefined
@@ -8532,6 +8550,53 @@ export function createVeraServer(options: ServerOptions): VeraServer {
       return;
     }
 
+    /*
+     * Una fuente remota de un cuaderno. El recinto donde corre un proceso no
+     * tiene red: el dato lo trae Vera, sólo de un servidor que el corpus
+     * autorizó para datos y sólo porque alguien pulsó Play
+     * (specs/reactive-notebook.allium, DataEntersThroughVera).
+     */
+    if (request.method === 'POST' && path === '/sources/fetch') {
+      if (publicAccess) { send(response, 404, { error: 'not found' }); return; }
+      const refused = ownerOnly();
+      if (refused !== null) { send(response, 403, refused); return; }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += (chunk as Buffer).byteLength;
+        if (size > 8192) { send(response, 413, { error: 'la solicitud es demasiado grande' }); return; }
+        chunks.push(Buffer.from(chunk as Buffer));
+      }
+      let address: URL;
+      try {
+        address = new URL(String((JSON.parse(Buffer.concat(chunks).toString('utf8')) as { url?: unknown }).url ?? ''));
+      } catch {
+        send(response, 400, { error: 'la fuente no es una dirección válida' });
+        return;
+      }
+      if (address.protocol !== 'https:' || address.username !== '' || address.password !== '') {
+        send(response, 400, { error: 'una fuente remota es una dirección https sin credenciales' });
+        return;
+      }
+      if (!dataHosts().some((host) => embedHostAllowed(address.hostname, [host]))) {
+        send(response, 403, {
+          error: `el corpus no autorizó a ${address.hostname} como fuente de datos: agrégalo en «VERA: Incrustaciones»`,
+        });
+        return;
+      }
+      try {
+        const fetched = await fetchPublicText(address.href);
+        if (fetched.status < 200 || fetched.status >= 300) {
+          send(response, 502, { error: `${address.hostname} respondió ${fetched.status}` });
+          return;
+        }
+        send(response, 200, { text: fetched.text, from: new URL(fetched.url).hostname, fetchedAt: new Date().toISOString() });
+      } catch (problem) {
+        send(response, 502, { error: problem instanceof Error ? problem.message : 'no se pudo traer la fuente' });
+      }
+      return;
+    }
+
     if (request.method === 'POST' && path === '/media') {
       const chunks: Buffer[] = [];
       let size = 0;
@@ -8550,9 +8615,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         const original = decodeURIComponent(String(request.headers['x-filename'] ?? 'archivo')).trim() || 'archivo';
         const clean = original.replace(/^.*[\\/]/, '').replace(/[^\p{L}\p{N}._ -]/gu, '_');
         const declared = String(request.headers['content-type'] ?? '').split(';')[0] ?? '';
-        const mediaType = sniffMediaType(bytes) ?? (declared && declared !== 'application/octet-stream' ? declared : mediaTypeFor(original));
-        if (!(mediaType.startsWith('image/') || mediaType.startsWith('audio/') || mediaType === 'application/pdf')) {
-          return send(response, 415, { error: 'Vera admite imágenes, audios y PDF' });
+        const sniffed = sniffMediaType(bytes);
+        // Un CSV, TSV o JSON que es texto entra como dato: lo lee un proceso por su nombre.
+        const data = sniffed === null ? dataMediaType(original, bytes) : null;
+        const mediaType = sniffed ?? data ?? (declared && declared !== 'application/octet-stream' ? declared : mediaTypeFor(original));
+        if (data === null && !(mediaType.startsWith('image/') || mediaType.startsWith('audio/') || mediaType === 'application/pdf')) {
+          return send(response, 415, { error: 'Vera admite imágenes, audios, PDF y datos en CSV, TSV o JSON' });
         }
         const stored = putObject(objectsRoot, bytes);
         let asset = `../assets/${clean}`;

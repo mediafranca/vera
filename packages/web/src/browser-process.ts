@@ -18,6 +18,9 @@ import {
 import {
   looksLikeCommonSpace, parameterValue, processNodes, readParameter, validName,
 } from './notebook-page.ts';
+import {
+  describeValue, parseSource, readSource, sourceKind, type DataSource,
+} from './notebook-source.ts';
 import type { CodeEditor } from './code-editor.ts';
 import { icon } from './icons.ts';
 
@@ -120,6 +123,12 @@ function workerPrelude(input: unknown, names: Readonly<Record<string, unknown>>)
     'const template = kind => (strings, ...values) => ({ veraMarkup: kind, markup: strings.reduce((made, part, at) => made + hold(values[at - 1]) + part) });',
     'self.html = template("html");',
     'self.svg = template("svg");',
+    // Filas como tabla: las columnas salen de las filas, y sólo se dibujan las primeras.
+    'self.tabla = (rows, limit = 100) => { const list = Array.isArray(rows) ? rows : [rows];',
+    'const shown = list.slice(0, limit); const flat = row => row === null || typeof row !== "object" || Array.isArray(row);',
+    'const columns = [...new Set(shown.flatMap(row => flat(row) ? ["valor"] : Object.keys(row)))];',
+    'const cell = value => value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : value;',
+    'return self.html`<table>${list.length > shown.length ? self.html`<caption>${shown.length} de ${list.length} filas</caption>` : ""}<thead><tr>${columns.map(column => self.html`<th scope="col">${column}</th>`)}</tr></thead><tbody>${shown.map(row => self.html`<tr>${columns.map(column => { const value = flat(row) ? row : row[column]; return self.html`<td class="${typeof value === "number" ? "n" : ""}">${cell(value)}</td>`; })}</tr>`)}</tbody></table>`; };',
     'self.display = value => {',
     'const marked = value !== null && typeof value === "object" && typeof value.veraMarkup === "string";',
     'self.postMessage({ show: marked ? { kind: value.veraMarkup, markup: String(value.markup) }',
@@ -235,7 +244,7 @@ export function browserProcessDocument(
   return [
     '<!doctype html><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`,
-    '<style>:root{color-scheme:light dark;--bg:transparent;--text:currentColor;--font-body:system-ui,sans-serif;--font-mono:ui-monospace,monospace}html,body{margin:0;background:var(--bg);color:var(--text);font:var(--text-size,16px)/var(--line-height,1.55) var(--font-body)}*{box-sizing:border-box}svg{display:block;max-width:100%;height:auto}pre{font:.85em/1.5 var(--font-mono);margin:0;white-space:pre-wrap}</style>',
+    '<style>:root{color-scheme:light dark;--bg:transparent;--text:currentColor;--font-body:system-ui,sans-serif;--font-mono:ui-monospace,monospace}html,body{margin:0;background:var(--bg);color:var(--text);font:var(--text-size,16px)/var(--line-height,1.55) var(--font-body)}*{box-sizing:border-box}svg{display:block;max-width:100%;height:auto}pre{font:.85em/1.5 var(--font-mono);margin:0;white-space:pre-wrap}table{border-collapse:collapse;font-size:.85em;max-width:100%;display:block;overflow-x:auto}th,td{padding:.25em .7em;text-align:left;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}th{font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums}caption{caption-side:bottom;text-align:left;padding:.4em .7em;opacity:.7}</style>',
     `<script nonce="${nonce}">${executableFrameBridge()}\n${presenter(workerScript(code, input, names), deadlineMs)}</script>`,
   ].join('\n');
 }
@@ -304,6 +313,11 @@ export interface NotebookHost {
   isServerProcess: (content: string) => boolean;
   /** Guarda la fuente nueva de un bloque. Es una edición como cualquier otra. */
   save: (block: string, content: string) => Promise<boolean>;
+  /**
+   * Trae el texto de una fuente: un archivo de Vera o una dirección que el
+   * corpus autorizó. Sólo se llama al ejecutar (NothingIsFetchedByOpeningThePage).
+   */
+  loadSource: (origin: string) => Promise<{ text: string; from: string }>;
 }
 
 interface PageModel {
@@ -332,6 +346,8 @@ export function notebookPage(host: NotebookHost): void {
 interface Notebook {
   processes: Map<string, { process: BrowserProcess; code: string }>;
   parameters: Map<string, number | string | boolean>;
+  /** Fuentes de datos, por bloque. */
+  sources: Map<string, DataSource>;
   /** Bloques corrientes: su texto puede ser la entrada de un proceso. */
   text: Map<string, string>;
   nodes: NotebookNode[];
@@ -346,6 +362,7 @@ function notebookOf(pageId: string): Notebook {
   const page = pages.get(pageId);
   const processes: Notebook['processes'] = new Map();
   const parameters: Notebook['parameters'] = new Map();
+  const sources: Notebook['sources'] = new Map();
   const text = new Map<string, string>();
   for (const block of page?.host.blocks ?? []) {
     const process = readBrowserProcess(block.content);
@@ -361,22 +378,33 @@ function notebookOf(pageId: string): Notebook {
       }
       continue;
     }
+    const source = readSource(block.content);
+    if (source !== null) {
+      sources.set(block.stableId, source);
+      continue;
+    }
     if (page?.host.isServerProcess(block.content) !== true && !looksLikeCommonSpace(block.content)) {
       text.set(block.stableId, block.content);
     }
   }
   const common = new Set(parameters.keys());
+  // El primero que declara un nombre lo tiene: parámetro, luego fuente, luego proceso.
+  const sourceNames = new Map<string, string>();
+  for (const [id, source] of sources) {
+    if (!common.has(source.name) && !sourceNames.has(source.name)) sourceNames.set(source.name, id);
+  }
   const bare = processNodes(
     [...processes].map(([id, { process, code }]) => ({
       id, code, input: process.input,
       // Un parámetro ya tiene ese nombre: el proceso no lo entrega.
-      name: process.name !== null && !common.has(process.name) ? process.name : null,
+      name: process.name !== null && !common.has(process.name) && !sourceNames.has(process.name) ? process.name : null,
     })),
     common,
     new Set(text.keys()),
     () => ({ hasOutput: false, stale: false }),
+    new Set(sourceNames.keys()),
   );
-  const providers = new Map<string, string>();
+  const providers = new Map<string, string>(sourceNames);
   for (const node of bare) for (const name of node.provides) if (!providers.has(name)) providers.set(name, node.id);
   const keys = new Map<string, string>();
   const nodes = bare.map((node) => {
@@ -393,15 +421,27 @@ function notebookOf(pageId: string): Notebook {
     const ui = uis.get(node.id);
     return { ...node, hasOutput: values.has(node.id) && ui?.phase !== 'running', stale: ui?.ran !== key };
   });
-  return { processes, parameters, text, nodes, common, providers, keys };
+  // Una fuente es un bloque más de la cadena: entrega su nombre cuando se trajo.
+  for (const [name, id] of sourceNames) {
+    const ui = uis.get(id);
+    const key = JSON.stringify(sources.get(id));
+    keys.set(id, key);
+    nodes.push({
+      id, provides: [name], uses: [], spends: false,
+      hasOutput: values.has(id) && ui?.phase !== 'running', stale: ui?.ran !== key,
+    });
+  }
+  return { processes, parameters, sources, text, nodes, common, providers, keys };
 }
 
 /** Cuántos parámetros y cuántos valores con nombre declara la página. */
-export function notebookCounts(pageId: string): { parameters: number; named: number } {
+export function notebookCounts(pageId: string): { parameters: number; sources: number; named: number } {
   const notebook = notebookOf(pageId);
   return {
     parameters: notebook.parameters.size,
-    named: [...notebook.providers.keys()].filter((name) => !name.startsWith('#')).length,
+    sources: notebook.sources.size,
+    named: [...notebook.providers]
+      .filter(([name, id]) => !name.startsWith('#') && !notebook.sources.has(id)).length,
   };
 }
 
@@ -474,10 +514,60 @@ function offstage(): HTMLElement {
   return holder;
 }
 
+/**
+ * Trae una fuente. Es el único momento en que Vera va a buscar un dato: lo
+ * pidió un Play, propio o de un bloque que la usa.
+ */
+async function loadOne(pageId: string, block: string, source: DataSource, key: string): Promise<boolean> {
+  const page = pages.get(pageId);
+  if (page === undefined) return false;
+  const ui = uiOf(block);
+  ui.page = pageId;
+  ui.phase = 'running';
+  ui.error = null;
+  ui.ran = key;
+  values.delete(block);
+  refreshPage(pageId);
+  const chain = page.chain;
+  try {
+    if (sourceKind(source.origin) === null) {
+      throw new Error('su origen no es un archivo de Vera ni una dirección https');
+    }
+    const loaded = await page.host.loadSource(source.origin);
+    let value: unknown;
+    try {
+      value = parseSource(loaded.text, source.format);
+    } catch {
+      throw new Error(`lo que llegó no se pudo leer como ${source.format}`);
+    }
+    // Detener, o un Play más nuevo, dejó atrás a esta traída.
+    if (ui.phase !== 'running' || pages.get(pageId)?.chain !== chain) return false;
+    arrivals.set(block, { from: loaded.from, at: new Date(), summary: describeValue(value) });
+    finish(block, ui, 'finished', null, value);
+    return true;
+  } catch (problem) {
+    if (ui.phase !== 'running') return false;
+    arrivals.delete(block);
+    finish(block, ui, 'failed', problem instanceof Error ? problem.message : 'no se pudo traer');
+    return false;
+  }
+}
+
+/**
+ * De dónde y cuándo llegó cada fuente en esta sesión.
+ *
+ * ponytail: vive en memoria, como los valores. Conservar el dato con su origen
+ * y su fecha para reproducir un resultado (ARemoteDatumIsDatedWhenItArrives)
+ * pide guardarlo en el corpus: va con la vista guardada de la fase 6.
+ */
+const arrivals = new Map<string, { from: string; at: Date; summary: string }>();
+
 /** Ejecuta un proceso con lo que la página tiene ahora, y avisa cómo terminó. */
 function runOne(pageId: string, block: string): Promise<boolean> {
   const page = pages.get(pageId);
   const notebook = notebookOf(pageId);
+  const source = notebook.sources.get(block);
+  if (source !== undefined) return loadOne(pageId, block, source, notebook.keys.get(block) ?? '');
   const entry = notebook.processes.get(block);
   const node = notebook.nodes.find((candidate) => candidate.id === block);
   if (page === undefined || entry === undefined || node === undefined || !browserRuns(entry.process.language)) {
@@ -600,6 +690,8 @@ export function parameterSaved(pageId: string, name: string): void {
 
 /** Cómo se nombra un proceso ante quien mira: su nombre, o cómo empieza. */
 function labelOf(notebook: Notebook, block: string): string {
+  const source = notebook.sources.get(block);
+  if (source !== undefined) return `la fuente «${source.name}»`;
   const entry = notebook.processes.get(block);
   if (entry === undefined) return 'un bloque que no está';
   if (entry.process.name !== null) return `«${entry.process.name}»`;
@@ -834,4 +926,88 @@ export function renderBrowserProcess(host: HTMLElement, processHost: BrowserProc
   host.append(header, notice, editor, error, output);
   refresh();
   if (ui.frame !== null) dispatchEvent(new Event('vera-sync-executable-frames'));
+}
+
+export interface SourceHost extends NotebookHost {
+  block: string;
+}
+
+/** La fuente a la vista: su nombre, de dónde viene, y un Play que la trae. */
+export function renderSource(host: HTMLElement, sourceHost: SourceHost): void {
+  const content = sourceHost.blocks.find((block) => block.stableId === sourceHost.block)?.content ?? '';
+  const source = readSource(content);
+  if (source === null) return;
+  notebookPage(sourceHost);
+  const pageId = sourceHost.page;
+  const id = sourceHost.block;
+  const ui = uiOf(id);
+  ui.page = pageId;
+  const kind = sourceKind(source.origin);
+
+  host.className = 'source-block';
+  host.innerHTML = '';
+  const name = document.createElement('span');
+  name.className = 'parameter-name';
+  name.textContent = source.name;
+  const origin = document.createElement('span');
+  origin.className = 'source-origin';
+  origin.textContent = kind === 'archivo' ? `archivo ${decodeURIComponent(source.origin.split('/').at(-1) ?? '')}`
+    : kind === 'remota' ? new URL(source.origin).hostname
+    : 'sin origen: escribe en su fuente un archivo de Vera o una dirección https';
+  origin.title = source.origin;
+  const format = document.createElement('span');
+  format.className = 'source-format';
+  format.textContent = source.format;
+  const run = document.createElement('button');
+  run.type = 'button';
+  run.className = 'process-run';
+  const status = document.createElement('span');
+  status.className = 'process-status';
+  status.setAttribute('role', 'status');
+  const error = document.createElement('p');
+  error.className = 'process-error';
+  error.setAttribute('role', 'alert');
+
+  const refresh = (): void => {
+    const notebook = notebookOf(pageId);
+    const busy = ui.phase === 'running';
+    const state = cellStates(notebook.nodes, notebook.common).get(id);
+    const arrived = arrivals.get(id);
+    const plan = playPlan(notebook.nodes, id, { upstream: 'require', common: notebook.common });
+    // Otro bloque declaró antes ese nombre: esta fuente no entra en la cadena.
+    const shadowed = state === undefined;
+    status.textContent = shadowed ? `otro bloque ya entrega «${source.name}»`
+      : busy ? 'Trayendo…'
+      : ui.phase === 'failed' ? 'Falló'
+      : arrived !== undefined && state !== 'stale'
+        ? `${arrived.summary} · ${arrived.from} · ${arrived.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      : state === 'stale' ? 'Desactualizado'
+      : 'Sin traer';
+    host.dataset['state'] = busy || ui.phase === 'failed' ? ui.phase : state ?? 'ready';
+    run.textContent = busy ? '■ Detener' : '▶ Traer';
+    run.setAttribute('aria-label', busy ? `dejar de traer ${source.name}` : `traer ${source.name}`);
+    run.title = !busy && plan.steps.length > 1
+      ? `trae esta fuente y ejecuta ${plan.steps.length - 1} que ${plan.steps.length === 2 ? 'depende' : 'dependen'} de ella`
+      : '';
+    run.disabled = !busy && (shadowed || kind === null);
+    error.hidden = ui.phase !== 'failed';
+    error.textContent = ui.error ?? '';
+  };
+  ui.refresh = refresh;
+
+  run.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (ui.phase === 'running') {
+      const page = pages.get(pageId);
+      if (page !== undefined) page.chain += 1;
+      finish(id, ui, 'idle', null);
+      return;
+    }
+    play(pageId, id, 'require');
+  });
+  const row = document.createElement('div');
+  row.className = 'source-row';
+  row.append(name, origin, format, run, status);
+  host.append(row, error);
+  refresh();
 }

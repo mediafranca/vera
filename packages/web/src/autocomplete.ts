@@ -221,6 +221,7 @@ export interface Command {
     | 'proceso'
     | 'proceso-vera'
     | 'parametro'
+    | 'fuente'
     | 'formato'
     | 'tabla'
     | 'iframe'
@@ -310,6 +311,7 @@ export const COMMANDS: Command[] = [
   // la segunda entrada sólo cambia el valor por omisión del ejecutor.
   { name: 'proceso', hint: 'bloque ejecutable: plantilla con código que corre en el navegador', inserts: '', caret: 0, acts: 'proceso' },
   { name: 'parámetro', hint: 'parametro: control con nombre que los procesos usan', inserts: '', caret: 0, acts: 'parametro' },
+  { name: 'fuente', hint: 'datos con nombre: un archivo de Vera o una dirección autorizada', inserts: '', caret: 0, acts: 'fuente' },
   { name: 'proceso-vera', hint: 'proceso que ejecuta el servidor de Vera sobre el bloque anterior', inserts: '', caret: 0, acts: 'proceso-vera' },
   // Importar no escribe aquí: crea una página aparte y lleva a ella. Está en
   // esta lista porque es donde uno va a buscar «qué puedo hacer desde el

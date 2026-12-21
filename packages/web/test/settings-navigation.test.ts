@@ -211,7 +211,11 @@ describe('arquitectura de configuración', () => {
 
   it('hace operativa la página rectora de incrustaciones', () => {
     assert.match(outliner, /function renderEmbeddingsGovernance/);
-    assert.match(outliner, /propertyKey: 'servidor'/);
+    // Dos listas con el mismo formulario: incrustaciones y fuentes de datos.
+    assert.match(outliner, /propertyKey: key, propertyValue: host/);
+    assert.match(outliner, /section\('servidor', 'Servidores autorizados'/);
+    assert.match(outliner, /'fuente de datos', 'Fuentes de datos'/);
+    assert.match(outliner, /Autorizar fuente/);
     assert.match(outliner, /Autorizar servidor/);
     assert.match(outliner, /kind: 'remove_block'/);
     assert.match(outliner, /protocol !== 'https:'/);

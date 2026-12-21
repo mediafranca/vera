@@ -14789,3 +14789,10 @@ html[data-working-slow='true']::after {
 .parameter-block output { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-dim); min-width: 3em; }
 .common-space { font: .8rem var(--font-ui); letter-spacing: .02em; color: var(--text-dim); }
 .browser-process .process-identity { flex: none; white-space: nowrap; }
+
+/* La fuente de datos: nombre, origen y un Play que la trae. */
+.source-row { display: flex; flex-wrap: wrap; align-items: center; gap: .8em; font: .85rem var(--font-ui); }
+.source-origin { color: var(--text); }
+.source-format { font: .75rem var(--font-mono); color: var(--text-dim); text-transform: uppercase; }
+.source-block .process-status { color: var(--text-dim); font-size: .8rem; }
+.source-block[data-state="failed"] .process-status { color: var(--danger); }

@@ -38,6 +38,7 @@ const veraNames = javascriptLanguage.data.of({
   autocomplete: completeFromList([
     { label: 'entrada', type: 'variable', detail: 'el texto del bloque de entrada, o null' },
     { label: 'display', type: 'function', detail: 'muestra un valor o un nodo' },
+    { label: 'tabla', type: 'function', detail: 'filas como tabla, para display' },
     { label: 'html', type: 'function', detail: 'plantilla que construye HTML' },
     { label: 'svg', type: 'function', detail: 'plantilla que construye SVG' },
   ]),

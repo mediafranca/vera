@@ -18,7 +18,7 @@ const COMMON_OPEN = '```común';
 export const COMMON_SPACE_SOURCE = `${COMMON_OPEN}\n\`\`\``;
 
 /** Los nombres que el recinto ya ocupa: nadie más puede entregarlos. */
-const RESERVED = new Set(['entrada', 'display', 'html', 'svg', 'self']);
+const RESERVED = new Set(['entrada', 'display', 'html', 'svg', 'tabla', 'self']);
 
 /** Un nombre sirve si el código puede escribirlo tal cual como identificador. */
 export function validName(name: string): boolean {
@@ -145,10 +145,12 @@ export function processNodes(
   parameters: ReadonlySet<string>,
   plainInputs: ReadonlySet<string>,
   facts: (id: string) => { hasOutput: boolean; stale: boolean },
+  /** Nombres que entrega otro bloque de la página que no es un proceso: una fuente. */
+  others: ReadonlySet<string> = new Set(),
 ): NotebookNode[] {
   const named = processes.flatMap((process) => (process.name === null ? [] : [process.name]));
   return processes.map((process) => {
-    const offered = new Set([...parameters, ...named]);
+    const offered = new Set([...parameters, ...named, ...others]);
     if (process.name !== null) offered.delete(process.name);
     const uses = usedNames(process.code, offered);
     if (process.input !== null && !plainInputs.has(process.input)) uses.push(outputOf(process.input));
@@ -217,9 +219,10 @@ export function renderParameter(host: HTMLElement, parameterHost: ParameterHost)
 }
 
 /** El espacio común plegado: dice que la página es un programa y qué declara. */
-export function renderCommonSpace(host: HTMLElement, parameters: number, named: number): void {
+export function renderCommonSpace(host: HTMLElement, parameters: number, sources: number, named: number): void {
   host.className = 'common-space';
   const count = (many: number, one: string, more: string): string => `${many} ${many === 1 ? one : more}`;
   host.textContent = `Espacio común · ${count(parameters, 'parámetro', 'parámetros')} · ${
+    count(sources, 'fuente', 'fuentes')} · ${
     count(named, 'valor con nombre', 'valores con nombre')}`;
 }

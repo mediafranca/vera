@@ -104,6 +104,47 @@ describe('mapas de Google pegados', () => {
   });
 });
 
+describe('fuentes remotas de un cuaderno', () => {
+  const ask = async (url: unknown): Promise<{ status: number; error: string }> => {
+    const response = await fetch(`${base}/sources/fetch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    return { status: response.status, error: ((await response.json()) as { error?: string }).error ?? '' };
+  };
+
+  it('no trae nada de un servidor que el corpus no autorizó como fuente de datos', async () => {
+    assert.equal((await ask('https://api.ejemplo.org/datos.json')).status, 403);
+    // Estar autorizado para incrustarse no lo autoriza como fuente: son permisos distintos.
+    const google = await ask('https://www.google.com/datos.json');
+    assert.equal(google.status, 403);
+    assert.match(google.error, /no autorizó a www\.google\.com como fuente de datos/);
+  });
+
+  it('sólo acepta direcciones https sin credenciales', async () => {
+    assert.equal((await ask('http://api.ejemplo.org/datos.json')).status, 400);
+    assert.equal((await ask('https://alguien:clave@api.ejemplo.org/datos.json')).status, 400);
+    assert.equal((await ask('file:///etc/passwd')).status, 400);
+    assert.equal((await ask(undefined)).status, 400);
+  });
+
+  it('un servidor autorizado que apunta a la red interna tampoco se alcanza', async () => {
+    const host = await write({
+      kind: 'create_block',
+      stableId: 'block:test-data-host-internal',
+      page: 'page:test-embeddings-governing',
+      parent: null,
+      position: 1,
+      content: 'datos.internal',
+    });
+    await write({ kind: 'set_property', block: host, propertyKey: 'fuente de datos', propertyValue: 'datos.internal' });
+    const inside = await ask('https://datos.internal/secreto.json');
+    assert.equal(inside.status, 502);
+    assert.notEqual(inside.error, '');
+  });
+});
+
 describe('lectura local', () => {
   it('sirve el audio derivado sin convertirlo en contenido del grafo', async () => {
     const before = await get('/health') as { operations: number };

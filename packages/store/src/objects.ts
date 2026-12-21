@@ -86,6 +86,8 @@ const MEDIA_TYPES: Record<string, string> = {
   txt: 'text/plain; charset=utf-8',
   edn: 'text/plain; charset=utf-8',
   json: 'application/json; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  tsv: 'text/tab-separated-values; charset=utf-8',
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   wav: 'audio/wav',
@@ -93,6 +95,22 @@ const MEDIA_TYPES: Record<string, string> = {
   opus: 'audio/opus',
   mp4: 'video/mp4',
 };
+
+/**
+ * Un archivo de datos que un proceso puede leer: CSV, TSV o JSON, y sólo si
+ * sus bytes son texto. La extensión decide el tipo porque los navegadores
+ * declaran un CSV de maneras distintas; el contenido decide si se admite.
+ */
+export function dataMediaType(name: string, bytes: Uint8Array): string | null {
+  const extension = /\.([a-zA-Z0-9]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+  if (!['csv', 'tsv', 'json'].includes(extension) || bytes.includes(0)) return null;
+  try {
+    new TextDecoder('utf8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  return MEDIA_TYPES[extension] ?? null;
+}
 
 /** Se deduce de la extensión, que es lo que el corpus declara. */
 export function mediaTypeFor(name: string): string {
