@@ -199,7 +199,7 @@ interface DesktopLibrarianSecretBridge {
 }
 
 function field(label: string, input: HTMLInputElement | HTMLSelectElement): HTMLLabelElement {
-  return configurationField(label, input, 'effective');
+  return configurationField(label, input);
 }
 
 async function runtimeConfigurationPanel(view: LibrarianRuntimeView, refresh: () => Promise<void>): Promise<HTMLElement> {

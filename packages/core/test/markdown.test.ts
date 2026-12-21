@@ -709,6 +709,8 @@ describe('incrustaciones', () => {
     'player.vimeo.com',
     'w.soundcloud.com',
     'platform.twitter.com',
+    'www.tiktok.com',
+    'www.instagram.com',
   ] };
 
   it('una URL de YouTube pegada sola usa el reproductor sin cookies', () => {
@@ -844,11 +846,34 @@ describe('incrustaciones', () => {
     assert.match(twitter, /platform\.twitter\.com\/embed\/Tweet\.html\?id=1234567890123456789/);
   });
 
+  it('incrusta publicaciones de TikTok mediante su reproductor oficial y consentimiento', () => {
+    const html = renderMarkdown('https://www.tiktok.com/@vera/video/7412345678901234567', allowed);
+    assert.match(html, /data-embed-src="https:\/\/www\.tiktok\.com\/player\/v1\/7412345678901234567"/);
+    assert.match(html, /Publicación de TikTok/);
+    assert.match(html, /class="embed-load">Mostrar/);
+    assert.ok(!html.includes('<script'));
+  });
+
+  it('incrusta posts y reels de Instagram mediante su marco oficial y consentimiento', () => {
+    for (const source of [
+      'https://www.instagram.com/p/ABC_123-x/',
+      'https://instagram.com/reel/ABC_123-x/',
+    ]) {
+      const html = renderMarkdown(source, allowed);
+      assert.match(html, /data-embed-src="https:\/\/www\.instagram\.com\/(?:p|reel)\/ABC_123-x\/embed\/"/);
+      assert.match(html, /Publicación de Instagram/);
+      assert.match(html, /class="embed-load">Mostrar/);
+      assert.ok(!html.includes('<script'));
+    }
+  });
+
   it('ningún adaptador nuevo elude la autorización del corpus', () => {
     for (const source of [
       'https://vimeo.com/1226797047',
       'https://soundcloud.com/vera/una-pista',
       'https://x.com/vera/status/1234567890123456789',
+      'https://www.tiktok.com/@vera/video/7412345678901234567',
+      'https://www.instagram.com/p/ABC_123-x/',
     ]) {
       assert.ok(!renderMarkdown(source).includes('<iframe'));
     }
@@ -1031,9 +1056,11 @@ describe('recursos enlazados', () => {
     assert.match(html, /enlace · ejemplo\.cl/);
   });
 
-  it('reconoce TikTok e Instagram como adaptadores sin ejecutar sus scripts', () => {
+  it('degrada TikTok e Instagram a recursos enlazados cuando el corpus no los autoriza', () => {
     assert.match(renderMarkdown('https://www.tiktok.com/@vera/video/123'), /data-resource-kind="tiktok"/);
     assert.match(renderMarkdown('https://www.instagram.com/p/abc/'), /data-resource-kind="instagram"/);
+    assert.ok(!renderMarkdown('https://www.tiktok.com/@vera/video/123').includes('<iframe'));
+    assert.ok(!renderMarkdown('https://www.instagram.com/p/abc/').includes('<iframe'));
     assert.ok(!renderMarkdown('https://www.instagram.com/p/abc/').includes('<script'));
   });
 

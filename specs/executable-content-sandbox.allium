@@ -145,8 +145,10 @@ contract LinkedResourcesDegradeSafely {
 
     @invariant AWholeBlockMayBecomeAResource
         -- Una dirección que ocupa el bloque entero puede presentarse como objeto
-        -- enlazado. Un PDF, imagen, audio o vídeo directo ofrece su visor; TikTok
-        -- e Instagram se reconocen como proveedores; cualquier otro destino se
+        -- enlazado. Un PDF, imagen, audio o vídeo directo ofrece su visor. Una
+        -- publicación pública de TikTok o Instagram puede usar su marco oficial
+        -- sólo cuando el servidor de salida está gobernado y la persona pulsa
+        -- Mostrar; sin esa autorización o ante una dirección no incorporable se
         -- presenta como página. Mezclada con prosa sigue siendo un enlace común.
 
     @invariant AnOfficialYouTubeAddressMayBecomeAVideo

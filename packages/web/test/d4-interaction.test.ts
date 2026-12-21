@@ -461,7 +461,7 @@ describe('interacción de D4', () => {
 
   it('participa en la entrega progresiva común sin esperar el alcance completo', () => {
     assert.match(main, /const targetDepth = workspace\.depth/);
-    assert.match(main, /const requestedDepth = held === null[\s\S]*?Math\.min\(targetDepth, Math\.max\(1, reach\)\)/);
+    assert.match(main, /const requestedDepth = held !== null \|\| focusChanged[\s\S]*?Math\.min\(targetDepth, Math\.max\(1, reach\)\)/);
     assert.match(main, /api\.graph\([\s\S]*requestedDepth/);
     assert.match(main, /requestAnimationFrame\(\(\) => \{[\s\S]*drawGraph\(requestedDepth \+ 1\)/);
     assert.match(main, /if \(turn === graphTurn\)/);

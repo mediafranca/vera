@@ -118,8 +118,9 @@ contract SelfDescription {
 
     @invariant UnimplementedConfigurationIsNamedHonestly
         -- When a declared governing concern has no control yet, Configuration
-        -- shows its place and marks it Pendiente. Opening an explanatory page is
-        -- not treated as implementing the setting.
+        -- explains the unavailable action in its own row and keeps that action
+        -- disabled. It does not add a repeated status seal, and opening an
+        -- explanatory page is not treated as implementing the setting.
 
     @invariant AdministrativeSurfacesNameTheirBoundary
         -- A projection that administers operational state without a focal

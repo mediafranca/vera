@@ -30,6 +30,8 @@ DEFAULT_EMBED_HOSTS = {
     "w.soundcloud.com",
     "platform.twitter.com",
     "google.com",
+    "www.tiktok.com",
+    "www.instagram.com",
 }
 
 
@@ -99,7 +101,12 @@ def main() -> None:
         pages.append({
             "slug": key(title),
             "title": title,
-            "properties": properties(connection, page_id=page_id),
+            # La marca pertenece al mecanismo de distribución y el instalador la
+            # añade de forma idempotente; no es parte del contenido exportado.
+            "properties": [
+                prop for prop in properties(connection, page_id=page_id)
+                if not (prop["key"] == "distribución" and prop["value"] == "canónica")
+            ],
             "blocks": blocks,
         })
     payload = json.dumps(pages, ensure_ascii=False, indent=2)

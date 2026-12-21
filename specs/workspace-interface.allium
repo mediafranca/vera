@@ -1876,7 +1876,8 @@ surface VeraWorkspace {
         -- Buscar, escoger, editar y guardar comparten la altura, el radio, el
         -- padding, el foco y los estados del bootstrap visual de Vera. La
         -- diferencia semántica entre un campo efectivo y uno derivado se
-        -- expresa con texto accesible, no cambiando arbitrariamente su geometría.
+        -- explica donde afecta la decisión; no se repite como un sello junto a
+        -- cada campo ni cambia arbitrariamente su geometría.
         -- Todo formulario guardable distingue Configuración guardada de Guardar
         -- configuración según exista una diferencia efectiva, y nunca invita a
         -- guardar de nuevo un estado idéntico.
@@ -2112,6 +2113,13 @@ surface VeraWorkspace {
         -- Where a node sits is computed when the set of nodes changes, and not
         -- again. Collapsing the map, resizing it, changing pages within the same
         -- neighbourhood or repainting leave every node where it was.
+
+        -- When a new focus asks for a farther reach, the visible map remains in
+        -- place until that complete neighbourhood arrives. Vera does not expose
+        -- a one-hop layout and then replace it with the requested two- or
+        -- three-hop layout; shared nodes carry their positions into the new
+        -- relaxation so changing focus reads as one transition rather than two
+        -- unrelated maps.
 
         -- Coordinates survive a change of neighbourhood only while the focused
         -- page still anchors them. A handful of pages inherited from some other

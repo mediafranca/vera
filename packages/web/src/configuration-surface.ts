@@ -1,18 +1,11 @@
 // Gramática común para las proyecciones administrativas de Vera.
 //
 // Estas superficies no son páginas del corpus: carecen de una página focal y,
-// por ello, no muestran un mapa sin ancla. Sí comparten una estructura legible
-// y nombran la relación de cada campo con el estado operativo.
+// por ello, no muestran un mapa sin ancla. Sí comparten una estructura legible.
+// Un control presente ya es efectivo; repetirlo en un sello visual añadía ruido
+// sin entregar una decisión nueva.
 
 import { icon } from './icons.ts';
-
-export type ConfigurationFieldState = 'effective' | 'derived' | 'pending';
-
-const STATE_LABELS: Record<ConfigurationFieldState, string> = {
-  effective: 'Efectivo',
-  derived: 'Derivado',
-  pending: 'Pendiente',
-};
 
 export interface ConfigurationSurfaceOptions {
   title: string;
@@ -73,18 +66,9 @@ export function administrationBreadcrumb(
   return { nav, current: held };
 }
 
-export function configurationState(state: ConfigurationFieldState): HTMLSpanElement {
-  const badge = document.createElement('span');
-  badge.className = 'configuration-field-state';
-  badge.dataset['state'] = state;
-  badge.textContent = STATE_LABELS[state];
-  return badge;
-}
-
 export function configurationField(
   label: string,
   control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
-  state: ConfigurationFieldState = 'effective',
   note?: string,
 ): HTMLLabelElement {
   const field = document.createElement('label');
@@ -92,7 +76,7 @@ export function configurationField(
   const heading = document.createElement('span');
   heading.className = 'configuration-field-heading';
   const name = document.createElement('span'); name.textContent = label;
-  heading.append(name, configurationState(state));
+  heading.append(name);
   field.append(heading, control);
   if (note !== undefined) {
     const explanation = document.createElement('small'); explanation.textContent = note;
@@ -118,7 +102,7 @@ export function configurationValue(
   const heading = document.createElement('span');
   heading.className = 'configuration-field-heading';
   const name = document.createElement('span'); name.textContent = label;
-  heading.append(name, configurationState('derived'));
+  heading.append(name);
   const output = document.createElement('p');
   output.className = 'configuration-value';
   output.textContent = value;

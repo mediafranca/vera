@@ -478,7 +478,8 @@ function youtubeEmbed(source: string): string | null {
 
 /** Una URL reconocida se proyecta al reproductor oficial de su proveedor. */
 function providerEmbed(source: string): string | null {
-  return youtubeEmbed(source) ?? vimeoEmbed(source) ?? soundCloudEmbed(source) ?? xPostEmbed(source);
+  return youtubeEmbed(source) ?? vimeoEmbed(source) ?? soundCloudEmbed(source) ?? xPostEmbed(source) ??
+    tiktokPostEmbed(source) ?? instagramPostEmbed(source);
 }
 
 function providerTitle(source: string): string | undefined {
@@ -486,6 +487,8 @@ function providerTitle(source: string): string | undefined {
   if (vimeoEmbed(source) !== null) return 'Video de Vimeo';
   if (soundCloudEmbed(source) !== null) return 'Audio de SoundCloud';
   if (xPostEmbed(source) !== null) return 'Publicación de X';
+  if (tiktokPostEmbed(source) !== null) return 'Publicación de TikTok';
+  if (instagramPostEmbed(source) !== null) return 'Publicación de Instagram';
   return undefined;
 }
 
@@ -529,6 +532,36 @@ function xPostEmbed(source: string): string | null {
     const id = /^\/[^/]+\/status\/(\d+)/.exec(url.pathname)?.[1];
     if (id === undefined) return null;
     return `<iframe src="https://platform.twitter.com/embed/Tweet.html?id=${id}" height="520"></iframe>`;
+  } catch {
+    return null;
+  }
+}
+
+/** TikTok ofrece un reproductor oficial por identidad de publicación, sin script huésped. */
+function tiktokPostEmbed(source: string): string | null {
+  if (!/^https:\/\//i.test(source)) return null;
+  try {
+    const url = new URL(source);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (host !== 'tiktok.com') return null;
+    const id = /^\/@[^/]+\/video\/(\d+)/.exec(url.pathname)?.[1];
+    if (id === undefined) return null;
+    return `<iframe src="https://www.tiktok.com/player/v1/${id}" height="740"></iframe>`;
+  } catch {
+    return null;
+  }
+}
+
+/** Instagram conserva post, reel y vídeo como marcos oficiales sin cargar su script. */
+function instagramPostEmbed(source: string): string | null {
+  if (!/^https:\/\//i.test(source)) return null;
+  try {
+    const url = new URL(source);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (host !== 'instagram.com') return null;
+    const found = /^\/(p|reel|tv)\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+    if (found === null) return null;
+    return `<iframe src="https://www.instagram.com/${found[1]}/${found[2]}/embed/" height="720"></iframe>`;
   } catch {
     return null;
   }

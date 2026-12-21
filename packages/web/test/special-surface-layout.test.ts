@@ -35,15 +35,15 @@ describe('superficies especiales', () => {
     assert.match(styles, /\.configuration-surface[\s\S]*?width: min\(var\(--administration-width\), calc\(100% - 2rem\)\)/);
   });
 
-  it('comparte el mismo marco y declara la autoridad de los campos', () => {
+  it('comparte el mismo marco sin repetir sellos de estado en cada campo', () => {
     assert.match(participants, /createConfigurationSurface/);
     assert.match(agents, /createConfigurationSurface/);
     assert.match(settings, /createConfigurationSurface/);
-    assert.match(configuration, /'effective' \| 'derived' \| 'pending'/);
-    assert.match(configuration, /configuration-field-state/);
-    assert.match(settings, /configurationField\('Descripción', description, 'effective'\)/);
-    assert.match(settings, /configurationField\(label, input, 'effective'\)/);
-    assert.match(agents, /configurationField\(label, input, 'effective'\)/);
+    assert.doesNotMatch(configuration, /'effective' \| 'derived' \| 'pending'/);
+    assert.doesNotMatch(configuration, /configuration-field-state/);
+    assert.doesNotMatch(styles, /\.configuration-field-state/);
+    assert.doesNotMatch(settings, /configurationField\([^\n]+, 'effective'\)/);
+    assert.doesNotMatch(agents, /configurationField\([^\n]+, 'effective'\)/);
     assert.match(configuration, /surface-title-line/);
     assert.match(configuration, /surface-back configuration-surface-back/);
     assert.doesNotMatch(configuration, /back\.textContent = '← Volver'/);
@@ -100,10 +100,9 @@ describe('superficies especiales', () => {
     assert.match(main, /kind\.mode !== 'documentación'/);
     assert.match(main, /effectiveKinds = new Set\(\['embeddings'\]\)/);
     assert.match(main, /declared !== undefined && effectiveKinds\.has\(kind\.key\)/);
-    assert.match(main, /state\.textContent = 'Efectivo'/);
     assert.match(main, /openPage\(declared\.id/);
     assert.match(main, /item\.disabled = true/);
-    assert.match(main, /state\.textContent = 'Pendiente'/);
+    assert.doesNotMatch(main, /state\.textContent = '(?:Efectivo|Pendiente)'/);
     assert.doesNotMatch(memorySurface, /openPage\(page\.id/);
     assert.match(governing, /'rectora' \| 'superficie' \| 'derivada' \| 'documentación'/);
     assert.match(governing, /key: 'activity'.*mode: 'derivada'/);
@@ -181,10 +180,16 @@ describe('superficies especiales', () => {
   });
 
   it('entrega el mapa por alcances crecientes sin retirar el que ya llegó', () => {
-    assert.match(main, /requestedDepth = held === null[\s\S]*?Math\.min\(targetDepth, Math\.max\(1, reach\)\)/);
+    assert.match(main, /const focusChanged = previousFocus !== null && previousFocus !== graphFocus/);
+    assert.match(main, /requestedDepth = held !== null \|\| focusChanged[\s\S]*?Math\.min\(targetDepth, Math\.max\(1, reach\)\)/);
     assert.match(main, /requestedDepth < targetDepth/);
     assert.match(main, /drawGraph\(requestedDepth \+ 1\)/);
     assert.match(main, /preserveDirection: requestedDepth > 1/);
+  });
+
+  it('cambia el foco con el alcance completo sin exhibir un layout intermedio', () => {
+    assert.match(main, /previousFocus = graphSnapshot\?\.key\.split\('\\n', 1\)\[0\]/);
+    assert.match(main, /focusChanged[\s\S]*?\? targetDepth/);
   });
 
   it('reusa el vecindario completo para cambios visuales y de tamaño', () => {

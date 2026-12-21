@@ -603,8 +603,8 @@ function drawMemory(host: HTMLElement): void {
      * Conexiones, Publicación, Actividad y Agente de biblioteca tienen superficies
      * propias en sus secciones. Presentación e Instrucciones son documentación
      * y no aparecen como si fueran ajustes. Lo que aún carece de un control
-     * explícito ocupa su lugar como Pendiente, sin abrir prosa para fingir que
-     * ya puede configurarse.
+     * explícito queda deshabilitado sin un sello redundante: su descripción ya
+     * dice que no está declarado o que todavía no tiene una superficie útil.
      */
     const elsewhere = new Set(['connections', 'service', 'publication', 'activity', 'instructions', 'governance']);
     const effectiveKinds = new Set(['embeddings']);
@@ -617,7 +617,6 @@ function drawMemory(host: HTMLElement): void {
       const declared = found.find((page) => page.kind === kind.key);
       const item = row(kind.label, `${declared === undefined ? 'Sin declarar' : visibleTitle(declared.title)} · ${kind.what}`);
       if (declared !== undefined && effectiveKinds.has(kind.key)) {
-        const state = document.createElement('small'); state.textContent = 'Efectivo'; item.append(state);
         item.addEventListener('click', () => {
           closeSettings();
           void openPage(declared.id, null, { gesture: 'opened_directly' });
@@ -626,7 +625,6 @@ function drawMemory(host: HTMLElement): void {
       }
       item.disabled = true;
       item.classList.add('is-pending');
-      const state = document.createElement('small'); state.textContent = 'Pendiente'; item.append(state);
     }
   });
 }
@@ -4045,11 +4043,13 @@ async function drawGraph(reach = 1, reuse = false): Promise<void> {
   const held = reuse && graphSnapshot?.key === snapshotKey && graphSnapshot.depth >= targetDepth
     ? graphSnapshot
     : null;
+  const previousFocus = graphSnapshot?.key.split('\n', 1)[0] ?? null;
+  const focusChanged = previousFocus !== null && previousFocus !== graphFocus;
   // Un cambio puramente visual vuelve a usar el anillo completo que ya llegó.
   // No debe enseñar grado 1 y volver a pedir grado 2 como si el mapa fuese nuevo.
-  const requestedDepth = held === null
-    ? Math.min(targetDepth, Math.max(1, reach))
-    : targetDepth;
+  const requestedDepth = held !== null || focusChanged
+    ? targetDepth
+    : Math.min(targetDepth, Math.max(1, reach));
   try {
     if (held !== null) {
       data = held.data;
@@ -4969,6 +4969,13 @@ function wireSearch(): void {
     if (!is('find-page', event) || workspace.activePage === null) return;
     if (!openPageFind(workspace.activePage)) return;
     event.preventDefault();
+  });
+
+  const desktopPageSearch = (window as typeof window & {
+    veraPageSearch?: { onOpen: (listener: () => void) => void };
+  }).veraPageSearch;
+  desktopPageSearch?.onOpen(() => {
+    if (workspace.activePage !== null) openPageFind(workspace.activePage);
   });
 }
 

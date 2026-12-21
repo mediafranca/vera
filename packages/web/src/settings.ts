@@ -676,7 +676,7 @@ async function sharingRequest(path: string, method = 'GET', body?: unknown): Pro
 
 const field = (label: string, value: string, placeholder = ''): { label: HTMLLabelElement; input: HTMLInputElement } => {
   const input = document.createElement('input'); input.value = value; input.placeholder = placeholder;
-  const held = configurationField(label, input, 'effective'); held.classList.add('sharing-field');
+  const held = configurationField(label, input); held.classList.add('sharing-field');
   return { label: held, input };
 };
 
@@ -2140,8 +2140,8 @@ function mediaRow(file: CatalogAsset): HTMLTableRowElement {
   alt.placeholder = 'Texto alternativo';
   alt.value = file.alternativeText ?? '';
   alt.hidden = !file.mediaType.startsWith('image/');
-  const descriptionField = configurationField('Descripción', description, 'effective');
-  const alternativeField = configurationField('Texto alternativo', alt, 'effective');
+  const descriptionField = configurationField('Descripción', description);
+  const alternativeField = configurationField('Texto alternativo', alt);
   alternativeField.hidden = alt.hidden;
   metadata.append(descriptionField, alternativeField);
 
@@ -2812,21 +2812,21 @@ async function drawInstanceConfiguration(host: HTMLElement): Promise<void> {
     const sessionLifetime = lifetime(view.identityPolicy.sessionLifetimeMs, longLifetimes);
     const invitationLifetime = lifetime(view.identityPolicy.invitationLifetimeMs, longLifetimes);
     form.append(
-      configurationField('Nombre', name, 'effective', 'Nombre visible de esta biblioteca.'),
+      configurationField('Nombre', name, 'Nombre visible de esta biblioteca.'),
       configurationValue('Perfil', view.profile === 'collective' ? 'Colectiva' : 'Personal',
         'Cambiar entre personal y colectiva exige migrar a otra instancia.'),
       configurationValue('Ubicación de datos', location,
         desktopLocation === null ? 'Vera administra la raíz durable de esta instalación.' :
           'Esta ruta contiene SQLite, objetos, secretos locales y configuración de voz.'),
-      configurationField('Matrículas de passkey', enrollmentLifetime, 'effective',
+      configurationField('Matrículas de passkey', enrollmentLifetime,
         'Ventana para trasladar y abrir un enlace de alta o recuperación en otro dispositivo.'),
-      configurationField('Verificación de contacto', contactLifetime, 'effective',
+      configurationField('Verificación de contacto', contactLifetime,
         'Tiempo disponible para usar un código entregado por el adaptador elegido.'),
-      configurationField('Confirmación de raíz portable', portableLifetime, 'effective',
+      configurationField('Confirmación de raíz portable', portableLifetime,
         'Tiempo disponible para aprobar con un dispositivo una nueva raíz humana.'),
-      configurationField('Sesiones humanas', sessionLifetime, 'effective',
+      configurationField('Sesiones humanas', sessionLifetime,
         'Duración máxima de una sesión antes de volver a demostrar la identidad.'),
-      configurationField('Invitaciones colectivas', invitationLifetime, 'effective',
+      configurationField('Invitaciones colectivas', invitationLifetime,
         'Vigencia inicial de las invitaciones emitidas por esta Vera.'),
     );
     const actions = document.createElement('div'); actions.className = 'instance-configuration-actions';

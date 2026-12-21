@@ -150,3 +150,11 @@ test('el menú nativo expone la actualización sin retirar los menús estándar'
   assert.match(desktopMain, /Menu\.setApplicationMenu\(Menu\.buildFromTemplate\(template\)\)/);
   assert.match(desktopMain, /showDesktopUpdateDialog/);
 });
+
+test('Desktop entrega Buscar en la página al buscador propio de Vera', () => {
+  assert.match(desktopMain, /label: 'Buscar en la página…'/);
+  assert.match(desktopMain, /accelerator: 'CommandOrControl\+F'/);
+  assert.match(desktopMain, /webContents\.send\('vera-page-search:open'\)/);
+  assert.match(preload, /contextBridge\.exposeInMainWorld\('veraPageSearch'/);
+  assert.match(preload, /ipcRenderer\.on\('vera-page-search:open'/);
+});

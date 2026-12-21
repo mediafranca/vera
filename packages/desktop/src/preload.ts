@@ -65,3 +65,9 @@ contextBridge.exposeInMainWorld('veraLibraryLocation', {
   select: (root: string) => ipcRenderer.invoke('vera-library-location:select', root),
   migrateToSystem: () => ipcRenderer.invoke('vera-library-location:migrate-to-system'),
 });
+
+contextBridge.exposeInMainWorld('veraPageSearch', {
+  onOpen: (listener: () => void) => {
+    ipcRenderer.on('vera-page-search:open', () => listener());
+  },
+});

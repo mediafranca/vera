@@ -6291,28 +6291,10 @@ body.settings-open #text {
 .configuration-surface-body { width: 100%; }
 .configuration-field { display: grid; gap: .35rem; min-width: 0; }
 .configuration-field-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: block;
   align-items: center;
-  gap: .6rem;
   min-height: 1.35rem;
   line-height: 1.2;
-}
-.configuration-field-state {
-  flex: 0 0 auto;
-  padding: .12rem .42rem;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-full);
-  color: var(--text-dim);
-  font: 600 .63rem/1.2 var(--font-ui);
-}
-.configuration-field-state[data-state='effective'] {
-  border-color: color-mix(in srgb, var(--success) 45%, var(--rule));
-  color: var(--success);
-}
-.configuration-field-state[data-state='pending'] {
-  border-color: color-mix(in srgb, var(--warning) 45%, var(--rule));
-  color: var(--warning);
 }
 .configuration-field small { color: var(--text-dim); font: .72rem/1.4 var(--font-ui); }
 
@@ -8421,8 +8403,6 @@ body.settings-open #text {
 .media-created { width: 8.5rem; min-width: 8.5rem; color: var(--text-dim); font: .75rem/1.4 var(--font-ui); }
 .media-table td:nth-child(3) { width: 30%; min-width: 22rem; }
 .media-table .configuration-field + .configuration-field { margin-top: .65rem; }
-.media-table .configuration-field-state { display: none; }
-
 .media-usages { min-width: 11rem; }
 .media-usages a { display: block; color: var(--accent); margin-bottom: .25rem; }
 .media-orphan { color: var(--text-dim); font-style: italic; }

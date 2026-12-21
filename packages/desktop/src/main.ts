@@ -261,6 +261,12 @@ function installApplicationMenu(): void {
     label: 'Editar', submenu: [
       { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
       { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+      { type: 'separator' },
+      {
+        label: 'Buscar en la página…',
+        accelerator: 'CommandOrControl+F',
+        click: (_item, window) => window?.webContents.send('vera-page-search:open'),
+      },
     ],
   };
   const view: MenuItemConstructorOptions = {
