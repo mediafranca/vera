@@ -141,7 +141,7 @@ Sigstore signature**, a GitHub attestation and SHA-256 checksums, so its build
 identity and integrity can be verified. The **Windows and macOS** applications
 are still published **without Authenticode or Apple notarization**, labelled
 "(sin firmar)": obtaining those platform identities
-identity or Apple notarization is not currently feasible for VERA's
+or Apple notarization is not currently feasible for VERA's
 maintainer. The operating system will warn about this (SmartScreen or
 Gatekeeper) before letting you open it; instructions for installing anyway are
 in [Installing on Windows](docs/instalacion-windows.md#instalar-sin-firma) and
