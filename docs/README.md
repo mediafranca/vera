@@ -13,7 +13,9 @@ desplegar y contribuir al programa.
 - [Hoja de ruta](https://vera.mediafranca.net/vera-roadmap-de-producto-y-desarrollo/)
 - [Arquitectura](https://vera.mediafranca.net/vera-arquitectura/)
 - [Seguridad](https://vera.mediafranca.net/vera-seguridad/)
-- [Conexiones](https://vera.mediafranca.net/vera-conexiones/)
+- [Conectar OpenAI por MCP](https://vera.mediafranca.net/vera-conectar-openai-por-mcp/)
+- [Modelo local con Ollama en Windows](https://vera.mediafranca.net/vera-modelo-local-con-ollama-en-windows/)
+- [VERA Conecta](https://vera.mediafranca.net/vera-conecta/)
 - [Publicación](https://vera.mediafranca.net/vera-publicacion/)
 - [Probar e instalar](https://vera.mediafranca.net/vera-probar-e-instalar/)
 
