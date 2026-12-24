@@ -2396,6 +2396,25 @@ button { touch-action: manipulation; }
 }
 
 /*
+ * En la vista de texto la columna de lectura ocupa el centro óptico de la
+ * página, no su borde izquierdo.
+ *
+ * Sólo desplazamos el origen del documento: la prosa conserva exactamente el
+ * ancho de `--content-width`, mientras tablas, dibujos y otros bloques anchos
+ * siguen disponiendo del espacio restante hacia la derecha. La pequeña resta
+ * deja aire para las glosas sin convertir de nuevo la lectura en una columna
+ * pegada al margen.
+ */
+#vera-root[data-layout='text_only'] #text {
+  --reading-column-width: min(var(--content-width, 45em), calc(100% - 5rem));
+  --reading-column-shift: clamp(1.5rem, 3vw, 3.5rem);
+  padding-left: max(
+    2.5rem,
+    calc((100% - var(--reading-column-width)) / 2 - var(--reading-column-shift))
+  );
+}
+
+/*
  * Tirar de la lectura para pedir nuevamente su versión canónica.
  *
  * Comparte el área del texto, pero no forma parte del documento: redibujar una
