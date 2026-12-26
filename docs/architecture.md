@@ -431,8 +431,10 @@ es el único acto que el grafo no puede enseñarte después.
 - Vínculos OIDC con Google, Microsoft y GitHub.
 - Quórum humano o institucional y traslado gobernado de la coordinadora de
   recuperación; el paquete offline local ya está construido.
-- Los dos adaptadores OAuth: servicio externo usado por Vera y cliente externo
-  autorizado a entrar por Vera Conecta.
+- OAuth de Vera hacia servicios externos que use como modelo o infraestructura.
+  El recorrido inverso —cliente MCP externo autorizado a entrar— ya publica
+  descubrimiento OAuth 2.1, DCR, PKCE, consentimiento y revocación; Vera Conecta
+  puede transportarlo sin convertir el relay en autoridad.
 - Publicación: `OnlySiteOwnerPublishes` ya impide que un agente publique.
 
 Una Vera personal conserva la vía local del dueño como raíz de recuperación:

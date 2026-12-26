@@ -1,8 +1,8 @@
 # Conectar una IA a Vera
 
 La página [VERA: Conexiones](https://vera.mediafranca.net/vera-conexiones/) presenta esta
-capacidad desde Vera. Aquí permanecen los pasos operativos, credenciales y
-límites necesarios para conectar clientes concretos.
+capacidad desde Vera. Aquí permanecen la filosofía, un recorrido completo y los
+pasos operativos para conectar clientes concretos.
 
 Cómo dar runtime a la bibliotecaria de una instalación —o conectar otro agente—
 mediante Anthropic, OpenAI, Google, Microsoft, DeepSeek, Mistral o el servicio
@@ -14,9 +14,10 @@ intercambiable; la conexión prueba una identidad y sólo puede reducir sus
 alcances. Cambiar de proveedor no crea otra biblioteca ni borra la historia de
 la bibliotecaria.
 
-> La puerta local ofrece lectura y escritura no destructiva bajo credencial. Lo
-> que todavía no existe está marcado como tal en [Lo que no hay](#lo-que-no-hay),
-> al final.
+> **MCP y OAuth cumplen oficios distintos.** MCP dice qué puede pedir una IA y
+> cómo se representan las respuestas. OAuth permite que una persona decida qué
+> identidad entra y con cuáles alcances. Vera conserva el corpus, compone el
+> contexto, aplica las reglas de escritura y registra qué salió y qué cambió.
 
 ---
 
@@ -57,15 +58,92 @@ renovables. Todavía faltan el despliegue productivo y las pruebas físicas
 separadas en ChatGPT y Claude. La ruta `/v/<instalación>/mcp` con bearer manual
 permanece como fallback de migración deprecado, no como recorrido principal.
 
+## Tres capas, una sola conexión
+
+Una conexión remota parece un solo botón, pero reúne tres acuerdos:
+
+| Capa | Pregunta que responde | Qué conserva Vera |
+| --- | --- | --- |
+| **MCP** | ¿Qué herramientas existen y qué datos reciben o devuelven? | Nombres, esquemas, resultados estructurados, cursores y errores. |
+| **OAuth 2.1** | ¿Quién autoriza a este cliente y hasta dónde puede actuar? | Participante agente, cliente, alcances, vigencia, concesión y revocación. |
+| **Vera** | ¿Qué parte del corpus puede leer o modificar esa identidad? | Territorio, procedencia, autoría, revisiones, operaciones y exposición. |
+
+El proveedor de IA no recibe la contraseña de Vera ni una copia general de la
+biblioteca. Recibe un token revocable y lo presenta en cada petición MCP. El
+token resuelve a un participante agente; el nombre que el cliente escribe sobre
+sí mismo sirve para reconocerlo, pero no fabrica identidad ni autoridad.
+
+La especificación abierta de [MCP](https://modelcontextprotocol.io/specification/2026-07-28)
+define el protocolo; su capítulo de
+[autorización](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+define el recorrido OAuth para transportes HTTP, y el capítulo de
+[herramientas](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+explica cómo el modelo descubre e invoca actos estructurados. Vera implementa
+esa frontera sin convertir MCP en una segunda memoria.
+
+## Escenario real — conectar una IA alojada mediante OAuth
+
+Imagina que quieres trabajar con Vera desde ChatGPT, Claude o Gemini. Los
+nombres de menú cambian; la ceremonia es la misma.
+
+1. **Preparas la identidad en Vera.** En **VERA: Conexiones** creas o eliges un
+   participante agente dedicado —por ejemplo, «Claude de Herbert»—. No usas la
+   identidad humana ni la de la bibliotecaria residente.
+2. **Agregas una conexión MCP en el servicio de IA.** La llamas «Vera» y pegas
+   la URL `https://vera.mediafranca.net/mcp`. Eliges OAuth cuando el formulario
+   lo pregunta; no copias un bearer.
+3. **El cliente descubre el contrato.** Lee los documentos públicos de recurso
+   y autorización, identifica los endpoints y registra su cliente mediante
+   CIMD o DCR. Este paso no concede acceso al corpus.
+4. **Aparece una decisión en Vera.** En **Configuración → Atención** se muestra
+   «el cliente quiere entrar por OAuth», con los alcances solicitados y su
+   vencimiento. **Atender** abre la ceremonia canónica de consentimiento.
+5. **Decides tú.** Vera exige una sesión humana. Eliges el participante agente,
+   reduces los alcances a lo necesario —habitualmente `read + write`— y apruebas
+   o deniegas. `discard` queda fuera salvo una necesidad destructiva explícita.
+6. **OAuth termina sin entregar el secreto a la persona.** Vera devuelve un
+   código de un solo uso protegido con PKCE; el cliente lo cambia por tokens
+   breves y renovables. Vera guarda la concesión revocable, no la contraseña del
+   proveedor.
+7. **Compruebas la conexión antes de confiar en ella.** En una conversación
+   nueva pides usar Vera y ejecutar `vera_quien_soy`. La respuesta debe nombrar
+   el participante y los alcances recién concedidos.
+8. **Pruebas una lectura y una escritura pequeñas.** Primero buscas o lees una
+   página. Luego llamas a `vera_preparar_escritura` y haces una inscripción
+   reversible. Vera registra por separado el contexto entregado y la operación
+   aplicada.
+
+```mermaid
+sequenceDiagram
+    participant H as Persona
+    participant C as Cliente de IA
+    participant O as OAuth de Vera
+    participant M as Puerta MCP
+    participant V as Corpus de Vera
+    H->>C: agrega la URL /mcp
+    C->>M: descubre recurso y autorización
+    C->>O: solicita read/write con PKCE
+    O-->>H: aparece en Configuración → Atención
+    H->>O: elige agente, reduce alcances y decide
+    O-->>C: código; luego tokens revocables
+    C->>M: vera_quien_soy + access token
+    M->>V: resuelve identidad y permisos
+    V-->>C: participante y alcances efectivos
+```
+
+La notificación no aprueba nada: sólo vuelve encontrable una solicitud viva y
+la conduce a la ceremonia existente. Al decidirse o vencer, desaparece porque
+se deriva del estado efectivo y no acumula otra bitácora burocrática.
+
 ## La idea de la puerta externa, en una frase
 
 **Vera no tiene una integración por proveedor.** Tiene una sola puerta —un
-servidor [MCP](https://modelcontextprotocol.io/)— y todos los formularios de
-«agregar servidor MCP» piden exactamente lo mismo con nombres distintos: cinco
-valores. Vera los calcula, y tú los pegas.
+servidor [MCP](https://modelcontextprotocol.io/)—. Los clientes alojados reciben
+una URL y completan OAuth; los clientes locales reciben cinco valores que Vera
+calcula. Cambia la ceremonia del cliente, no el contrato del corpus.
 
-Eso es todo el método. Lo demás de este documento es cómo se llaman esos cinco
-valores en cada formulario, de dónde se sacan, y qué hacer cuando no funciona.
+Lo demás de este documento explica cómo llama cada cliente a esas piezas, cómo
+se compone el contexto y qué hacer cuando no funciona.
 
 ## Inicio rápido desde Vera Desktop
 
@@ -97,7 +175,7 @@ Lo que decide no es la marca. Es **dónde corre el cliente**.
 | **En este equipo** — una app de escritorio o una CLI | Sí | [Caso A](#caso-a--el-cliente-corre-en-este-equipo) |
 | **En otro equipo tuyo** de la tailnet | Sí | [Caso B](#caso-b--el-cliente-corre-en-otro-equipo) |
 | **Cliente configurable desde cualquier red** | Sí | [Caso C](#caso-c--url-https-pública) |
-| **En la nube del proveedor** — una pestaña del navegador | Sí, cuando admite plugins MCP con OAuth | [ChatGPT y Dot](#chatgpt-y-dot-plugin-personal-mediante-oauth) |
+| **En la nube del proveedor** — una pestaña del navegador | Sí, cuando admite conexiones MCP remotas con OAuth | [Clientes alojados](#clientes-alojados-mediante-oauth) |
 
 Vera ofrece dos transportes para el mismo contrato: **stdio** dentro de casa y
 **Streamable HTTP** en `https://vera.mediafranca.net/mcp`. La segunda dirección
@@ -111,12 +189,13 @@ Al día de hoy, aplicado a los servicios más habituales:
 
 | Proveedor | Cliente que entra | Cliente que no |
 | --- | --- | --- |
-| Anthropic | Claude Code y clientes de escritorio con HTTP + bearer | claude.ai cuando exige un conector alojado |
+| Anthropic | Claude Code; conectores personalizados de Claude, Cowork y Desktop mediante OAuth | superficies sin conectores personalizados |
 | OpenAI | Codex por HTTPS con bearer; ChatGPT y Dot mediante plugin personal y OAuth | superficies que no admitan plugins ni MCP |
 | LM Studio | la app 0.3.17 o posterior, con un modelo capaz de usar herramientas | — |
-| Google | Gemini CLI; Gemini Apps mediante OAuth | superficies sin aplicaciones MCP personalizadas |
+| Google | Gemini CLI; aplicaciones personalizadas de Gemini mediante OAuth/DCR donde estén disponibles | cuentas o regiones sin esa función |
 | Microsoft | VS Code / Copilot (`mcp.json`) | Copilot en el navegador |
-| DeepSeek, Mistral, otros | cualquier cliente suyo que corra en tu equipo | sus interfaces web |
+| Mistral AI | Mistral AI Work mediante un conector MCP personalizado, si el plan lo habilita | superficies sin conectores personalizados |
+| DeepSeek y otros modelos | cualquier **cliente** que los ejecute y admita MCP | el modelo o chat web, por sí solos |
 
 Esta tabla envejece: los proveedores añaden y quitan clientes. La regla de
 arriba —**dónde corre**— no envejece, y es la que conviene aplicar.
@@ -394,7 +473,7 @@ En Alexei también puede declararse la puerta local `stdio` con `command`,
 más rápida y evita guardar el bearer en `mcp.json`; la pública corresponde a un
 LM Studio remoto.
 
-### ChatGPT y Dot: plugin personal mediante OAuth
+### Clientes alojados mediante OAuth
 
 La puerta pública de esta instalación ya publica descubrimiento OAuth 2.1,
 registro dinámico de clientes (DCR), PKCE S256 y los alcances `read`, `write` y
@@ -404,39 +483,103 @@ registro dinámico de clientes (DCR), PKCE S256 y los alcances `read`, `write` y
 https://vera.mediafranca.net/mcp
 ```
 
-Para ChatGPT y para un Dot no se copia un bearer ni se conecta el computador
-local. Se crea un plugin personal que apunta a esa URL y Vera concede una
+Para un cliente alojado no se copia un bearer ni se conecta el computador
+local. Se registra una conexión que apunta a esa URL y Vera concede una
 identidad de agente mediante OAuth:
 
 1. En **VERA: Conexiones**, crea o elige un participante de agente propio para
-   ese Dot. No reutilices `participant:herbert` ni la identidad de la
+   ese cliente. No reutilices `participant:herbert` ni la identidad de la
    bibliotecaria residente.
-2. En ChatGPT abre **Plugins → + → Add custom MCP server**, pega la URL anterior
-   y elige el flujo OAuth descubierto por el servidor.
-3. En el consentimiento de Vera, elige el participante del Dot y concede
+2. En el cliente abre su formulario para agregar un servidor o conector MCP,
+   pega la URL anterior y elige el flujo OAuth descubierto por el servidor.
+3. En **Configuración → Atención** de Vera abre la solicitud viva. En el
+   consentimiento, elige el participante del cliente y concede
    `read + write`. Deja `discard` fuera salvo que exista una necesidad
    destructiva independiente.
-4. Elige **Create as a plugin**, instálalo desde la sección personal y abre el
-   perfil del Dot. En **Add → Plugins**, habilita VERA para ese Dot.
+4. Termina la instalación en el servicio de IA y habilita Vera para la
+   conversación o agente que la usará.
 5. En una conversación nueva, pide ejecutar `vera_quien_soy`. Debe devolver la
-   identidad del Dot y exactamente `read, write`; otra identidad o la presencia
-   de `discard` es un fallo de configuración. Después prueba
+   identidad del cliente y exactamente `read, write`; otra identidad o la
+   presencia de `discard` es un fallo de configuración. Después prueba
    `vera_preparar_escritura` y una inscripción pequeña y reversible.
 
-El Dot vive en la nube y puede usar plugins instalados y autorizados aunque el
-computador personal esté apagado. Conectar un computador, un canal de mensajes
-y un plugin son permisos separados. El plugin hace del Dot un **agente externo
-participante**; no le entrega el oficio, el harness ni las conversaciones de la
-bibliotecaria residente.
+El cliente vive en la nube y puede usar conexiones instaladas y autorizadas
+aunque el computador personal esté apagado. Conectar un computador, un canal de mensajes
+y una conexión MCP son permisos separados. La conexión hace del cliente un
+**agente externo participante**; no le entrega el oficio, el harness ni las
+conversaciones de la bibliotecaria residente.
 
 La revocación también tiene dos lados: retirar la concesión en
 **VERA: Conexiones** corta el acceso al corpus; desconectar o desinstalar el
 plugin en ChatGPT retira la conexión del producto. La primera conserva la
 autoría histórica de lo que el agente ya escribió.
 
-Véanse la documentación oficial de [Dots y sus plugins](https://learn.chatgpt.com/docs/dots/computers-and-apps),
-[plugins en ChatGPT y Codex](https://learn.chatgpt.com/docs/plugins) y
-[autenticación OAuth para plugins MCP](https://developers.openai.com/plugins/build/auth).
+#### Dónde está el formulario en cada servicio
+
+- **OpenAI — ChatGPT y Dot:** **Plugins → + → Add custom MCP server**; pega la
+  URL, completa OAuth, crea el plugin y habilítalo en la conversación o Dot.
+  Véanse el [servidor MCP personalizado](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+  y la [autenticación OAuth](https://developers.openai.com/plugins/build/auth).
+- **Anthropic — Claude, Cowork y Desktop:** **Customize → Connectors → Add →
+  Custom → Web**; pega la URL y usa la identidad publicada por Claude (CIMD),
+  el registro automático (DCR) o un cliente OAuth propio. Véase
+  [conectores personalizados](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+- **Google — Gemini Apps:** **Settings → Connected Apps → Custom apps → Add**;
+  pega la URL y elige DCR. Esta función depende de cuenta, región, idioma y
+  configuración; Gemini pide confirmación humana para acciones de escritura.
+  Véase [conectar aplicaciones personalizadas](https://support.google.com/gemini/answer/17209137).
+- **Mistral AI — Work:** agrega un conector MCP personalizado, elige OAuth y
+  concede funciones individualmente cuando el plan lo ofrezca. Véase
+  [MCP Connectors](https://docs.mistral.ai/vibe/work/web/connectors).
+- **DeepSeek y otros:** el nombre del modelo no basta. El recorrido sirve sólo
+  cuando la aplicación que aloja el modelo admite servidores MCP remotos y
+  OAuth. Si no ofrece ese formulario, se usa otro cliente compatible; Vera no
+  inventa una integración por marca.
+
+Los nombres de menú y la disponibilidad cambian antes que el protocolo. Ante
+una interfaz distinta, busca siempre las mismas tres capacidades: URL MCP
+remota, registro OAuth (CIMD o DCR) y confirmación de herramientas de escritura.
+
+### Qué contexto recibe la IA —y qué puede comprobar la persona
+
+Conectar Vera no vuelca el corpus ni entrega la conversación completa. El
+cliente incorpora al contexto del modelo los nombres y esquemas de las
+herramientas. Sólo cuando el modelo llama una herramienta cruza una petición
+concreta; Vera la autentica, aplica el territorio del participante y devuelve
+un resultado estructurado.
+
+Para leer con criterio:
+
+1. `vera_buscar` o `vera_consultar` localiza evidencia sin fingir que ya leyó
+   la página completa.
+2. `vera_leer_pagina` devuelve tramos con identificadores, sangría, autoría,
+   revisión y cursor.
+3. `vera_contexto` compone para una pregunta un recibo acotado: declara página
+   de origen, bloques incluidos, razón de selección, presupuesto, omisiones y
+   continuidad. No es una segunda memoria ni un resumen huérfano.
+4. `GET /exposures` permite a la persona revisar qué identidad pidió contexto,
+   desde qué superficie y cuánto recibió.
+
+Lo que una persona lee como página, procedencia y revisión es lo mismo que la
+máquina recibe como campos estables. Esa doble legibilidad evita dos ficciones:
+que el modelo «vio Vera entera» y que un párrafo derivado equivale a su fuente.
+La conversación o el prompt permanecen en el servicio de IA, salvo aquello que
+el cliente envíe explícitamente como argumento de una herramienta.
+
+Para escribir:
+
+1. llama `vera_preparar_escritura` y lee las reglas vivas y la ontología;
+2. relee los bloques que tocarás y conserva su revisión exacta;
+3. usa `vera_escribir` o `vera_escribir_lote` para una intervención nueva e
+   idempotente;
+4. corrige o mueve sólo palabras propias con la revisión leída; para palabras
+   ajenas usa `vera_proponer_edicion`, que deja la decisión a una persona;
+5. trata `vera_descartar` como una capacidad distinta: exige `write + discard`,
+   releer el subárbol y confirmar su cantidad exacta antes de retirar nada.
+
+La especificación viva de estas acciones está en
+[`specs/mcp-server.allium`](../specs/mcp-server.allium); la tabla operativa está
+en [`packages/mcp/README.md`](../packages/mcp/README.md).
 
 ### Elegir transporte por su costo real
 
@@ -557,22 +700,25 @@ obedecerla. Ver [`confined-writing.allium`](../specs/confined-writing.allium).
 
 ---
 
-## Lo que no hay
+## Límites y condiciones
 
-Dicho aparte para no confundir lo construido con lo previsto.
+Dicho aparte para no confundir la puerta construida con capacidades que dependen
+del cliente o de la forma de despliegue.
 
-- **Edición y descarte completos desde la IA.** MCP permite crear páginas y
-  bloques y gestionar propiedades mediante operaciones atribuidas e idempotentes.
-  Todavía no edita, mueve ni descarta páginas o bloques.
-- **OAuth para servicios alojados que no aceptan cabeceras propias.** La puerta pública con bearer ya existe en
-  `https://vera.mediafranca.net/mcp`. Los clientes que no permiten declarar un
-  bearer y exigen descubrir y completar OAuth todavía necesitan M6. Esto bloquea
-  ChatGPT, pero no Codex ni Claude Code.
+- **OAuth corresponde al transporte HTTP.** Los clientes `stdio` usan una
+  credencial entregada por archivo o entorno; no deben abrir un navegador ni
+  intentar OAuth dentro del proceso local.
+- **La disponibilidad del formulario pertenece al proveedor.** OpenAI,
+  Anthropic, Google y Mistral AI lo exponen en productos y planes distintos. Un
+  modelo compatible no garantiza que su chat web permita agregar servidores
+  MCP. Las restricciones vigentes se comprueban en su documentación oficial.
+- **La IA no recibe autoridad humana ni el corpus completo.** Cada token resuelve
+  a un participante agente y cada lectura queda limitada por su territorio. Una
+  conexión no hereda las conversaciones, el oficio ni los secretos de la
+  bibliotecaria residente.
 - **Publicar toda Vera con Tailscale Funnel.** Sigue siendo un error: M5 expone
   únicamente `/mcp` mediante el frente HTTPS existente. La aplicación privada,
   `POST /operations` y el resto de la API no forman parte de esa puerta.
-- **OAuth.** Es M6. Para los formularios HTTP que aceptan un bearer y cabeceras
-  propias no hace falta, así que no bloquea M5.
 - **Una puerta pública sin montar un túnel a mano.** El caso C de este documento
   asume un frente HTTPS ya configurado, como el de esta instancia. El producto
   complementario [Vera Conecta](https://vera.mediafranca.net/vera-conecta/)
