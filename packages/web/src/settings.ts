@@ -258,6 +258,99 @@ function serviceStatusBar(): HTMLElement {
   return bar;
 }
 
+/**
+ * Decisiones que requieren una persona, derivadas de su estado efectivo.
+ *
+ * No compite con Actividad: aquí no hay historia ni mensajes informativos. Una
+ * fila desaparece cuando se atiende, vence o la federación vuelve a converger.
+ */
+function attentionCenter(handlers: SettingsHandlers): HTMLDetailsElement {
+  const details = document.createElement('details');
+  details.className = 'settings-attention';
+  const summary = document.createElement('summary');
+  summary.className = 'settings-attention-summary';
+  summary.innerHTML = icon('bell');
+  const label = document.createElement('span'); label.textContent = 'Atención';
+  const count = document.createElement('span'); count.className = 'settings-attention-count'; count.hidden = true;
+  summary.append(label, count);
+  const panel = document.createElement('div'); panel.className = 'settings-attention-panel';
+  panel.setAttribute('aria-live', 'polite');
+  const state = document.createElement('p'); state.className = 'settings-note'; state.textContent = 'Leyendo decisiones pendientes…';
+  panel.append(state);
+  details.append(summary, panel);
+
+  const openSharing = (label: string): HTMLButtonElement => {
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+    button.addEventListener('click', () => handlers.onOpenSharing());
+    return button;
+  };
+  const row = (title: string, note: string, action: HTMLElement): HTMLElement => {
+    const item = document.createElement('article'); item.className = 'settings-attention-item';
+    const text = document.createElement('div');
+    const heading = document.createElement('strong'); heading.textContent = title;
+    const explanation = document.createElement('small'); explanation.textContent = note;
+    text.append(heading, explanation); item.append(text, action); return item;
+  };
+  let loading = false;
+  const load = async (): Promise<void> => {
+    if (loading) return;
+    loading = true;
+    try {
+      const attention = await api.attention();
+      const total = attention.oauth.length + attention.shared.total + attention.federation.length;
+      count.textContent = String(total); count.hidden = total === 0;
+      panel.replaceChildren();
+      if (total === 0) {
+        const empty = document.createElement('p'); empty.className = 'settings-attention-empty';
+        empty.textContent = 'Nada requiere una decisión.'; panel.append(empty);
+      }
+      for (const request of attention.oauth) {
+        const attend = document.createElement('a');
+        attend.href = request.consentPath; attend.target = '_blank'; attend.rel = 'noopener'; attend.textContent = 'Atender';
+        const scopes = request.scopes.map((scope) => ({ read: 'leer', write: 'escribir', discard: 'descartar' })[scope]).join(', ');
+        panel.append(row(
+          `${request.client} quiere entrar por OAuth`,
+          `${scopes} · vence ${formatDateTime(request.expiresAt)}`,
+          attend,
+        ));
+      }
+      for (const proposal of attention.shared.recent) {
+        panel.append(row(
+          `Cambio de ${proposal.author} en «${proposal.page}»`,
+          `${proposal.spaceName} · ${formatDateTime(proposal.proposedAt)}`,
+          openSharing('Revisar'),
+        ));
+      }
+      if (attention.shared.total > attention.shared.recent.length) {
+        const remaining = document.createElement('p'); remaining.className = 'settings-attention-more';
+        remaining.textContent = `${attention.shared.total - attention.shared.recent.length} cambios más esperan en Espacios compartidos.`;
+        panel.append(remaining);
+      }
+      for (const issue of attention.federation) {
+        const facts = [
+          issue.conflicted > 0 ? `${issue.conflicted} ${issue.conflicted === 1 ? 'conflicto' : 'conflictos'}` : '',
+          issue.lastError ?? '',
+        ].filter(Boolean).join(' · ');
+        panel.append(row(`Federación con ${issue.sourceName}`, facts, openSharing('Resolver')));
+      }
+      const refresh = document.createElement('button'); refresh.type = 'button'; refresh.className = 'settings-attention-refresh';
+      refresh.textContent = 'Actualizar'; refresh.addEventListener('click', () => void load()); panel.append(refresh);
+    } catch {
+      count.hidden = true;
+      panel.replaceChildren();
+      const failed = document.createElement('p'); failed.className = 'settings-note';
+      failed.textContent = 'No se pudo leer lo que requiere atención.';
+      const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Reintentar';
+      retry.addEventListener('click', () => void load()); panel.append(failed, retry);
+    } finally {
+      loading = false;
+    }
+  };
+  details.addEventListener('toggle', () => { if (details.open) void load(); });
+  void load();
+  return details;
+}
+
 export function renderSettings(
   host: HTMLElement,
   tokens: DesignToken[],
@@ -275,6 +368,7 @@ export function renderSettings(
   head.append(title);
 
   head.append(serviceStatusBar());
+  head.append(attentionCenter(handlers));
 
   const close = document.createElement('button');
   close.type = 'button';

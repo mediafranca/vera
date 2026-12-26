@@ -2482,10 +2482,20 @@ export class VeraGraph {
         (maxDegree === null || traversedEdges.has(key)))
       .map(([, edge]) => edge);
 
+    // El grado pertenece a las aristas ya recortadas. Contarlas de nuevo para
+    // cada nodo hacía O(nodos × aristas) precisamente en los anillos grandes:
+    // 1.251 nodos y 5.279 aristas pagaban más de seis millones de comparaciones
+    // después de haber terminado el recorrido. Una sola pasada conserva el
+    // mismo contrato y vuelve lineal este cierre.
+    const degree = new Map<PageId, number>();
+    for (const edge of edges) {
+      degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
+      degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
+    }
     const nodes: NeighbourhoodNode[] = [...distance.entries()].map(([page, at]) => ({
       page,
       distance: at,
-      degree: edges.filter((e) => e.source === page || e.target === page).length,
+      degree: degree.get(page) ?? 0,
       blockCount: this.blocksOf(page).length,
       path: paths.get(page) ?? [],
     }));

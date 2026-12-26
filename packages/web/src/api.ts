@@ -292,6 +292,24 @@ export interface FederationProposalOutboxItem {
   attempts: number; lastError: string | null; createdAt: number; updatedAt: number;
 }
 
+/** Decisiones operativas que siguen vivas; no es una copia del registro. */
+export interface AttentionView {
+  generatedAt: number;
+  oauth: Array<{
+    id: string; client: string; scopes: Array<'read' | 'write' | 'discard'>;
+    createdAt: number; expiresAt: number; consentPath: string;
+  }>;
+  shared: {
+    total: number;
+    recent: Array<{
+      id: string; space: string; spaceName: string; page: string; author: string; proposedAt: number;
+    }>;
+  };
+  federation: Array<{
+    id: string; sourceName: string; lastError: string | null; conflicted: number;
+  }>;
+}
+
 export interface LibrarianSelectionReceipt {
   version: 0 | 6;
   available: boolean;
@@ -1407,6 +1425,7 @@ export interface CorpusHealth {
 }
 
 export const api = {
+  attention: () => json<AttentionView>('/attention'),
   federationPages: () => json<{ pages: Array<{
     subscriptionId: string; sourcePageId: string; title: string; visibility: 'private' | 'public';
     sourceName: string; sourceInstance: string; blockCount: number;

@@ -31,6 +31,14 @@ export interface PendingAuthorization {
   expiresAt: number;
 }
 
+export interface PendingAuthorizationNotice {
+  id: string;
+  client: OAuthClient;
+  scopes: Scope[];
+  createdAt: number;
+  expiresAt: number;
+}
+
 function redirectUriAllowed(value: string): boolean {
   try {
     const url = new URL(value);
@@ -120,6 +128,34 @@ export function pendingOAuthAuthorization(store: Store, id: string): PendingAuth
   return { id: row.id, client: { id: row.client_id, name: row.name, redirectUris: JSON.parse(row.redirect_uris) as string[] },
     redirectUri: row.redirect_uri, state: row.state, scopes: scopesOf(row.scopes), codeChallenge: row.code_challenge,
     expiresAt: row.expires_at };
+}
+
+/**
+ * Solicitudes que todavía necesitan una decisión humana.
+ *
+ * La vista administrativa recibe sólo metadatos y nunca el desafío PKCE ni el
+ * `state`: ambos pertenecen al intercambio con el cliente y no ayudan a decidir
+ * si se le abre la puerta. La solicitud conserva su ruta de consentimiento para
+ * que el Centro de Vera pueda llevar a la ceremonia existente sin duplicarla.
+ */
+export function pendingOAuthAuthorizations(store: Store): PendingAuthorizationNotice[] {
+  const now = Date.now();
+  store.db.prepare("DELETE FROM oauth_authorization_requests WHERE status='pending' AND expires_at<=?").run(now);
+  const rows = store.db.prepare(`SELECT r.id,r.redirect_uri,r.scopes,r.expires_at,r.created_at,
+      c.id AS client_id,c.name,c.redirect_uris
+    FROM oauth_authorization_requests r JOIN oauth_clients c ON c.id=r.client_id
+    WHERE r.graph_id=? AND r.status='pending' AND r.expires_at>?
+    ORDER BY r.created_at DESC,r.id`).all(store.graphId, now) as Array<{
+      id: string; redirect_uri: string; scopes: string; expires_at: number; created_at: number;
+      client_id: string; name: string; redirect_uris: string;
+    }>;
+  return rows.map((row) => ({
+    id: row.id,
+    client: { id: row.client_id, name: row.name, redirectUris: JSON.parse(row.redirect_uris) as string[] },
+    scopes: scopesOf(row.scopes),
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  }));
 }
 
 export function agentsGovernedBy(store: Store, human: string): Array<{ id: string; name: string }> {

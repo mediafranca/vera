@@ -1872,6 +1872,15 @@ surface VeraWorkspace {
         -- que exista una decisión útil, en vez de llenar el Centro con promesas
         -- inertes.
 
+    @guarantee PendingAuthorityAppearsWhereItCanBeDecided
+        -- El Centro de Vera reúne en una bandeja breve las decisiones operativas
+        -- todavía vivas: solicitudes OAuth, cambios recibidos y conflictos de
+        -- federación. Cada fila nombra quién o qué pide atención, su alcance y
+        -- vigencia, y conduce a la ceremonia que ya gobierna esa decisión; la
+        -- bandeja nunca concede autoridad mediante un atajo. Al decidir, vencer
+        -- o volver a converger, la fila desaparece porque se deriva del estado
+        -- efectivo y no acumula otra copia del registro de actividad.
+
     @guarantee ConfigurationUsesTheSharedFormGrammar
         -- Buscar, escoger, editar y guardar comparten la altura, el radio, el
         -- padding, el foco y los estados del bootstrap visual de Vera. La
