@@ -123,8 +123,9 @@ piloto con Solid—.
 ### M5 — Ampliar el gateway
 
 - [ ] Resources y plantillas URI para páginas, bloques, consultas y medios.
-- [ ] `vera_contexto`: contexto compuesto con evidencia, presupuesto y omisiones.
-- [ ] Suscripciones, archivos gobernados y concesiones legibles.
+- [x] `vera_contexto`: contexto compuesto con evidencia, presupuesto y omisiones.
+- [ ] Suscripciones y archivos gobernados; las concesiones OAuth ya son legibles
+  y revocables desde Vera.
 - [ ] Evaluar recuperación híbrida y Graph RAG contra preguntas reales, no por
   prestigio algorítmico.
 
@@ -136,6 +137,7 @@ piloto con Solid—.
 | `vera_buscar` | Extractos de todo el corpus, con la página y el bloque de donde salieron. |
 | `vera_consultar` | Consulta estructurada de propiedades, texto y enlaces, con resultados y cursor. |
 | `vera_leer_pagina` | Una página por tramos, con sangría, autoría, revisión y cursor; la vecindad es optativa. |
+| `vera_contexto` | Compone para una pregunta un recibo acotado con evidencia, presupuesto, omisiones y cursor. |
 | `vera_historia_bloque` | Todo lo que un bloque dijo alguna vez, incluido lo borrado. |
 | `vera_vecindario` | El mapa alrededor de una página. |
 | `vera_indice` | Los títulos del corpus. |
@@ -170,14 +172,15 @@ recetas de siempre.
 
 Vera tiene que estar corriendo (`npm run serve`, por omisión en el 4173).
 
-**Gemini Apps** — usa OAuth 2.1; no recibe ni conserva una credencial estática
-de Vera. En Gemini web, abre Settings → Connected Apps → Custom apps, añade
-`https://vera.mediafranca.net/mcp` y elige Dynamic Client Registration. Vera
-pedirá una sesión humana, mostrará el cliente y sus alcances, y dejará elegir el
-agente participante que hablará por esa conexión. El flujo exige PKCE S256,
-emite access tokens breves, conserva un refresh token revocable y nunca amplía
-los alcances durante el consentimiento. La primera llamada debe ser
-`vera_quien_soy` y devolver el agente elegido, no la persona principal.
+**Clientes alojados (ChatGPT, Claude, Gemini Apps y Mistral AI Work)** — usan
+OAuth 2.1; no reciben ni conservan una credencial estática de Vera. Cada
+producto llama de otra manera al formulario, pero todos reciben
+`https://vera.mediafranca.net/mcp`, descubren la autorización y registran el
+cliente mediante CIMD o DCR. Vera exige una sesión humana, muestra la solicitud
+en **Configuración → Atención** y deja elegir el participante y reducir los
+alcances. El flujo usa PKCE S256, tokens breves y una concesión revocable. La
+primera llamada debe ser `vera_quien_soy`. Los recorridos y restricciones por
+proveedor están en [la guía completa](../../docs/conectar-una-ia.md).
 
 No hay una forma «más nueva» que deba sustituir a todas las demás. En la máquina
 donde vive Vera, `stdio` evita una vuelta innecesaria por Internet. En otro
