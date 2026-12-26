@@ -9,6 +9,7 @@ import {
   approveOAuthAuthorization,
   beginOAuthAuthorization,
   exchangeOAuthCode,
+  pendingOAuthAuthorizations,
   refreshOAuthToken,
   registerOAuthClient,
   revokeOAuthToken,
@@ -29,8 +30,12 @@ describe('OAuth 2.1 para MCP', () => {
     const pending = beginOAuthAuthorization(store, { clientId: client.id,
       redirectUri: client.redirectUris[0]!, state: 'estado', scope: 'read write', responseType: 'code',
       codeChallengeMethod: 'S256', codeChallenge: createHash('sha256').update(verifier).digest('base64url') });
+    assert.deepEqual(pendingOAuthAuthorizations(store).map((request) => ({
+      id: request.id, client: request.client.name, scopes: request.scopes,
+    })), [{ id: pending.id, client: 'Gemini', scopes: ['read', 'write'] }]);
     const approved = approveOAuthAuthorization(store, { request: pending.id, human: 'participant:herbert',
       agent: 'participant:gemini', scopes: ['read', 'write'] });
+    assert.deepEqual(pendingOAuthAuthorizations(store), []);
     const code = new URL(approved.redirect).searchParams.get('code')!;
     const tokens = exchangeOAuthCode(store, { code, clientId: client.id,
       redirectUri: client.redirectUris[0]!, verifier });

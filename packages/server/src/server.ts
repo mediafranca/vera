@@ -7,6 +7,7 @@
 
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { createReadStream, existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { hostname, userInfo } from 'node:os';
@@ -139,6 +140,7 @@ import {
   exchangeOAuthCode,
   isOAuthScope,
   pendingOAuthAuthorization,
+  pendingOAuthAuthorizations,
   refreshOAuthToken,
   registerOAuthClient,
   revokeOAuthToken,
@@ -2542,7 +2544,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
     });
   };
 
+  let propertyReferenceEdgesCache: { sequence: number; edges: NeighbourhoodEdge[] } | null = null;
   const propertyReferenceEdges = (canRead: (page: string) => boolean): NeighbourhoodEdge[] => {
+    const sequence = graph.log().lastSequence;
+    if (propertyReferenceEdgesCache?.sequence === sequence) {
+      return propertyReferenceEdgesCache.edges.filter((edge) => canRead(edge.source) && canRead(edge.target));
+    }
     const definitions = declaredProperties();
     /*
      * El mapa necesita sólo los extremos y la frase que origina la arista.
@@ -2555,7 +2562,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
      * de la arista conserva la autorización y el rango declarado sin pagar una
      * vista que se descarta inmediatamente.
      */
-    return graph.pages().flatMap((page) => graph.propertiesOf(page.id).flatMap((property) => {
+    const edges = graph.pages().flatMap((page) => graph.propertiesOf(page.id).flatMap((property) => {
       const definition = propertyDeclarationForKey(definitions, property.key);
       if (definition?.field !== 'enlace' || definition.range.length === 0) return [];
       const values = definition.many
@@ -2563,7 +2570,7 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         : [property.value.trim()].filter(Boolean);
       return values.flatMap((targetTitle) => {
         const target = graph.pageTitled(targetTitle);
-        if (target === undefined || !canRead(target.id)) return [];
+        if (target === undefined) return [];
         return [{
           source: page.id,
           target: target.id,
@@ -2577,6 +2584,8 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         }];
       });
     }));
+    propertyReferenceEdgesCache = { sequence, edges };
+    return edges.filter((edge) => canRead(edge.source) && canRead(edge.target));
   };
 
   /**
@@ -3245,10 +3254,25 @@ export function createVeraServer(options: ServerOptions): VeraServer {
   };
 
   const send = (response: ServerResponse, status: number, payload: unknown): void => {
-    const body = JSON.stringify(payload);
+    const plain = Buffer.from(JSON.stringify(payload));
+    const acceptsGzip = String(response.req.headers['accept-encoding'] ?? '')
+      .split(',')
+      .some((offered) => {
+        const [encoding, ...parameters] = offered.split(';').map((part) => part.trim().toLowerCase());
+        if (encoding !== 'gzip') return false;
+        const quality = parameters.find((parameter) => parameter.startsWith('q='));
+        return quality === undefined || Number(quality.slice(2)) > 0;
+      });
+    // Los mapas profundos superan con facilidad el megabyte. Comprimir sólo
+    // respuestas no triviales conserva barata la API pequeña y evita pagar por
+    // la red una representación JSON extraordinariamente repetitiva.
+    const compressed = acceptsGzip && plain.byteLength >= 1024;
+    const body = compressed ? gzipSync(plain, { level: 1 }) : plain;
     response.writeHead(status, {
       'content-type': 'application/json; charset=utf-8',
-      'content-length': Buffer.byteLength(body),
+      'content-length': body.byteLength,
+      'vary': 'Accept-Encoding',
+      ...(compressed ? { 'content-encoding': 'gzip' } : {}),
     });
     response.end(body);
   };
@@ -5811,6 +5835,70 @@ export function createVeraServer(options: ServerOptions): VeraServer {
         ? null
         : { error: 'sólo el dueño administra esta instancia personal' };
     };
+
+    /*
+     * Bandeja derivada de decisiones vivas, no otro registro de actividad.
+     *
+     * Nada se copia a una tabla de notificaciones: una solicitud OAuth deja de
+     * aparecer al decidirse o vencer, una propuesta al revisarse y un problema
+     * federado al conciliarse. Así el Centro no acumula fósiles ni puede
+     * contradecir el estado que gobierna.
+     */
+    if (request.method === 'GET' && path === '/attention') {
+      const blocked = ownerOnly();
+      if (blocked !== null) { send(response, 403, blocked); return; }
+      const oauth = pendingOAuthAuthorizations(store).map((pending) => ({
+        id: pending.id,
+        client: pending.client.name,
+        scopes: pending.scopes,
+        createdAt: pending.createdAt,
+        expiresAt: pending.expiresAt,
+        consentPath: `/oauth/consent?id=${encodeURIComponent(pending.id)}`,
+      }));
+      const sharedTotal = Number((store.db.prepare(`SELECT count(*) AS count
+        FROM shared_proposals proposal
+        JOIN shared_spaces space ON space.id=proposal.space_id
+        WHERE proposal.status='awaiting_review' AND space.graph_id=?`)
+        .get(store.graphId) as { count: number }).count);
+      const shared = store.db.prepare(`SELECT proposal.id,space.slug,space.name AS space_name,
+          page.title AS page_title,author.name AS author_name,proposal.proposed_at
+        FROM shared_proposals proposal
+        JOIN shared_spaces space ON space.id=proposal.space_id
+        JOIN pages page ON page.id=proposal.page_id
+        JOIN participants author ON author.id=proposal.author_id
+        WHERE proposal.status='awaiting_review' AND space.graph_id=?
+        ORDER BY proposal.proposed_at DESC,proposal.id LIMIT 5`).all(store.graphId) as Array<{
+          id: string; slug: string; space_name: string; page_title: string;
+          author_name: string; proposed_at: number;
+        }>;
+      const federation = store.db.prepare(`SELECT subscription.id,subscription.source_name,
+          subscription.last_error,
+          sum(CASE WHEN outbox.status='conflicted' THEN 1 ELSE 0 END) AS conflicted
+        FROM federation_subscriptions subscription
+        LEFT JOIN federation_proposal_outbox outbox ON outbox.subscription_id=subscription.id
+        WHERE subscription.status='active'
+        GROUP BY subscription.id,subscription.source_name,subscription.last_error
+        HAVING subscription.last_error IS NOT NULL OR conflicted>0
+        ORDER BY subscription.created_at DESC,subscription.id`).all() as Array<{
+          id: string; source_name: string; last_error: string | null; conflicted: number;
+        }>;
+      send(response, 200, {
+        generatedAt: Date.now(),
+        oauth,
+        shared: {
+          total: sharedTotal,
+          recent: shared.map((item) => ({
+            id: item.id, space: item.slug, spaceName: item.space_name,
+            page: item.page_title, author: item.author_name, proposedAt: item.proposed_at,
+          })),
+        },
+        federation: federation.map((item) => ({
+          id: item.id, sourceName: item.source_name, lastError: item.last_error,
+          conflicted: Number(item.conflicted),
+        })),
+      });
+      return;
+    }
 
     /*
      * Resolver juntas las decisiones sobre las páginas marcadas.
@@ -12866,18 +12954,12 @@ export function createVeraServer(options: ServerOptions): VeraServer {
          * El mapa no es una descarga encubierta de 145 páginas.
          *
          * D4 sólo proyecta el bloque que origina cada arista visible. Antes se
-         * enviaban todos los bloques de cada vecino (2,8 MB en un caso real) y,
-         * además, se recorrían todos los enlaces dos veces por arista. El índice
-         * por par vuelve lineal la búsqueda y `neededBlocks` recorta la carga a
-         * las frases que efectivamente sostienen este mapa.
+         * enviaban todos los bloques de cada vecino (2,8 MB en un caso real).
+         * `neighbourhood` ya conserva la arista escrita y su bloque de evidencia:
+         * reutilizarlos evita reconstruir un segundo índice global en cada
+         * petición y `neededBlocks` recorta la carga a las frases que sostienen
+         * este mapa.
          */
-        const linksByPair = new Map<string, ReturnType<typeof graph.links>[number]>();
-        for (const link of graph.links()) {
-          if (link.target === null) continue;
-          const source = graph.canonicalPage(link.sourcePage)?.id ?? link.sourcePage;
-          const target = graph.canonicalPage(link.target)?.id ?? link.target;
-          linksByPair.set(`${source}\u0000${target}`, link);
-        }
         const referenceLinks = hood.edges.map((edge) => {
             if (edge.evidence.kind === 'property_reference') {
               return {
@@ -12890,24 +12972,16 @@ export function createVeraServer(options: ServerOptions): VeraServer {
                 explanation: edge.evidence.phrase,
               };
             }
-            const written = linksByPair.get(`${edge.source}\u0000${edge.target}`) ??
-              linksByPair.get(`${edge.target}\u0000${edge.source}`);
-              return {
-              source: written === undefined
-                ? edge.source
-                : graph.canonicalPage(written.sourcePage)?.id ?? written.sourcePage,
-              target: written?.target === null || written === undefined
-                ? edge.target
-                : graph.canonicalPage(written.target)?.id ?? written.target,
-              block: written?.sourceBlock ?? null,
-              targetTitle: written?.target === null || written === undefined
-                ? graph.page(edge.target)?.title ?? edge.target
-                : graph.canonicalPage(written.target)?.title ?? graph.page(written.target)?.title ?? written.target,
-              kind: written !== undefined && graph.gloss(written.sourceBlock) !== undefined
+            return {
+              source: edge.source,
+              target: edge.target,
+              block: edge.evidence.block,
+              targetTitle: graph.page(edge.target)?.title ?? edge.target,
+              kind: graph.gloss(edge.evidence.block) !== undefined
                 ? 'gloss'
                 : 'reference',
-              };
-            });
+            };
+          });
         const crossingLinks = graph.crossings().flatMap((crossing) => {
               if (crossing.toPage === null) return [];
               const source = graph.canonicalPage(crossing.fromPage)?.id ?? crossing.fromPage;
