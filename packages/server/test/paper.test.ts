@@ -27,6 +27,19 @@ describe('paperHtml', () => {
     assert.match(html, /Se escribe en bloques\./);
   });
 
+  it('lleva al PDF la disposición y el pie declarados para una imagen', () => {
+    const html = paperHtml({
+      title: 'Imágenes',
+      blocks: [bloque(
+        'block:image', null, 0,
+        '![Salar](https://example.org/salar.jpg "vera-layout:left|Luz de la tarde")',
+      )],
+    });
+    assert.match(html, /class="editorial-image image-layout-left"/);
+    assert.match(html, /<figcaption>Luz de la tarde<\/figcaption>/);
+    assert.match(html, /\.b \.editorial-image\.image-layout-left \{ float: left;/);
+  });
+
   it('los bloques van en orden de lectura, cada hijo tras su padre', () => {
     const html = paperHtml({
       title: 'Orden',

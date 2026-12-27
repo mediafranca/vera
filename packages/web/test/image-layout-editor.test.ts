@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
+
+const outliner = readFileSync(new URL('../src/outliner.ts', import.meta.url), 'utf8');
+const dialog = readFileSync(new URL('../src/image-layout-dialog.ts', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+describe('editor editorial de imágenes', () => {
+  it('abre desde un lápiz sobre cualquier aparición y guarda edit_block', () => {
+    assert.match(outliner, /figure\.editorial-image/);
+    assert.match(outliner, /edit\.innerHTML = icon\('edit-2'\)/);
+    assert.match(outliner, /openImageLayoutDialog\([\s\S]*kind: 'edit_block'/);
+  });
+
+  it('ofrece los cinco roles y un pie independiente', () => {
+    for (const role of ['column', 'left', 'right', 'wide', 'bleed']) {
+      assert.match(dialog, new RegExp(`value: '${role}'`));
+    }
+    assert.match(dialog, /Pie de foto \(opcional\)/);
+    assert.match(dialog, /Texto alternativo/);
+    assert.match(dialog, /Fuente o asset/);
+  });
+
+  it('degrada los flotantes a columna completa en móvil', () => {
+    assert.match(
+      styles,
+      /@media \(max-width: 44rem\)[\s\S]*?\.editorial-image:is\(\.image-layout-left, \.image-layout-right\)[\s\S]*?float: none;[\s\S]*?width: 100%;/,
+    );
+  });
+});

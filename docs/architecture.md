@@ -225,6 +225,14 @@ iframes aislados, reciben sólo los tokens visuales y devuelven únicamente la
 altura que necesitan; su fuente permanece editable. La proyección pública
 reutiliza el contenido autorizado sin dar acceso al corpus privado.
 
+Una imagen que ocupa una línea propia puede declarar en su título Markdown un
+rol editorial portable: columna, flotante izquierda o derecha, ancho amplio o
+ancho de página. El pie y el texto alternativo son decisiones independientes.
+La página y el PDF interpretan esa misma declaración; en pantallas angostas los
+flotantes degradan a columna completa. El lápiz sobre la imagen edita la
+aparición documental, mientras la ficha del archivo conserva la administración
+global del asset.
+
 ## Audio y transcripción — construido
 
 - **MediaRecorder** en el navegador para captura.

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import {
+  editorialImages,
   executableFrameBridge,
   headingAnchor,
   inlineMarkdown,
@@ -13,7 +14,54 @@ import {
   renderMarkdown,
   SVG_EXECUTABLE_BRIDGE_SHA256,
   uniqueAnchors,
+  writeEditorialImage,
 } from '../src/markdown.ts';
+
+describe('imágenes con intención editorial', () => {
+  it('compone una imagen, su rol y su pie desde Markdown portable', () => {
+    const source = '![Salar](https://example.org/salar.jpg "vera-layout:right|Luz de la tarde")';
+    const html = renderMarkdown(source);
+    assert.match(html, /<figure class="editorial-image image-layout-right"/);
+    assert.match(html, /<img src="https:\/\/example\.org\/salar\.jpg" alt="Salar"/);
+    assert.match(html, /<figcaption>Luz de la tarde<\/figcaption>/);
+    assert.deepEqual(editorialImages(source).map(({ alt, src, layout, caption }) => ({ alt, src, layout, caption })), [{
+      alt: 'Salar', src: 'https://example.org/salar.jpg', layout: 'right', caption: 'Luz de la tarde',
+    }]);
+  });
+
+  it('conserva el pie como variable independiente de la disposición', () => {
+    assert.equal(
+      writeEditorialImage({ alt: 'Salar', src: '../assets/salar.jpg', layout: 'bleed', caption: '' }),
+      '![Salar](../assets/salar.jpg "vera-layout:bleed")',
+    );
+    assert.equal(
+      writeEditorialImage({ alt: 'Salar', src: '../assets/salar.jpg', layout: 'column', caption: 'Atardecer' }),
+      '![Salar](../assets/salar.jpg "vera-layout:column|Atardecer")',
+    );
+  });
+
+  it('mantiene la aparición en una línea aunque el editor reciba saltos', () => {
+    assert.equal(
+      writeEditorialImage({
+        alt: 'Salar\nde Tara',
+        src: '../assets/salar.jpg',
+        layout: 'wide',
+        caption: 'Luz de la tarde\nen diciembre',
+      }),
+      '![Salar de Tara](../assets/salar.jpg "vera-layout:wide|Luz de la tarde en diciembre")',
+    );
+  });
+
+  it('no convierte una imagen dentro de una frase en figura de bloque', () => {
+    const html = renderMarkdown('antes ![Salar](https://example.org/salar.jpg) después');
+    assert.ok(!html.includes('editorial-image'));
+    assert.match(html, /<p>antes <img/);
+  });
+
+  it('no ofrece editar como imagen una marca que vive dentro de código', () => {
+    assert.deepEqual(editorialImages('```markdown\n![ejemplo](https://example.org/x.png)\n```'), []);
+  });
+});
 
 describe('inlineMarkdown', () => {
   it('escapa el HTML antes de cualquier otra cosa', () => {

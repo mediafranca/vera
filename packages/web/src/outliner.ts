@@ -26,7 +26,9 @@ import {
   uniqueAnchors,
   compositionStageChanges,
   compositionTemplateFor,
+  editorialImages,
   embedHostAllowed,
+  writeEditorialImage,
   type ArgumentMaturity,
   type FieldKind,
   type MarkdownTable,
@@ -141,6 +143,7 @@ import {
 import { audioUrl, startRecording, voice, type Recording } from './voice.ts';
 import { type NavigationGesture } from './trace.ts';
 import { openMediaDetails } from './media-dialog.ts';
+import { openImageLayoutDialog } from './image-layout-dialog.ts';
 import { holdViewport, restoreViewportThroughComposition } from './viewport.ts';
 import { systemNotice as toast } from './system-notice.ts';
 import { wireRemoteEmbeds } from './remote-embeds.ts';
@@ -5141,11 +5144,50 @@ export function renderOutliner(
   };
 
   /** Contenido que, a diferencia de la prosa, usa el ancho entero del bloque. */
-  const hasWideContent = (body: HTMLElement): boolean =>
-    body.matches('.drawn-body') ||
-    body.querySelector(
+  const hasWideContent = (body: HTMLElement): boolean => {
+    if (body.matches('.drawn-body')) return true;
+    if (body.querySelector('.editorial-image:is(.image-layout-wide, .image-layout-bleed)') !== null) return true;
+    return [...body.querySelectorAll<HTMLElement>(
       ':is(.table-scroll, table, img, .drawn, .mermaid-figure, .mathematical-formula, code.language-mermaid, pre, .audio-block, iframe, video)',
-    ) !== null;
+    )].some((element) => !(element instanceof HTMLImageElement && element.closest('.editorial-image') !== null));
+  };
+
+  /**
+   * El lápiz edita la aparición, no el archivo. Asset y URL externa comparten
+   * exactamente el mismo gesto porque disposición, pie y texto alternativo son
+   * intención del documento, no metadatos globales del binario.
+   */
+  const wireImageLayoutEditors = (root: HTMLElement, block: BlockView): void => {
+    const images = editorialImages(block.content);
+    const figures = [...root.querySelectorAll<HTMLElement>('figure.editorial-image')];
+    figures.forEach((figure, index) => {
+      const declared = images[index];
+      const visual = figure.querySelector<HTMLImageElement>('img');
+      if (declared === undefined || visual === null || figure.querySelector('.image-layout-edit') !== null) return;
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'image-layout-edit';
+      edit.innerHTML = icon('edit-2');
+      edit.title = 'editar disposición y pie de la imagen';
+      edit.setAttribute('aria-label', edit.title);
+      edit.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openImageLayoutDialog(visual.currentSrc || visual.src, declared, async (draft) => {
+          const current = editorialImages(block.content)[index];
+          if (current === undefined) return false;
+          const written = writeEditorialImage(draft);
+          const next = block.content.slice(0, current.start) + written + block.content.slice(current.end);
+          const saved = await submitQuietly({ kind: 'edit_block', block: block.stableId, content: next });
+          if (!saved) return false;
+          block.content = next;
+          callbacks.onReload(null);
+          return true;
+        });
+      });
+      figure.append(edit);
+    });
+  };
 
   /**
    * La glosa comparte bloque, pero no su contenido ni su editor.
@@ -7198,6 +7240,7 @@ export function renderOutliner(
         removeInlineDerivedSources(text);
       }
       markMissingImages(text);
+      if (!readOnly) wireImageLayoutEditors(text, node.block);
       body.append(text);
       markNativeRichPending(row, text);
 
@@ -7758,6 +7801,7 @@ export function renderOutliner(
     }
 
     row.classList.toggle('wide-content', hasWideContent(body));
+    row.classList.toggle('image-bleed-content', body.querySelector('.image-layout-bleed') !== null);
     const readBlock = document.createElement('button');
     readBlock.type = 'button';
     readBlock.className = 'read-block';

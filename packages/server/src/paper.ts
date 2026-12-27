@@ -442,6 +442,36 @@ h1.paper-title {
   page-break-inside: avoid;
 }
 
+/* La intención editorial viaja al PDF: el soporte traduce el mismo rol dentro
+   de su caja imprimible, sin inventar una segunda configuración para papel. */
+.b .editorial-image {
+  box-sizing: border-box;
+  margin: 0.8rem auto;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.b:has(.editorial-image) {
+  display: flow-root;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.b .editorial-image.image-layout-column { width: 72%; }
+.b .editorial-image:is(.image-layout-left, .image-layout-right) { width: 42%; }
+.b .editorial-image.image-layout-left { float: left; margin: 0.2rem 1rem 0.8rem 0; }
+.b .editorial-image.image-layout-right { float: right; margin: 0.2rem 0 0.8rem 1rem; }
+.b .editorial-image:is(.image-layout-wide, .image-layout-bleed) { width: 100%; }
+.b .editorial-image img {
+  width: 100%;
+  height: auto;
+  max-height: 820px;
+  margin: 0;
+}
+.b .editorial-image figcaption {
+  margin-top: 0.35rem;
+  color: #444;
+  font: 8.5pt/1.35 'IBM Plex Sans', sans-serif;
+}
+
 .b .executable {
   width: 100%;
   max-width: none;

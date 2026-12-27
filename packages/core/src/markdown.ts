@@ -52,6 +52,7 @@ type LinkedResourceKind = 'pdf' | 'image' | 'audio' | 'video' | 'tiktok' | 'inst
 interface MarkdownLink {
   label: string;
   href: string;
+  title: string | null;
   end: number;
 }
 
@@ -95,16 +96,17 @@ function markdownLinkAt(source: string, start: number, image = false): MarkdownL
   if (depth !== 0) return null;
 
   const inside = source.slice(labelEnd + 2, cursor);
-  const titled = /^(.*?)\s+"(?:[^"\\]|\\.)*"$/.exec(inside);
+  const titled = /^(.*?)\s+"((?:[^"\\]|\\.)*)"$/.exec(inside);
   const href = titled?.[1] ?? inside;
   if (href === '') return null;
-  return { label: source.slice(labelStart, labelEnd), href, end: cursor + 1 };
+  const title = titled?.[2]?.replace(/\\(["\\])/g, '$1') ?? null;
+  return { label: source.slice(labelStart, labelEnd), href, title, end: cursor + 1 };
 }
 
 function replaceMarkdownLinks(
   source: string,
   image: boolean,
-  render: (whole: string, label: string, href: string) => string,
+  render: (whole: string, label: string, href: string, title: string | null) => string,
 ): string {
   const opening = image ? '![' : '[';
   let result = '';
@@ -121,7 +123,7 @@ function replaceMarkdownLinks(
       continue;
     }
     result += source.slice(copied, cursor);
-    result += render(source.slice(cursor, found.end), found.label, found.href);
+    result += render(source.slice(cursor, found.end), found.label, found.href, found.title);
     copied = found.end;
     cursor = found.end;
   }
@@ -784,14 +786,98 @@ export interface RenderOptions {
   pageExists?: (title: string) => boolean;
 }
 
+/**
+ * Intención editorial de una imagen. No es una medida CSS: pantalla, móvil y
+ * papel traducen el mismo papel a la geometría que cada soporte permite.
+ */
+export type ImageLayout = 'column' | 'left' | 'right' | 'wide' | 'bleed';
+
+export interface EditorialImage {
+  alt: string;
+  src: string;
+  layout: ImageLayout;
+  caption: string;
+  start: number;
+  end: number;
+  markdown: string;
+}
+
+const IMAGE_LAYOUT_TITLE = /^vera-layout:(column|left|right|wide|bleed)(?:\|([\s\S]*))?$/;
+
+function editorialImageAt(source: string, start: number): EditorialImage | null {
+  const found = markdownLinkAt(source, start, true);
+  if (found === null) return null;
+  const before = source.lastIndexOf('\n', start - 1) + 1;
+  const afterLine = source.indexOf('\n', found.end);
+  const lineEnd = afterLine < 0 ? source.length : afterLine;
+  if (source.slice(before, start).trim() !== '' || source.slice(found.end, lineEnd).trim() !== '') return null;
+  const declared = found.title === null ? null : IMAGE_LAYOUT_TITLE.exec(found.title);
+  return {
+    alt: found.label,
+    src: found.href,
+    layout: (declared?.[1] as ImageLayout | undefined) ?? 'column',
+    // Un título Markdown ordinario se conserva como pie al adoptar la imagen.
+    caption: declared === null ? found.title ?? '' : declared[2] ?? '',
+    start,
+    end: found.end,
+    markdown: source.slice(start, found.end),
+  };
+}
+
+/** Imágenes que ocupan una línea propia y por eso admiten composición editorial. */
+export function editorialImages(source: string): EditorialImage[] {
+  const images: EditorialImage[] = [];
+  let offset = 0;
+  let fence: string | null = null;
+  for (const line of source.split('\n')) {
+    const marker = FENCE.exec(line)?.[1] ?? null;
+    if (marker !== null) {
+      if (fence === null) fence = marker[0] ?? '`';
+      else if (marker.startsWith(fence)) fence = null;
+      offset += line.length + 1;
+      continue;
+    }
+    if (fence === null) {
+      const withinLine = line.indexOf('![');
+      if (withinLine >= 0) {
+        const image = editorialImageAt(source, offset + withinLine);
+        if (image !== null) images.push(image);
+      }
+    }
+    offset += line.length + 1;
+  }
+  return images;
+}
+
+/** Escribe una imagen portable: el rol viaja en el título Markdown estándar. */
+export function writeEditorialImage(image: Pick<EditorialImage, 'alt' | 'src' | 'layout' | 'caption'>): string {
+  // El título Markdown ocupa una línea: el editor puede recibir Enter desde un
+  // textarea, pero una aparición editorial sigue siendo un solo enunciado.
+  const alt = image.alt.replace(/\s*\n+\s*/g, ' ').replace(/\]/g, '\\]');
+  const src = image.src.trim();
+  const caption = image.caption.replace(/\s*\n+\s*/g, ' ').trim();
+  const needsTitle = image.layout !== 'column' || caption !== '';
+  if (!needsTitle) return `![${alt}](${src})`;
+  const title = `vera-layout:${image.layout}${caption === '' ? '' : `|${caption}`}`
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"');
+  return `![${alt}](${src} "${title}")`;
+}
+
+function imageElement(url: string, alt: string, title: string | null): string {
+  const named = title === null ? '' : ` title="${quoteAttribute(escapeHtml(title))}"`;
+  return `<img src="${quoteAttribute(url)}" alt="${quoteAttribute(alt)}"${named} loading="lazy">`;
+}
+
 /** Un medio que no es imagen se ofrece como archivo, no se finge presentado. */
 function mediaElement(
   resolved: { url: string; mediaType: string },
   alt: string,
   fallbackLabel: string,
+  title: string | null = null,
 ): string {
   if (resolved.mediaType.startsWith('image/')) {
-    return `<img src="${quoteAttribute(resolved.url)}" alt="${quoteAttribute(alt)}" loading="lazy">`;
+    return imageElement(resolved.url, alt, title);
   }
   if (resolved.mediaType.startsWith('audio/')) {
     return `<audio class="media-audio" src="${quoteAttribute(resolved.url)}" controls preload="metadata"></audio>`;
@@ -799,6 +885,29 @@ function mediaElement(
   return (
     `<a class="media-file" href="${quoteAttribute(resolved.url)}" ` +
     `data-media-type="${quoteAttribute(resolved.mediaType)}">${alt === '' ? fallbackLabel : alt}</a>`
+  );
+}
+
+function editorialImageElement(image: EditorialImage, options: RenderOptions): string {
+  const resolved = options.resolveAsset?.(image.src) ?? null;
+  let visual: string;
+  if (resolved !== null) {
+    visual = resolved.mediaType.startsWith('image/')
+      ? `<img src="${quoteAttribute(escapeHtml(resolved.url))}" alt="${quoteAttribute(escapeHtml(image.alt))}" loading="lazy">`
+      : mediaElement(resolved, image.alt, image.src);
+  } else {
+    const url = safeUrl(escapeHtml(image.src));
+    visual = url === null
+      ? escapeHtml(image.alt || image.src)
+      : `<img src="${url}" alt="${quoteAttribute(escapeHtml(image.alt))}" loading="lazy">`;
+  }
+  const caption = image.caption === ''
+    ? ''
+    : `<figcaption>${inlineMarkdown(image.caption, options)}</figcaption>`;
+  return (
+    `<figure class="editorial-image image-layout-${image.layout}" ` +
+    `data-image-layout="${image.layout}" data-image-source="${quoteAttribute(escapeHtml(image.src))}">` +
+    `${visual}${caption}</figure>`
   );
 }
 
@@ -831,15 +940,15 @@ export function inlineMarkdown(source: string, options: RenderOptions = {}): str
   html = replaceMarkdownLinks(
     html,
     true,
-    (whole, alt: string, src: string) => {
+    (whole, alt: string, src: string, title: string | null) => {
       // Si Vera tiene el objeto, la ruta del corpus se traduce a él. Si no, se
       // emite tal cual y la presentación degrada sola.
       const resolved = options.resolveAsset?.(src) ?? null;
-      if (resolved !== null) return hold(mediaElement(resolved, alt, src));
+      if (resolved !== null) return hold(mediaElement(resolved, alt, src, title));
 
       const url = safeUrl(src);
       if (url === null) return alt === '' ? whole : alt;
-      return hold(`<img src="${url}" alt="${quoteAttribute(alt)}" loading="lazy">`);
+      return hold(imageElement(url, alt, title));
     },
   );
 
@@ -1341,6 +1450,18 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
 
   while (at < lines.length) {
     const line = lines[at] ?? '';
+
+    // Una imagen en línea propia es una pieza editorial. Conserva Markdown
+    // estándar como fuente, pero pantalla y papel pueden interpretar su papel,
+    // su pie y su relación con la columna sin una segunda representación.
+    const imageStart = line.indexOf('![');
+    const standaloneImage = imageStart < 0 ? null : editorialImageAt(line, imageStart);
+    if (standaloneImage !== null) {
+      flushParagraph(paragraph);
+      html += editorialImageElement(standaloneImage, options);
+      at += 1;
+      continue;
+    }
 
     // Código cercado. Su contenido se escapa y no recibe marcado en línea: un
     // ejemplo de código tiene que verse tal como se escribió.
