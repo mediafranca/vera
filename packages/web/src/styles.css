@@ -2396,22 +2396,64 @@ button { touch-action: manipulation; }
 }
 
 /*
- * En la vista de texto la columna de lectura ocupa el centro óptico de la
- * página, no su borde izquierdo.
+ * En la vista de texto se centra la unidad que se lee, no sólo el origen de
+ * `#text`.
  *
- * Sólo desplazamos el origen del documento: la prosa conserva exactamente el
- * ancho de `--content-width`, mientras tablas, dibujos y otros bloques anchos
- * siguen disponiendo del espacio restante hacia la derecha. La pequeña resta
- * deja aire para las glosas sin convertir de nuevo la lectura en una columna
- * pegada al margen.
+ * La primera versión calculaba únicamente `padding-left`. En una tableta
+ * vertical el cálculo caía al mínimo de 2.5rem y el documento seguía pareciendo
+ * pegado al borde: había movido la hoja, no compuesto la lectura.
+ *
+ * Ahora `#text` conserva márgenes simétricos y cada fila ordinaria centra la
+ * columna de prosa. Una fila ancha dispone de una caja mayor para tablas,
+ * dibujos y diagramas sin tocar los bordes. Cuando cabe la glosa marginal, la
+ * reserva entra en la anchura de la unidad: párrafo + glosa se centran juntos.
  */
 #vera-root[data-layout='text_only'] #text {
-  --reading-column-width: min(var(--content-width, 45em), calc(100% - 5rem));
-  --reading-column-shift: clamp(1.5rem, 3vw, 3.5rem);
-  padding-left: max(
-    2.5rem,
-    calc((100% - var(--reading-column-width)) / 2 - var(--reading-column-shift))
-  );
+  --reading-column-width: var(--content-width, 45em);
+  --reading-page-gutter: clamp(3rem, 8vw, 8rem);
+  --reading-wide-extra: clamp(8rem, 18vw, 20rem);
+  --reading-gloss-width: calc(var(--reading-column-width) * 0.6);
+  --reading-gloss-gap: 1.25rem;
+  padding-inline: var(--reading-page-gutter);
+}
+
+#vera-root[data-layout='text_only'] .page-header {
+  box-sizing: border-box;
+  width: min(100%, calc(var(--reading-column-width) + var(--rail, 1.4rem) + var(--rail-gap, 0.5rem)));
+  margin-inline: auto;
+}
+
+#vera-root[data-layout='text_only'] .blocks > .block:not(.wide-content) {
+  box-sizing: border-box;
+  width: min(100%, calc(var(--reading-column-width) + var(--rail, 1.4rem) + var(--rail-gap, 0.5rem)));
+  margin-inline: auto;
+}
+
+#vera-root[data-layout='text_only'] .blocks > .block.wide-content {
+  box-sizing: border-box;
+  width: min(100%, calc(var(--reading-column-width) + var(--reading-wide-extra)));
+  margin-inline: auto;
+}
+
+@media (min-width: 80rem) {
+  #vera-root[data-layout='text_only'] .blocks > .block:not(.wide-content) {
+    width: min(
+      100%,
+      calc(
+        var(--reading-column-width)
+        + var(--rail, 1.4rem)
+        + var(--rail-gap, 0.5rem)
+        + var(--reading-gloss-gap)
+        + var(--reading-gloss-width)
+      )
+    );
+  }
+}
+
+@media (max-width: 44rem) {
+  #vera-root[data-layout='text_only'] #text {
+    --reading-page-gutter: clamp(1rem, 5vw, 2rem);
+  }
 }
 
 /*

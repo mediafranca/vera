@@ -5,14 +5,23 @@ import { describe, it } from 'node:test';
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 describe('columna de lectura en modo texto', () => {
-  it('centra ópticamente el documento sin estrechar los bloques anchos', () => {
+  it('centra la unidad de párrafo y glosa con márgenes simétricos', () => {
     assert.match(
       styles,
-      /#vera-root\[data-layout='text_only'\] #text\s*\{[^}]*--reading-column-width:\s*min\(var\(--content-width, 45em\), calc\(100% - 5rem\)\);[^}]*padding-left:\s*max\(/s,
+      /#vera-root\[data-layout='text_only'\] #text\s*\{[^}]*--reading-page-gutter:\s*clamp\(3rem, 8vw, 8rem\);[^}]*padding-inline:\s*var\(--reading-page-gutter\)/s,
     );
+    assert.match(
+      styles,
+      /#vera-root\[data-layout='text_only'\] \.blocks > \.block:not\(\.wide-content\)\s*\{[^}]*width:\s*min\(100%, calc\(var\(--reading-column-width\)[^}]*margin-inline:\s*auto/s,
+    );
+    assert.match(styles, /var\(--reading-gloss-gap\)[^}]*var\(--reading-gloss-width\)/s);
+  });
 
-    const rule = styles.match(/#vera-root\[data-layout='text_only'\] #text\s*\{(?<body>[^}]*)\}/s)?.groups?.['body'] ?? '';
-    assert.doesNotMatch(rule, /(?:^|;)\s*(?:max-)?width\s*:/, 'el panel conserva ancho para tablas y dibujos');
-    assert.match(rule, /--reading-column-shift:\s*clamp\(/);
+  it('da más ancho a tablas y dibujos sin llevarlos al borde', () => {
+    assert.match(
+      styles,
+      /#vera-root\[data-layout='text_only'\] \.blocks > \.block\.wide-content\s*\{[^}]*width:\s*min\(100%, calc\(var\(--reading-column-width\) \+ var\(--reading-wide-extra\)\)\);[^}]*margin-inline:\s*auto/s,
+    );
+    assert.match(styles, /--reading-wide-extra:\s*clamp\(8rem, 18vw, 20rem\)/);
   });
 });
