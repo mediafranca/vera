@@ -85,6 +85,7 @@ export type {
 export {
   embedIn,
   embedHostAllowed,
+  editorialImages,
   embeddedMapCamera,
   embeddedMapHeight,
   embeddedMapConfig,
@@ -94,9 +95,10 @@ export {
   inlineMarkdown,
   renderMarkdown,
   uniqueAnchors,
+  writeEditorialImage,
 } from './markdown.ts';
 export { executableFrameBridge } from './markdown.ts';
-export type { EmbedCapability, MarkdownHeading } from './markdown.ts';
+export type { EditorialImage, EmbedCapability, ImageLayout, MarkdownHeading } from './markdown.ts';
 export type {
   EmbeddedMap3DCamera,
   EmbeddedMapCamera,

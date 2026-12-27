@@ -74,6 +74,12 @@ contract APageBecomesADocument {
         -- texto, y entonces el archivo que alguien guarda deja de ser la página
         -- que leyó.
 
+    @invariant ImageCompositionReachesPaper
+        -- Una imagen compuesta como columna, flotante, amplia o a ancho de
+        -- página conserva ese papel y su pie opcional en el PDF. El papel ajusta
+        -- la geometría a su caja imprimible y mantiene juntos imagen, pie y
+        -- prosa asociada en vez de mandar el flotante a otra hoja.
+
     @invariant ItIsComposedAtHome
         -- El PDF se compone en esta máquina. Mandar la página a un servicio que
         -- la maquete sería mandar el corpus fuera para que se lo lea alguien, y

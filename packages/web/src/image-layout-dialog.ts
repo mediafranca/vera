@@ -1,0 +1,135 @@
+import type { ImageLayout } from '@vera/core';
+
+export interface ImageLayoutDraft {
+  src: string;
+  alt: string;
+  layout: ImageLayout;
+  caption: string;
+}
+
+const layouts: { value: ImageLayout; label: string; note: string }[] = [
+  { value: 'column', label: 'Columna', note: 'El ancho del párrafo' },
+  { value: 'left', label: 'Flota a la izquierda', note: 'La prosa del bloque continúa a su lado' },
+  { value: 'right', label: 'Flota a la derecha', note: 'La prosa del bloque continúa a su lado' },
+  { value: 'wide', label: 'Ancho amplio', note: 'Más ancho que la columna, con márgenes' },
+  { value: 'bleed', label: 'Ancho de página', note: 'Usa todo el ancho disponible' },
+];
+
+/** Editor breve de la intención editorial de una aparición de imagen. */
+export function openImageLayoutDialog(
+  imageUrl: string,
+  initial: ImageLayoutDraft,
+  saveDraft: (draft: ImageLayoutDraft) => Promise<boolean>,
+): void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'image-layout-dialog';
+  const form = document.createElement('form');
+  form.method = 'dialog';
+
+  const head = document.createElement('header');
+  const title = document.createElement('h2');
+  title.textContent = 'Componer imagen';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'image-layout-close';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'Cerrar sin guardar');
+  close.addEventListener('click', () => dialog.close());
+  head.append(title, close);
+
+  const preview = document.createElement('figure');
+  preview.className = `image-layout-preview image-layout-${initial.layout}`;
+  const image = document.createElement('img');
+  image.src = imageUrl;
+  image.alt = initial.alt;
+  const previewCaption = document.createElement('figcaption');
+  previewCaption.textContent = initial.caption;
+  previewCaption.hidden = initial.caption === '';
+  preview.append(image, previewCaption);
+
+  const choices = document.createElement('fieldset');
+  choices.className = 'image-layout-choices';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Disposición';
+  choices.append(legend);
+  for (const choice of layouts) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'image-layout';
+    input.value = choice.value;
+    input.checked = initial.layout === choice.value;
+    const name = document.createElement('strong');
+    name.textContent = choice.label;
+    const note = document.createElement('span');
+    note.textContent = choice.note;
+    label.append(input, name, note);
+    input.addEventListener('change', () => {
+      preview.className = `image-layout-preview image-layout-${choice.value}`;
+    });
+    choices.append(label);
+  }
+
+  const sourceLabel = document.createElement('label');
+  sourceLabel.textContent = 'Fuente o asset';
+  const source = document.createElement('input');
+  source.type = 'text';
+  source.value = initial.src;
+  source.autocomplete = 'off';
+  sourceLabel.append(source);
+
+  const altLabel = document.createElement('label');
+  altLabel.textContent = 'Texto alternativo';
+  const alt = document.createElement('textarea');
+  alt.rows = 2;
+  alt.value = initial.alt;
+  alt.placeholder = 'Qué muestra la imagen para quien no puede verla';
+  altLabel.append(alt);
+
+  const captionLabel = document.createElement('label');
+  captionLabel.textContent = 'Pie de foto (opcional)';
+  const caption = document.createElement('textarea');
+  caption.rows = 2;
+  caption.value = initial.caption;
+  caption.placeholder = 'Contexto, autoría o explicación que se leerá bajo la imagen';
+  caption.addEventListener('input', () => {
+    previewCaption.textContent = caption.value;
+    previewCaption.hidden = caption.value === '';
+  });
+  captionLabel.append(caption);
+
+  const actions = document.createElement('footer');
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancelar';
+  cancel.addEventListener('click', () => dialog.close());
+  const save = document.createElement('button');
+  save.type = 'submit';
+  save.textContent = 'Guardar';
+  actions.append(cancel, save);
+
+  form.append(head, preview, choices, sourceLabel, altLabel, captionLabel, actions);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const selected = form.querySelector<HTMLInputElement>('input[name="image-layout"]:checked');
+    if (selected === null || source.value.trim() === '') return;
+    save.disabled = true;
+    save.textContent = 'Guardando…';
+    void saveDraft({
+      src: source.value.trim(),
+      alt: alt.value.trim(),
+      layout: selected.value as ImageLayout,
+      caption: caption.value.trim(),
+    }).then((saved) => {
+      if (saved) dialog.close();
+      else {
+        save.disabled = false;
+        save.textContent = 'No se pudo guardar';
+      }
+    });
+  });
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.append(form);
+  document.body.append(dialog);
+  dialog.showModal();
+}

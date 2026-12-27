@@ -59,6 +59,18 @@ contract NativeMediaSupport {
         -- Every declared media variant can be presented within a Vera page
         -- without requiring the reader to export it to another application.
 
+    @invariant ImageCompositionIsDocumentIntent
+        -- A standalone image may declare one of five editorial roles: paragraph
+        -- column, left float, right float, wide or page width. Caption and
+        -- alternative text remain independent of that role. The declaration
+        -- belongs to this appearance in the Markdown document, whether its
+        -- source is an internal asset or an external URL.
+
+    @invariant ImageCompositionTravelsToPaper
+        -- Screen and PDF interpret the same authored image role and optional
+        -- caption. A narrow screen may conservatively turn either float into a
+        -- full-width column, but it never drops the image, caption or alt text.
+
     @invariant DirectIngestionIsSovereign
         -- Binary media dragged, pasted, attached or sent directly by a participant
         -- is stored inside Vera. Explicit external references remain permitted.
@@ -84,6 +96,7 @@ contract NativeMediaSupport {
 
 enum MediaCustody { internal | external_reference }
 enum TranscriptProvenance { published | automatic_original | automatic_translation }
+enum ImageLayout { column | left | right | wide | bleed }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -159,6 +172,9 @@ entity PageEmbedding {
     resource: MediaResource
     attached_by: core/Participant
     attached_at: Timestamp
+    image_layout: ImageLayout?
+    caption: String?
+    alternative_text: String?
 }
 
 entity StoredMedia {
