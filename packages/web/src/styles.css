@@ -2520,7 +2520,15 @@ button { touch-action: manipulation; }
   max-width: none;
 }
 
-@media (min-width: 80rem) {
+/*
+ * La glosa sólo ocupa una columna marginal cuando la unidad completa cabe con
+ * aire a ambos lados. A 80rem entraba justo en el iPad Pro apaisado, pero la
+ * suma de prosa, glosa y márgenes era mayor que el espacio disponible: la fila
+ * se encogía hasta los gutters y la prosa volvía a parecer pegada a la
+ * izquierda. Bajo 96rem la glosa se abre desde su marca y la prosa permanece
+ * centrada; desde ahí ambas columnas caben como una unidad realmente centrada.
+ */
+@media (min-width: 96rem) {
   #vera-root[data-layout='text_only'] .blocks > .block:not(.wide-content) {
     width: min(
       100%,
@@ -3882,7 +3890,7 @@ tr.adopted { opacity: 0.58; }
   outline: none;
 }
 
-@media (min-width: 80rem) {
+@media (min-width: 96rem) {
   #vera-root[data-layout='text_only'] .block:not(.wide-content) > .block-gloss:not(.empty),
   #vera-root[data-layout='text_only'] .block:not(.wide-content) > .block-gloss.empty.open {
     display: block;
