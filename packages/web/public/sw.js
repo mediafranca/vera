@@ -53,7 +53,10 @@
 // v19 renueva las instalaciones que conservaron el editor anterior a los
 // dominios tardíos: el servidor ya ofrecía las páginas equivalentes, pero un
 // worker idéntico no instalaba un armazón nuevo en la PWA.
-const SHELL = 'vera-shell-v19';
+// v20 fuerza a las instalaciones de iPad a tomar la composición centrada: la
+// primera corrección cambió sólo CSS y algunas PWA siguieron abriendo el shell
+// anterior pese a que el servidor ya publicaba la hoja nueva.
+const SHELL = 'vera-shell-v20';
 const ASSETS = [
   '/',
   '/map-frame.html',
