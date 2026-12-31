@@ -5583,7 +5583,6 @@ pre.copyable-code {
 .body > :is(.table-scroll, img, .editorial-image, .mermaid-figure, .mathematical-formula, .executable, .embed),
 .body-text > :is(.table-scroll, img, .editorial-image, .mermaid-figure, .mathematical-formula, .executable, .embed) {
   margin-block: calc(var(--text-size, 16px) * var(--line-height));
-  margin-inline: 0;
 }
 
 /*

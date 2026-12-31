@@ -75,6 +75,12 @@ frame.onload=async()=>{try{
  if(!image) throw Error('Image figure missing');
  const body=q('[data-id="block:image"] .body');
  if(Math.abs(rect(image).left-(rect(body).left+parseFloat(w.getComputedStyle(body).paddingLeft)))>1) throw Error('Image not left aligned');
+ for(const role of ['left','right']) {
+   image.className='editorial-image image-layout-'+role;
+   const style=w.getComputedStyle(image);
+   if(parseFloat(role==='left'?style.marginRight:style.marginLeft)<19) throw Error('Float gutter overwritten: '+role);
+ }
+ image.className='editorial-image image-layout-column';
  image.querySelector('.image-layout-edit').click(); await wait();
  const dialog=q('dialog.image-layout-dialog[open]'); if(!dialog) throw Error('Image pencil failed');
  dialog.querySelector('input[value="wide"]').click();
