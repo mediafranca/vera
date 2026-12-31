@@ -76,6 +76,10 @@ export function openImageLayoutDialog(
   source.type = 'text';
   source.value = initial.src;
   source.autocomplete = 'off';
+  source.addEventListener('change', () => {
+    const next = source.value.trim();
+    if (/^https?:\/\//i.test(next) || /^\/media\//.test(next)) image.src = next;
+  });
   sourceLabel.append(source);
 
   const altLabel = document.createElement('label');
@@ -126,7 +130,7 @@ export function openImageLayoutDialog(
         save.disabled = false;
         save.textContent = 'No se pudo guardar';
       }
-    });
+    }).catch(() => { save.disabled = false; save.textContent = 'No se pudo guardar: reintentar'; });
   });
   dialog.addEventListener('close', () => dialog.remove());
   dialog.append(form);

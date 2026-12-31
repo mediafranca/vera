@@ -60,7 +60,8 @@
     "identity:appoint-recovery-coordinator": "node packages/server/src/create-recovery-coordinator-appointment.ts",
     "identity:import-recovery-coordinator": "node packages/server/src/import-recovery-coordinator-appointment.ts",
     "identity:create-portable-recovery": "node packages/server/src/create-portable-human-recovery.ts",
-    "identity:recover-portable-root": "node packages/server/src/recover-portable-human-root.ts"
+    "identity:recover-portable-root": "node packages/server/src/recover-portable-human-root.ts",
+    "test:reading-layout": "node scripts/check-reading-layout-browser.mjs"
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",

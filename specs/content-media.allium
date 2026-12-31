@@ -71,6 +71,13 @@ contract NativeMediaSupport {
         -- caption. A narrow screen may conservatively turn either float into a
         -- full-width column, but it never drops the image, caption or alt text.
 
+    @guarantee AttachmentOffersReuseOrImport
+        -- The attachment gesture offers the existing managed-file library and
+        -- import of a new file as alternatives. Choosing an existing resource
+        -- creates a reference to that identity rather than uploading a copy.
+        -- Cancelling preserves the editor and the insertion position; failed
+        -- loading or insertion is visible and does not silently complete.
+
     @invariant DirectIngestionIsSovereign
         -- Binary media dragged, pasted, attached or sent directly by a participant
         -- is stored inside Vera. Explicit external references remain permitted.

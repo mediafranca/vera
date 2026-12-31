@@ -263,30 +263,25 @@ surface BlockGloss {
         -- The first rendered line of both voices shares one typographic
         -- baseline even though the gloss uses a smaller body and lighter weight.
 
-    @guarantee ALongMarginalGlossDoesNotStretchTheOutline
-        -- In the lateral presentation a gloss may extend below the height of
-        -- the block it annotates without increasing that block's row height or
-        -- pushing subsequent blocks down. Only a below-block presentation takes
-        -- part in the outline's vertical flow.
+    @guarantee MarginalGlossesReserveTheirReadingHeight
+        -- A lateral gloss remains beside its source and may reserve row height
+        -- to keep subsequent marginalia legible. All rows retain a common
+        -- structural origin, including wide media, and thread lines remain
+        -- continuous through the visible outline.
 
-    @guarantee WideContentsKeepTheirGlossBelow
-        -- A block whose principal content is intentionally unconstrained by the
-        -- prose width -- including a table, image, drawing or diagram -- keeps
-        -- its gloss below the content instead of placing it beyond the content's
-        -- right edge. In the text-only page the existing gloss is visible
-        -- without first opening a disclosure, at every viewport width; the
-        -- gloss is lightly indented and may occupy the same available width as
-        -- the block. Compact and split views continue to disclose it on demand.
+    @guarantee GlossesNeverBecomeBelowBlockContent
+        -- A gloss is either beside its source when actual available width
+        -- permits reading, or in an anchored floating disclosure opened from
+        -- an icon. This applies to prose, tables, drawings, images, Mermaid
+        -- and executable media at every viewport width. It never enters the
+        -- document flow below a block.
 
     @guarantee ConstrainedTextKeepsTheGlossAtItsBlock
-        -- In split text-and-map layout, and on a narrow mobile presentation, the
-        -- marginal column withdraws. When the block has a gloss, a small
-        -- floating `align-left` mark from the Feather icon vocabulary remains
-        -- attached at the right of its block text, distinct from the folding
-        -- chevron and block mark in the left-hand structural rail. Its centre
-        -- follows the first line of the block rather than the lower baseline of
-        -- a tall image, drawing, diagram or frame. Activating it reveals the
-        -- gloss below its block without navigating away or changing the outline.
+        -- In split layout or where indentation, reading tokens or available
+        -- width leave insufficient marginal space, an align-left mark opens
+        -- the same gloss in a floating panel. Outside activation or Escape
+        -- closes the disclosure and preserves keyboard access. Repeated layout
+        -- changes preserve both content and structural alignment.
 
     @guarantee MarginaliaDoesNotDisplaceTheOutlineControls
         -- Introducing or revealing a gloss never moves the block's structural

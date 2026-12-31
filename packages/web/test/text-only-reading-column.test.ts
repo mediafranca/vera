@@ -1,37 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-
-describe('columna de lectura en modo texto', () => {
-  it('centra la unidad de párrafo y glosa con márgenes simétricos', () => {
-    assert.match(
-      styles,
-      /#vera-root\[data-layout='text_only'\] #text\s*\{[^}]*--reading-page-gutter:\s*clamp\(3rem, 8vw, 8rem\);[^}]*padding-inline:\s*var\(--reading-page-gutter\)/s,
-    );
-    assert.match(
-      styles,
-      /#vera-root\[data-layout='text_only'\] \.blocks > \.block:not\(\.wide-content\)\s*\{[^}]*width:\s*min\(100%, calc\(var\(--reading-column-width\)[^}]*margin-inline:\s*auto/s,
-    );
-    assert.match(styles, /var\(--reading-gloss-gap\)[^}]*var\(--reading-gloss-width\)/s);
-    assert.match(
-      styles,
-      /@media \(min-width: 96rem\)\s*\{\s*#vera-root\[data-layout='text_only'\] \.blocks > \.block:not\(\.wide-content\)/s,
-      'la columna marginal no debe activarse en un iPad apaisado de 1366 px',
-    );
-    assert.doesNotMatch(
-      styles,
-      /@media \(min-width: 80rem\)\s*\{\s*#vera-root\[data-layout='text_only'\]/s,
-      '80rem no deja caber la unidad de prosa y glosa con márgenes generosos',
-    );
+describe('unidad de lectura y árbol continuo', () => {
+  it('centra el árbol completo con reserva de glosa, no cada fila', () => {
+    assert.match(styles, /text_only'\] :is\(\.page-header, \.blocks\)\s*\{[^}]*margin-inline-start: max\(0px, calc\(\(100% - var\(--reading-unit-width\)\) \/ 2\)\)/s);
+    assert.match(styles, /--reading-unit-width:[^;]*var\(--reading-gloss-width\)/);
+    assert.match(styles, /text_only'\] \.blocks > \.block\s*\{[^}]*width: 100%;[^}]*margin-inline: 0/s);
+    assert.doesNotMatch(styles, /text_only'\] \.blocks > \.block(?:\.wide-content|:not\(\.wide-content\))/);
   });
-
-  it('da más ancho a tablas y dibujos sin llevarlos al borde', () => {
-    assert.match(
-      styles,
-      /#vera-root\[data-layout='text_only'\] \.blocks > \.block\.wide-content\s*\{[^}]*width:\s*min\(100%, calc\(var\(--reading-column-width\) \+ var\(--reading-wide-extra\)\)\);[^}]*margin-inline:\s*auto/s,
-    );
-    assert.match(styles, /--reading-wide-extra:\s*clamp\(8rem, 18vw, 20rem\)/);
+  it('limita lectura continua, deja los medios con disposición propia y alineados a la izquierda', () => {
+    assert.match(styles, /\.body-text > :is\(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, dl\)/);
+    assert.match(styles, /\.editorial-image\.image-layout-column\s*\{[^}]*margin-inline: 0/s);
+    assert.match(styles, /--reading-page-gutter: clamp\(3rem, 8vw, 8rem\)/);
   });
 });

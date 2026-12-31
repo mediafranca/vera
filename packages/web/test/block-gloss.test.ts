@@ -12,15 +12,11 @@ describe('glosas de bloque', () => {
     assert.match(styles, /\.gloss-toggle\s*\{[^}]*margin-top:\s*calc\(var\(--thread-y\) - 0\.75rem\)/s);
   });
 
-  it('muestra bajo el medio la glosa de un bloque ancho en página completa', () => {
-    assert.match(
-      styles,
-      /#vera-root\[data-layout='text_only'\] \.block\.wide-content > \.block-gloss:not\(\.empty\)\s*\{[^}]*display:\s*block/s,
-    );
-    assert.match(
-      styles,
-      /#vera-root\[data-layout='text_only'\] \.block\.wide-content:has\(> \.block-gloss:not\(\.empty\)\)\s*\{[^}]*flex-wrap:\s*wrap/s,
-    );
+  it('la glosa nunca entra debajo en el flujo del árbol', () => {
+    assert.match(styles, /\.block > \.block-gloss\s*\{[^}]*position: fixed/s);
+    assert.match(styles, /data-gloss-mode='margin'[\s\S]*?position: absolute/);
+    assert.doesNotMatch(styles, /\.block:has\(> \.block-gloss.open\)/);
+    assert.doesNotMatch(styles, /\.block\.wide-content > \.block-gloss:not\(\.empty\)/);
   });
 
   it('pinta la glosa como Markdown y conserva sus enlaces antes de editar', () => {
