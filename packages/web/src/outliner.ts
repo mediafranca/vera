@@ -8395,6 +8395,12 @@ export function renderOutliner(
       {
         page: page.id,
         view: page,
+        decorate: (root) => {
+          wireImageLayoutEditors(root, node.block);
+          const row = root.closest('.block');
+          row?.classList.toggle('wide-content', hasWideContent(root));
+          row?.classList.toggle('image-bleed-content', root.querySelector('.image-layout-bleed') !== null);
+        },
         near,
         children: node.children.map((child) => child.block.stableId),
       },
@@ -8441,6 +8447,12 @@ export function renderOutliner(
       {
         page: page.id,
         view: page,
+        decorate: (root) => {
+          wireImageLayoutEditors(root, node.block);
+          const row = root.closest('.block');
+          row?.classList.toggle('wide-content', hasWideContent(root));
+          row?.classList.toggle('image-bleed-content', root.querySelector('.image-layout-bleed') !== null);
+        },
         near,
         children: node.children.map((child) => child.block.stableId),
       },
@@ -9799,7 +9811,7 @@ function startEditing(
   body: HTMLElement,
   callbacks: OutlinerCallbacks,
   options: RenderOptions,
-  context: { page: string; view: PageView; near: Neighbourhood; children: string[] },
+  context: { page: string; view: PageView; near: Neighbourhood; children: string[]; decorate?: (root: HTMLElement) => void },
   placement: number | SourceSelection = Number.MAX_SAFE_INTEGER,
   sourceMode = false,
 ): void {
@@ -10151,6 +10163,7 @@ function startEditing(
       }, context.page);
     }
 
+    context.decorate?.(body);
     markMissingImages(body);
     wireRemoteEmbeds(body);
     void renderMermaid(body);
@@ -10426,6 +10439,8 @@ function startEditing(
     editor.value = applied.buffer;
     editor.setSelectionRange(applied.cursor, applied.cursor);
     session.type(editor.value);
+    // El comando consumido ya no puede sobrevivir como borrador durable.
+    preserveDraft();
     closeList();
     autosize();
 
@@ -10740,12 +10755,20 @@ function startEditing(
       : `[${label}](${destination})`;
     const from = editor.selectionStart;
     const to = editor.selectionEnd;
-    const separated =
-      (from > 0 && !/\s$/.test(editor.value.slice(0, from)) ? '\n' : '') +
-      markdown +
-      (to < editor.value.length && !/^\s/.test(editor.value.slice(to)) ? '\n' : '');
+    const head = editor.value.slice(0, from);
+    const tail = editor.value.slice(to);
+    const image = asset.mediaType.startsWith('image/');
+    // Una imagen editorial ocupa su propia línea incluso si /ins iba tras un espacio.
+    const before = image ? (head.split('\n').at(-1)?.trim() ? '\n' : '')
+      : (from > 0 && !/\s$/.test(head) ? '\n' : '');
+    const after = image ? (tail.split('\n')[0]?.trim() ? '\n' : '')
+      : (to < editor.value.length && !/^\s/.test(tail) ? '\n' : '');
+    const separated = before + markdown + after;
     editor.setRangeText(separated, from, to, 'end');
     session.type(editor.value);
+    // Guardar el resultado local antes de la petición y de cualquier refresco:
+    // discardEditingDraft sólo retira el contenido realmente confirmado.
+    preserveDraft();
     autosize();
     // No se difiere: el selector ya produjo un archivo y la referencia es el
     // resultado de ese mismo gesto. Así no puede perderse por un blur o una

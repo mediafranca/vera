@@ -79,6 +79,12 @@ contract NativeMediaSupport {
         -- caption. A narrow screen may conservatively turn either float into a
         -- full-width column, but it never drops the image, caption or alt text.
 
+    @guarantee InsertionReplacesItsCommandDraftBeforeConfirmation
+        -- Consuming the slash command updates the durable draft before opening
+        -- a chooser. Inserting a chosen resource updates that draft again before
+        -- the asynchronous write. Confirmation removes only the matching result,
+        -- so a stale command prefix cannot resurrect as a conflicting version.
+
     @guarantee AttachmentOffersReuseOrImport
         -- Insert is the primary gesture; attach remains a compatible alias.
         -- Image is a shortcut restricted to images; embedding external content

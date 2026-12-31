@@ -244,3 +244,9 @@ cambia su aparición sin reescribir esa prosa.
 o subir uno nuevo. `/adjuntar` es un alias que conduce al mismo gesto sin una
 segunda entrada en el menú inicial. `/imagen` filtra biblioteca y selector a
 imágenes. `/incrustar` conserva su recorrido independiente para fuentes externas.
+
+Al consumir un comando que abre un selector se actualiza primero el borrador
+local; al insertar el recurso se conserva el resultado antes de enviarlo. La
+confirmación retira ese mismo borrador, no deja resucitar el prefijo `/ins`.
+Volver de edición a lectura reconecta los controles de composición de imagen y
+recalcula el ancho del bloque, igual que en el primer montaje.
