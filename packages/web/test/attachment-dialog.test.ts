@@ -17,3 +17,9 @@ describe('adjuntar desde biblioteca o archivo nuevo', () => {
     assert.match(outliner, /close: \(\) => \{ choosingAttachment = false; editor.focus\(\)/);
   });
 });
+
+
+it('sustituye el borrador del comando por el resultado antes de confirmar', () => {
+  assert.match(outliner, /session.type\(editor.value\);\s*\/\/ El comando consumido[\s\S]*?preserveDraft\(\);\s*closeList\(\)/);
+  assert.match(outliner, /editor.setRangeText\(separated[\s\S]*?session.type\(editor.value\);[\s\S]*?preserveDraft\(\);[\s\S]*?await flush\(session.pending\(\)\)/);
+});

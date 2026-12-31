@@ -26,7 +26,7 @@ import {renderOutliner} from './packages/web/src/outliner.ts';
 import {openAttachmentDialog} from './packages/web/src/attachment-dialog.ts';
 import {api} from './packages/web/src/api.ts';
 const page=${JSON.stringify(page)};
-window.mount=()=>renderOutliner(document.querySelector('#text'),structuredClone(page),{onOpen(){},onNavigate(){},onReload(){}});
+window.mount=()=>renderOutliner(document.querySelector('#text'),structuredClone(page),{onOpen(){},onNavigate(){},onReload(){},onChanged(){}});
 window.mount();
 const previewRole = new URLSearchParams(location.search).get('preview');
 if (previewRole) requestAnimationFrame(() => {
@@ -38,7 +38,7 @@ if (previewRole) requestAnimationFrame(() => {
   areas[areas.length-1].dispatchEvent(new Event('input'));
 });
 window.setImageSource=content=>{page.blocks.find(b=>b.stableId==='block:image').content=content;window.mount()};
-window.lastEdit=null; api.submit=async change=>{window.lastEdit=change;return {status:'accepted',subjectId:'block:image'}};
+window.lastEdit=null; api.submit=async change=>{window.lastEdit=change;if(change.kind==='edit_block'){const b=page.blocks.find(b=>b.stableId===change.block);if(b)b.content=change.content}return {status:'accepted',subjectId:'block:image'}};
 window.testLibrary=async(imagesOnly=false)=>{
   api.media=async()=>[{path:'../assets/existente.png',url:'/test.png',mediaType:'image/png',hash:'test',byteSize:10,originalName:'Existente.png',createdAt:1,usages:[]},{path:'../assets/audio.mp3',url:'/audio.mp3',mediaType:'audio/mpeg',hash:'audio',byteSize:10,originalName:'Audio.mp3',createdAt:1,usages:[]}];
   return new Promise(resolve=>openAttachmentDialog({imagesOnly,select:async asset=>{resolve(asset.path);return true},upload:async()=>true,close(){}}));
@@ -109,6 +109,25 @@ frame.onload=async()=>{try{
  [...d.querySelectorAll('.attachment-library button')].find(b=>b.textContent==='Existente.png').click();
  await imageChosen;await wait();
 
+ // Exercise the actual command editor, not only the standalone chooser.
+ w.mount();await wait();
+ q('[data-id="block:last"] .body').click();await wait();
+ const editor=q('[data-id="block:last"] textarea.editor');if(!editor)throw Error('Editor did not open');
+ editor.value+=' /';editor.setSelectionRange(editor.value.length,editor.value.length);editor.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();
+ editor.value+='ins';editor.setSelectionRange(editor.value.length,editor.value.length);editor.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();
+ const option=[...d.querySelectorAll('.complete-item')].find(b=>b.textContent.includes('insertar'));
+ if(!option)throw Error('Insert command missing');option.dispatchEvent(new w.MouseEvent('mousedown',{bubbles:true,cancelable:true}));await wait();
+ const draftKey='vera.editing-draft:block:last';
+ if((w.localStorage.getItem(draftKey)??'').includes('/ins'))throw Error('Consumed command draft survived');
+ const chosenFile=[...d.querySelectorAll('.attachment-library button')].find(b=>b.textContent==='Existente.png');
+ chosenFile.click();await wait();
+ if(w.localStorage.getItem(draftKey)!==null)throw Error('Confirmed insertion left a stale draft');
+ editor.blur();await wait();
+ if(!q('[data-id="block:last"] .image-layout-edit'))throw Error('Inserted image has no layout pencil after leaving editor');
+ w.mount();await wait();
+ q('[data-id="block:last"] .body').click();await wait();
+ if(q('.draft-conflict'))throw Error('Insertion reopened as a draft conflict');
+ q('[data-id="block:last"] textarea.editor').blur();await wait();
  const compositions=[];
  for(const layout of ['column','small','left','right','wide','bleed']) for(const caption of [false,true]) for(const prose of [false,true]){
    const initial='![Imagen de prueba](/probe.svg)';
