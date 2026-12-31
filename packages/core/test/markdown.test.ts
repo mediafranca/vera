@@ -1197,3 +1197,20 @@ describe('un enlace a un ancla', () => {
     assert.match(inlineMarkdown('[ver](https://example.org)'), /href="https:\/\/example.org"/);
   });
 });
+
+
+it('compone dentro del párrafo y conserva exactamente la prosa', () => {
+  const source = 'Voy a probar cómo es ![imagen](/media/prueba "vera-layout:left|Un pie") y sigo escribiendo.';
+  const image = editorialImages(source, true)[0];
+  assert.equal(image?.layout, 'left');
+  const html = renderMarkdown(source);
+  assert.match(html, /<p>Voy a probar cómo es <span class="editorial-image image-in-paragraph image-layout-left"/);
+  assert.match(html, /<\/span> y sigo escribiendo\.<\/p>/);
+  assert.equal(editorialImages('![a](/a) y ![b](/b)', true).length, 2);
+});
+
+
+it('ignora imágenes escritas como código al enumerar apariciones inline', () => {
+  assert.equal(editorialImages('`![ejemplo](/x)` y ![real](/x)', true).length, 1);
+  assert.equal(editorialImages('`![ejemplo](/x)` y ![real](/x)', true)[0]?.alt, 'real');
+});

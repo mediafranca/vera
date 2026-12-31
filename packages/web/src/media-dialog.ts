@@ -96,7 +96,7 @@ export function openMediaDetails(asset: MediaDetails): void {
     const explanation = document.createElement('p');
     explanation.textContent = 'El layout y el pie pertenecen a cada aparición, no al archivo global.';
     composition.append(title, explanation);
-    const matches = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('figure.editorial-image')].filter(figure => {
+    const matches = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.editorial-image')].filter(figure => {
       const image = figure.querySelector<HTMLImageElement>('img');
       return image?.src === new URL(asset.url, location.href).href && figure.querySelector('.image-layout-edit') !== null;
     });
@@ -137,11 +137,6 @@ export function openMediaDetails(asset: MediaDetails): void {
 
   const actions = document.createElement('div');
   actions.className = 'media-metadata-actions';
-  const open = document.createElement('a');
-  open.href = asset.url;
-  open.target = '_blank';
-  open.rel = 'noopener';
-  open.textContent = 'Abrir aparte';
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = 'Volver';
@@ -195,7 +190,7 @@ export function openMediaDetails(asset: MediaDetails): void {
   const save = document.createElement('button');
   save.type = 'submit';
   save.textContent = 'Guardar';
-  actions.append(open, remove, replace, cancel, save);
+  actions.append(remove, replace, cancel, save);
   const fields = document.createElement('div'); fields.className = 'media-metadata-fields';
   fields.append(nameLabel, descriptionLabel, altLabel, composition);
   const content = document.createElement('div'); content.className = 'media-metadata-content';

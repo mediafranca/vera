@@ -60,7 +60,7 @@ contract NativeMediaSupport {
         -- without requiring the reader to export it to another application.
 
     @invariant ImageCompositionIsDocumentIntent
-        -- A standalone image may declare one of six editorial roles: paragraph
+        -- An image, standalone or within a paragraph, may declare one of six editorial roles: paragraph
         -- column, small centred within that reading column, left float, right
         -- float, wide or page width. Caption and
         -- alternative text remain independent of that role. The declaration
@@ -75,6 +75,8 @@ contract NativeMediaSupport {
         -- metadata, and opening file details does not also edit block source.
 
     @guarantee ImageAndAccompanyingWritingAreIndependent
+        -- Image composition preserves a paragraph containing the image: floats
+        -- allow the same paragraph to wrap around it without splitting source.
         -- All image roles work alone or with authored prose in the same block,
         -- with or without a caption. Editing an image appearance preserves the
         -- surrounding source byte for byte. A preview may show sample prose,

@@ -17,6 +17,9 @@ for(const layout of ['column','small','left','right','wide','bleed']){
     (prose?'\n\nEsta prosa acompaña a la imagen dentro del mismo bloque. '.repeat(3):'')});
  }
 }
+for(const layout of ['left','right','column','small','wide','bleed']) {
+ blocks.push({stableId:'block:inline-'+layout,parent:null,position:blocks.length,content:'Prosa anterior conservada '+writeEditorialImage({src:'../assets/probe.svg',alt:'Imagen dentro del párrafo',layout,caption:'Pie inline '+layout})+' y prosa posterior que rodea la imagen. '.repeat(12)});
+}
 const html=paperHtml({title:'Prueba de composición editorial',blocks,assets:[{path:'../assets/probe.svg',url:'/media/probe',mediaType:'image/svg+xml'}]});
 const server=createServer((req,res)=>{
  if(req.url==='/paper'){res.setHeader('content-type','text/html');res.end(html);return}

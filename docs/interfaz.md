@@ -236,7 +236,7 @@ combinaciones de seis disposiciones, pie presente/ausente y prosa presente/ausen
 No escribe en el corpus. En papel, «Ancho del texto» usa toda la medida de prosa
 imprimible; «Pequeña centrada» usa la mitad y conserva el centrado dentro de ella.
 Para acompañar una imagen con prosa propia, se edita el bloque y se escribe
-antes o después de la imagen, dejándola en su propia línea Markdown. El lápiz
+antes y después de la imagen, incluso dentro del mismo párrafo Markdown. El lápiz
 cambia su aparición sin reescribir esa prosa.
 
 
@@ -258,3 +258,7 @@ con campos breves y acciones visibles; en móvil se apilan y la miniatura se aco
 visible. El editor se abre sobre la ficha sin perder sus metadatos sin guardar.
 Desde el catálogo, los usos enlazan a sus páginas. Pulsar la imagen para abrir
 la ficha no abre simultáneamente el editor Markdown del bloque.
+
+Las imágenes dentro de un párrafo ofrecen el mismo lápiz y acceso desde Archivo.
+Los flotantes rodean la imagen con la prosa de ese mismo párrafo; guardar su
+composición no introduce saltos ni separa el texto. Se retira «Abrir aparte».
