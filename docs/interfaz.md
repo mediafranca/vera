@@ -194,3 +194,34 @@ resuelve también por identidad estable, y atrás/adelante funcionan.
 - Ver o recorrer el registro de operaciones
 - Editar propiedades **de un bloque** (sólo de la página)
 - Ver las 804 páginas que no entran en el índice
+
+
+### Composición de lectura, glosas y medios
+
+En **sólo texto** se centra una única unidad de lectura —medida de párrafo y
+reserva potencial de glosa—, no cada bloque. Todas las filas conservan el mismo
+origen; sólo su profundidad introduce sangría. Las aristas de los *threaded
+bullets* siguen continuas al atravesar párrafos, tablas, dibujos y ejecutables.
+
+La medida de lectura limita el **contenido de lectura continua**. Tablas,
+dibujos, Mermaid, p5.js y otros contenidos de disposición propia parten del
+margen de su bloque y pueden extenderse hacia la derecha, dentro del espacio
+disponible. Una imagen de columna también se alinea a ese margen; una imagen
+amplia crece hasta 1,4 veces la medida y una de página usa el ancho disponible.
+
+La glosa aparece a la derecha cuando cabe una columna legible, calculada contra
+la geometría real y los tokens elegidos, incluso en tableta. Sin espacio, en
+modo mixto o ante medios anchos, un icono abre un panel flotante. **Nunca se
+inserta debajo del bloque**. El panel conserva enlaces y edición, se cierra
+con Escape o pulsando fuera y se limita a la pantalla disponible. Las glosas
+laterales reservan el alto necesario para evitar solaparse con la siguiente.
+
+El lápiz de una imagen abre sus cinco disposiciones, texto alternativo y pie
+opcional. El mismo Markdown gobierna pantalla y PDF, respetando las diferencias
+del soporte. **Adjuntar** ofrece buscar un archivo de la biblioteca o subir uno
+nuevo; reutilizar no crea una segunda copia del archivo.
+
+Prueba geométrica reproducible, aislada del corpus de producción:
+`npm run test:reading-layout`. Monta el outliner real en Chrome headless, recorre
+tres ciclos de 1920, 1366, 1024 y 390 px, alterna modos y comprueba la biblioteca.
+La verificación automatizada no sustituye una revisión en el Safari del iPad.

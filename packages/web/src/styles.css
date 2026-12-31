@@ -2475,74 +2475,28 @@ button { touch-action: manipulation; }
   padding: 2rem 2.5rem 6rem;
 }
 
-/*
- * En la vista de texto se centra la unidad que se lee, no sólo el origen de
- * `#text`.
- *
- * La primera versión calculaba únicamente `padding-left`. En una tableta
- * vertical el cálculo caía al mínimo de 2.5rem y el documento seguía pareciendo
- * pegado al borde: había movido la hoja, no compuesto la lectura.
- *
- * Ahora `#text` conserva márgenes simétricos y cada fila ordinaria centra la
- * columna de prosa. Una fila ancha dispone de una caja mayor para tablas,
- * dibujos y diagramas sin tocar los bordes. Cuando cabe la glosa marginal, la
- * reserva entra en la anchura de la unidad: párrafo + glosa se centran juntos.
- */
+/* Una sola unidad de lectura: las filas comparten origen y ancho.
+   Sólo la prosa tiene medida; los medios se extienden a la derecha. */
 #vera-root[data-layout='text_only'] #text {
   --reading-column-width: var(--content-width, 45em);
   --reading-page-gutter: clamp(3rem, 8vw, 8rem);
-  --reading-wide-extra: clamp(8rem, 18vw, 20rem);
   --reading-gloss-width: calc(var(--reading-column-width) * 0.6);
   --reading-gloss-gap: 1.25rem;
+  --reading-unit-width: calc(var(--reading-column-width) + 1.9rem + var(--reading-gloss-gap) + var(--reading-gloss-width));
   padding-inline: var(--reading-page-gutter);
 }
-
+#vera-root[data-layout='text_only'] :is(.page-header, .blocks) {
+  margin-inline-start: max(0px, calc((100% - var(--reading-unit-width)) / 2));
+  margin-inline-end: 0;
+}
 #vera-root[data-layout='text_only'] .page-header {
+  max-width: calc(var(--reading-column-width) + 1.9rem);
+}
+#vera-root[data-layout='text_only'] .blocks > .block {
   box-sizing: border-box;
-  width: min(100%, calc(var(--reading-column-width) + var(--rail, 1.4rem) + var(--rail-gap, 0.5rem)));
-  margin-inline: auto;
+  width: 100%;
+  margin-inline: 0;
 }
-
-#vera-root[data-layout='text_only'] .blocks > .block:not(.wide-content) {
-  box-sizing: border-box;
-  width: min(100%, calc(var(--reading-column-width) + var(--rail, 1.4rem) + var(--rail-gap, 0.5rem)));
-  margin-inline: auto;
-}
-
-#vera-root[data-layout='text_only'] .blocks > .block.wide-content {
-  box-sizing: border-box;
-  width: min(100%, calc(var(--reading-column-width) + var(--reading-wide-extra)));
-  margin-inline: auto;
-}
-
-#vera-root[data-layout='text_only'] .blocks > .block.image-bleed-content {
-  width: calc(100vw - var(--reading-page-gutter) - var(--reading-page-gutter));
-  max-width: none;
-}
-
-/*
- * La glosa sólo ocupa una columna marginal cuando la unidad completa cabe con
- * aire a ambos lados. A 80rem entraba justo en el iPad Pro apaisado, pero la
- * suma de prosa, glosa y márgenes era mayor que el espacio disponible: la fila
- * se encogía hasta los gutters y la prosa volvía a parecer pegada a la
- * izquierda. Bajo 96rem la glosa se abre desde su marca y la prosa permanece
- * centrada; desde ahí ambas columnas caben como una unidad realmente centrada.
- */
-@media (min-width: 96rem) {
-  #vera-root[data-layout='text_only'] .blocks > .block:not(.wide-content) {
-    width: min(
-      100%,
-      calc(
-        var(--reading-column-width)
-        + var(--rail, 1.4rem)
-        + var(--rail-gap, 0.5rem)
-        + var(--reading-gloss-gap)
-        + var(--reading-gloss-width)
-      )
-    );
-  }
-}
-
 @media (max-width: 44rem) {
   #vera-root[data-layout='text_only'] #text {
     --reading-page-gutter: clamp(1rem, 5vw, 2rem);
@@ -3798,16 +3752,40 @@ tr.adopted { opacity: 0.58; }
   color: var(--accent);
 }
 
-.block-gloss {
+.block > .block-gloss {
   display: none;
-  flex: 1 1 100%;
-  min-width: 0;
-  margin: 0.25rem 0 0 calc(var(--rail) + var(--rail-gap) + 0.65rem);
+  position: fixed;
+  z-index: var(--z-dropdown, 100);
+  box-sizing: border-box;
+  width: min(26rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  margin: 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: 0 .4rem 1.5rem color-mix(in srgb, var(--text) 16%, transparent);
 }
-
-.block-gloss.open {
+.block > .block-gloss.open { display: block; }
+.block[data-gloss-mode='margin'] > .block-gloss:not(.empty),
+.block[data-gloss-mode='margin'] > .block-gloss.open {
   display: block;
+  position: absolute;
+  z-index: 1;
+  top: var(--gloss-top, 0px);
+  left: var(--gloss-left);
+  width: var(--gloss-width);
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
+.block[data-gloss-mode='margin'] > .gloss-toggle { display: none; }
+.block > .gloss-toggle { position: absolute; right: 0; z-index: 2; }
+.block[data-gloss-mode='compact'] > .body { padding-right: 1.9rem; }
 
 .block-gloss .gloss-text {
   display: block;
@@ -3836,32 +3814,6 @@ tr.adopted { opacity: 0.58; }
   outline: none;
 }
 
-.block:has(> .block-gloss.open) {
-  flex-wrap: wrap;
-}
-
-/*
- * En la página completa una superficie ancha no deja su glosa detrás de una
- * marca. La glosa es parte de la lectura y cae debajo del medio, donde hay
- * ancho para ella incluso en una tableta. La columna marginal de la prosa sí
- * sigue esperando el ancho mayor de abajo: son composiciones distintas.
- */
-#vera-root[data-layout='text_only'] .block.wide-content:has(> .block-gloss:not(.empty)) {
-  flex-wrap: wrap;
-}
-
-#vera-root[data-layout='text_only'] .block.wide-content > .block-gloss:not(.empty) {
-  display: block;
-}
-
-#vera-root[data-layout='text_only'] .block.wide-content > .block-gloss {
-  width: calc(100% - var(--rail) - var(--rail-gap) - 0.65rem);
-}
-
-#vera-root[data-layout='text_only'] .block.wide-content > .gloss-toggle {
-  display: none;
-}
-
 .gloss-editor {
   display: none;
   width: 100%;
@@ -3888,48 +3840,6 @@ tr.adopted { opacity: 0.58; }
 
 .gloss-editor:focus {
   outline: none;
-}
-
-@media (min-width: 96rem) {
-  #vera-root[data-layout='text_only'] .block:not(.wide-content) > .block-gloss:not(.empty),
-  #vera-root[data-layout='text_only'] .block:not(.wide-content) > .block-gloss.empty.open {
-    display: block;
-    position: absolute;
-    z-index: 1;
-    top: var(--gloss-top, 0px);
-    left: calc(
-      var(--block-indent, 0px) + var(--rail) + var(--rail-gap) + 0.25rem
-      + var(--content-width, 45em) + 1.25rem
-    );
-    width: calc(var(--content-width, 45em) * 0.6);
-    max-width: calc(100vw - var(--rail) - var(--rail-gap) - var(--content-width, 45em) - 4rem);
-    margin: 0;
-  }
-
-  /*
-   * Una columna tipográfica discreta, derivada de la columna de lectura.
-   *
-   * No es 60% del viewport ni del espacio sobrante: es tres quintos del token
-   * `--content-width`, redondeados al `em` entero más cercano. `width: 100%`
-   * deja que `max-width` sea quien mande; el segundo término de `min()` conserva
-   * el tope físico de pantalla. La regla anterior queda como fallback para un
-   * motor que todavía no entienda `round()`.
-   */
-  @supports (max-width: round(nearest, calc(45em * 0.6), 1em)) {
-    #vera-root[data-layout='text_only'] .block:not(.wide-content) > .block-gloss:not(.empty),
-    #vera-root[data-layout='text_only'] .block:not(.wide-content) > .block-gloss.empty.open {
-      width: 100%;
-      max-width: min(
-        round(nearest, calc(var(--content-width, 45em) * 0.6), 1em),
-        calc(100vw - var(--rail) - var(--rail-gap) - var(--content-width, 45em) - 4rem)
-      );
-    }
-  }
-
-  #vera-root[data-layout='text_only'] .block:not(.wide-content) > .gloss-toggle {
-    display: none;
-  }
-
 }
 
 /* El control de plegado. Está siempre en la columna —vacío en las hojas— para
@@ -5545,14 +5455,18 @@ pre.copyable-code {
  * papel de «columna», «flotar», «amplia» y «ancho de página».
  */
 .body-text:has(> .editorial-image) { display: flow-root; }
+.body-text:has(> .editorial-image:is(.image-layout-left, .image-layout-right)):not(:has(> .editorial-image:is(.image-layout-wide, .image-layout-bleed))) {
+  max-width: var(--content-width, 45em);
+}
 .editorial-image {
   position: relative;
   box-sizing: border-box;
   margin-block: calc(var(--text-size, 16px) * var(--line-height));
+  margin-inline: 0;
 }
 .editorial-image.image-layout-column {
   width: min(100%, var(--content-width, 45em));
-  margin-inline: auto;
+  margin-inline: 0;
 }
 .editorial-image.image-layout-left,
 .editorial-image.image-layout-right {
@@ -5561,7 +5475,8 @@ pre.copyable-code {
 }
 .editorial-image.image-layout-left { float: left; margin-inline: 0 1.25rem; }
 .editorial-image.image-layout-right { float: right; margin-inline: 1.25rem 0; }
-.editorial-image:is(.image-layout-wide, .image-layout-bleed) { width: 100%; }
+.editorial-image.image-layout-wide { width: min(100%, calc(var(--content-width, 45em) * 1.4)); }
+.editorial-image.image-layout-bleed { width: 100%; }
 .editorial-image > img {
   width: 100%;
   max-width: none;
@@ -5726,6 +5641,7 @@ pre.copyable-code {
 
 .body.drawn-body {
   margin-block: calc(var(--text-size, 16px) * var(--line-height));
+  margin-inline: 0;
 }
 
 .body.drawn-body > .body-text > .drawn,
@@ -15060,3 +14976,20 @@ html[data-working-slow='true']::after {
 .browser-process :is(.process-run, .process-toggle) { flex: none; font: .8rem var(--font-ui); }
 .browser-process .process-status { flex: none; }
 .browser-process .process-input { flex: 1 0 100%; order: 5; }
+
+/* Reutilizar y subir son alternativas en la misma entrada de adjuntos. */
+.attachment-dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: 1.25rem;
+}
+.attachment-dialog > input { width: 100%; box-sizing: border-box; }
+.attachment-library { display: grid; gap: .5rem; margin-block: 1rem; }
+.attachment-library > button { display: flex; align-items: center; gap: .75rem; text-align: left; min-height: 44px; }
+.attachment-library img { width: 3rem; height: 3rem; object-fit: contain; }
+.attachment-dialog > button { margin-inline-end: .5rem; }

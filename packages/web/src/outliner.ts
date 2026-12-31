@@ -1,3 +1,5 @@
+import { openAttachmentDialog } from './attachment-dialog.ts';
+import { mountGlossPlacement } from './gloss-placement.ts';
 // Outliner de bloques con edición Markdown nativa.
 //
 // @invariant SourceRemainsMarkdown: al editar se ve y se guarda el Markdown del
@@ -37,6 +39,7 @@ import {
 import { renderArgumentWorkbenchBand } from './argument-workbench-page.ts';
 import {
   api,
+  type AssetView,
   type BlockView,
   type CatalogAsset,
   type Change,
@@ -4836,6 +4839,8 @@ function wireCataloguedMedia(container: HTMLElement, page: PageView): void {
   }
 }
 
+const glossCleanups = new WeakMap<HTMLElement, (() => void)[]>();
+
 export function renderOutliner(
   container: HTMLElement,
   page: PageView,
@@ -4848,6 +4853,9 @@ export function renderOutliner(
   stopReading();
   if (historyPage !== null && historyPage !== page.id) closeHistoryInspector(false);
   showLibrarianActivity([], callbacks.librarianName);
+  for (const cleanup of glossCleanups.get(container) ?? []) cleanup();
+  const disposeGlosses: (() => void)[] = [];
+  glossCleanups.set(container, disposeGlosses);
   container.innerHTML = '';
   container.dataset['page'] = page.id;
   container.classList.toggle('read-only', readOnly);
@@ -5288,8 +5296,12 @@ export function renderOutliner(
       const shift = sourceTop + baseline(getComputedStyle(source)) - baseline(getComputedStyle(gloss));
       panel.style.setProperty('--gloss-top', `${shift}px`);
     };
-    alignBaseline();
-    void document.fonts.ready.then(alignBaseline);
+    let placementMounted = false;
+    const ensureGlossPlacement = (): void => {
+      if (placementMounted) return;
+      placementMounted = true;
+      disposeGlosses.push(mountGlossPlacement(row, body, panel, toggle, container, alignBaseline));
+    };
 
     // El ancho pertenece a la columna; el alto pertenece a lo escrito. Medir
     // scrollHeight incluye también las líneas blandas producidas al envolver,
@@ -5300,6 +5312,7 @@ export function renderOutliner(
     };
 
     const edit = (): void => {
+      ensureGlossPlacement();
       panel.classList.add('open', 'editing');
       toggle.setAttribute('aria-expanded', 'true');
       editor.value = glosses[block]?.content ?? '';
@@ -5398,6 +5411,7 @@ export function renderOutliner(
     });
 
     row.append(toggle, panel);
+    if (held !== '') ensureGlossPlacement();
     return edit;
   };
 
@@ -10552,27 +10566,12 @@ function startEditing(
     }
 
     if (acts === 'adjuntar') {
-      const chooser = document.createElement('input');
-      chooser.type = 'file';
-      chooser.multiple = true;
-      chooser.accept = 'image/*,audio/*,application/pdf';
-      chooser.style.display = 'none';
-      document.body.append(chooser);
       choosingAttachment = true;
-      const finishChoosing = (): void => {
-        choosingAttachment = false;
-        chooser.remove();
-        editor.focus();
-      };
-      chooser.addEventListener('change', () => {
-        const files = admissibleFiles(chooser.files);
-        finishChoosing();
-        if (files.length > 0) void attach(files);
+      openAttachmentDialog({
+        select: (asset) => insertAttachment(asset, asset.originalName ?? asset.path.split('/').pop() ?? 'archivo'),
+        upload: (files) => attach(files),
+        close: () => { choosingAttachment = false; editor.focus(); },
       });
-      // `cancel` existe en los navegadores actuales y evita dejar la edición en
-      // un limbo cuando se cierra el selector sin elegir nada.
-      chooser.addEventListener('cancel', finishChoosing);
-      chooser.click();
       return;
     }
 
@@ -10730,43 +10729,50 @@ function startEditing(
     });
   };
 
-  async function attach(files: File[]): Promise<void> {
+  async function insertAttachment(asset: AssetView, label: string): Promise<boolean> {
+    if (!context.view.assets.some((held) => held.path === asset.path)) context.view.assets.push(asset);
+    // Conserva el nombre humano en el almacén, pero escribe un destino
+    // Markdown inequívoco. El resolvedor decodifica esta forma al presentar.
+    const destination = asset.path.replace(/ /g, '%20');
+    const markdown = asset.mediaType.startsWith('image/')
+      ? `![${label}](${destination})`
+      : `[${label}](${destination})`;
+    const from = editor.selectionStart;
+    const to = editor.selectionEnd;
+    const separated =
+      (from > 0 && !/\s$/.test(editor.value.slice(0, from)) ? '\n' : '') +
+      markdown +
+      (to < editor.value.length && !/^\s/.test(editor.value.slice(to)) ? '\n' : '');
+    editor.setRangeText(separated, from, to, 'end');
+    session.type(editor.value);
+    autosize();
+    // No se difiere: el selector ya produjo un archivo y la referencia es el
+    // resultado de ese mismo gesto. Así no puede perderse por un blur o una
+    // navegación inmediatamente posteriores a la subida.
+    const inserted = await flush(session.pending());
+    if (!inserted) {
+      toast(`no se pudo incorporar ${label} al bloque`);
+      return false;
+    }
+    toast(`adjuntado: ${label}`);
+    return true;
+  }
+
+  async function attach(files: File[]): Promise<boolean> {
+    let complete = files.length > 0;
     for (const file of files) {
       toast(`guardando ${file.name || 'archivo'}…`);
       const uploaded = await api.uploadMedia(file);
       if ('error' in uploaded) {
         toast(uploaded.error);
+        complete = false;
         continue;
       }
-      if (!context.view.assets.some((asset) => asset.path === uploaded.path)) context.view.assets.push(uploaded);
-      const label = file.name || 'archivo';
-      // Conserva el nombre humano en el almacén, pero escribe un destino
-      // Markdown inequívoco. El resolvedor decodifica esta forma al presentar.
-      const destination = uploaded.path.replace(/ /g, '%20');
-      const markdown = uploaded.mediaType.startsWith('image/')
-        ? `![${label}](${destination})`
-        : `[${label}](${destination})`;
-      const from = editor.selectionStart;
-      const to = editor.selectionEnd;
-      const separated =
-        (from > 0 && !/\s$/.test(editor.value.slice(0, from)) ? '\n' : '') +
-        markdown +
-        (to < editor.value.length && !/^\s/.test(editor.value.slice(to)) ? '\n' : '');
-      editor.setRangeText(separated, from, to, 'end');
-      session.type(editor.value);
-      autosize();
-      // No se difiere: el selector ya produjo un archivo y la referencia es el
-      // resultado de ese mismo gesto. Así no puede perderse por un blur o una
-      // navegación inmediatamente posteriores a la subida.
-      const inserted = await flush(session.pending());
-      if (!inserted) {
-        toast(`no se pudo incorporar ${label} al bloque`);
-        continue;
-      }
-      toast(`adjuntado: ${label}`);
-      openMediaDetails(uploaded);
+      if (!await insertAttachment(uploaded, file.name || 'archivo')) { complete = false; continue; }
+      if (!document.querySelector('dialog.attachment-dialog[open]')) openMediaDetails(uploaded);
     }
-    if (!document.querySelector('dialog.media-metadata[open]')) editor.focus();
+    if (!document.querySelector('dialog.media-metadata[open], dialog.attachment-dialog[open]')) editor.focus();
+    return complete;
   }
 
   const admissibleFiles = (files: FileList | null): File[] =>

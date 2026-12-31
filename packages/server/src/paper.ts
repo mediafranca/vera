@@ -446,7 +446,7 @@ h1.paper-title {
    de su caja imprimible, sin inventar una segunda configuración para papel. */
 .b .editorial-image {
   box-sizing: border-box;
-  margin: 0.8rem auto;
+  margin: 0.8rem 0;
   break-inside: avoid;
   page-break-inside: avoid;
 }
