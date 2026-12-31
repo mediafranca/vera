@@ -12,7 +12,7 @@ describe('adjuntar desde biblioteca o archivo nuevo', () => {
     assert.match(source, /picker\.click\(\)/);
   });
   it('conserva el editor durante la elección y comparte la inserción portable', () => {
-    assert.match(outliner, /if \(acts === 'adjuntar'\) \{\s*choosingAttachment = true;\s*openAttachmentDialog/s);
+    assert.match(outliner, /if \(acts === 'adjuntar' \|\| acts === 'imagen'\) \{\s*choosingAttachment = true;\s*openAttachmentDialog/s);
     assert.match(outliner, /select: \(asset\) => insertAttachment/);
     assert.match(outliner, /close: \(\) => \{ choosingAttachment = false; editor.focus\(\)/);
   });

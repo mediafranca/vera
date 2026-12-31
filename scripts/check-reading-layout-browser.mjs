@@ -39,9 +39,9 @@ if (previewRole) requestAnimationFrame(() => {
 });
 window.setImageSource=content=>{page.blocks.find(b=>b.stableId==='block:image').content=content;window.mount()};
 window.lastEdit=null; api.submit=async change=>{window.lastEdit=change;return {status:'accepted',subjectId:'block:image'}};
-window.testLibrary=async()=>{
-  api.media=async()=>[{path:'../assets/existente.png',url:'/test.png',mediaType:'image/png',hash:'test',byteSize:10,originalName:'Existente.png',createdAt:1,usages:[]}];
-  return new Promise(resolve=>openAttachmentDialog({select:async asset=>{resolve(asset.path);return true},upload:async()=>true,close(){}}));
+window.testLibrary=async(imagesOnly=false)=>{
+  api.media=async()=>[{path:'../assets/existente.png',url:'/test.png',mediaType:'image/png',hash:'test',byteSize:10,originalName:'Existente.png',createdAt:1,usages:[]},{path:'../assets/audio.mp3',url:'/audio.mp3',mediaType:'audio/mpeg',hash:'audio',byteSize:10,originalName:'Audio.mp3',createdAt:1,usages:[]}];
+  return new Promise(resolve=>openAttachmentDialog({imagesOnly,select:async asset=>{resolve(asset.path);return true},upload:async()=>true,close(){}}));
 };
 `;
 const bundled = await build({stdin:{contents:entry,resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'browser'});
@@ -102,6 +102,13 @@ frame.onload=async()=>{try{
  const button=[...d.querySelectorAll('.attachment-library button')].find(b=>b.textContent==='Existente.png');
  if(!button) throw Error('Existing library file missing'); button.click();
  if(await chosen!=='../assets/existente.png') throw Error('Wrong library identity');
+ await wait();
+ const imageChosen=w.testLibrary(true);await wait();
+ if([...d.querySelectorAll('.attachment-library button')].some(b=>b.textContent==='Audio.mp3'))throw Error('Image shortcut exposed audio');
+ if(d.querySelector('.attachment-dialog input[type="file"]').accept!=='image/*')throw Error('Image upload filter missing');
+ [...d.querySelectorAll('.attachment-library button')].find(b=>b.textContent==='Existente.png').click();
+ await imageChosen;await wait();
+
  const compositions=[];
  for(const layout of ['column','small','left','right','wide','bleed']) for(const caption of [false,true]) for(const prose of [false,true]){
    const initial='![Imagen de prueba](/probe.svg)';

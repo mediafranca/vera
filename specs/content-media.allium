@@ -80,7 +80,9 @@ contract NativeMediaSupport {
         -- full-width column, but it never drops the image, caption or alt text.
 
     @guarantee AttachmentOffersReuseOrImport
-        -- The attachment gesture offers the existing managed-file library and
+        -- Insert is the primary gesture; attach remains a compatible alias.
+        -- Image is a shortcut restricted to images; embedding external content
+        -- remains a separate gesture. The insertion gesture offers the existing managed-file library and
         -- import of a new file as alternatives. Choosing an existing resource
         -- creates a reference to that identity rather than uploading a copy.
         -- Cancelling preserves the editor and the insertion position; failed

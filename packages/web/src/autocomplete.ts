@@ -144,7 +144,7 @@ export function completionFor(
     return { buffer: head + written + tail, cursor: head.length + written.length };
   }
 
-  const command = COMMANDS.find((entry) => entry.name === choice);
+  const command = COMMANDS.find((entry) => entry.name === choice || entry.aliases?.includes(choice));
   if (command === undefined) return { buffer, cursor };
 
   const written = typeof command.inserts === 'function' ? command.inserts() : command.inserts;
@@ -216,6 +216,7 @@ export interface Command {
     | 'poner-plazo'
     | 'importar'
     | 'adjuntar'
+    | 'imagen'
     | 'zotero'
     | 'dibujar'
     | 'proceso'
@@ -228,6 +229,7 @@ export interface Command {
     | 'indice';
   /** Se oculta de la portada del menú, pero sigue disponible por su nombre. */
   group?: 'formato';
+  aliases?: readonly string[];
 }
 
 /**
@@ -320,12 +322,14 @@ export const COMMANDS: Command[] = [
     acts: 'importar',
   },
   {
-    name: 'adjuntar',
-    hint: 'subir una imagen, un audio o un PDF a este bloque',
+    name: 'insertar',
+    aliases: ['adjuntar'],
+    hint: 'insertar una imagen, audio o PDF: biblioteca existente o archivo nuevo',
     inserts: '',
     caret: 0,
     acts: 'adjuntar',
   },
+  { name: 'imagen', hint: 'insertar una imagen de la biblioteca o subir una nueva', inserts: '', caret: 0, acts: 'imagen' },
   /*
    * Citar algo de la bibliografía.
    *
@@ -376,7 +380,7 @@ export const COMMANDS: Command[] = [
 
 /** Lo que un comando hace además de escribir, si hace algo. */
 export function actionOf(name: string): Command['acts'] | undefined {
-  return COMMANDS.find((command) => command.name === name)?.acts;
+  return COMMANDS.find((command) => command.name === name || command.aliases?.includes(name))?.acts;
 }
 
 /** Fuente portable que deja `/iframe` después de validar su pequeño formulario. */
@@ -436,6 +440,6 @@ export function matchingCommands(query: string): Command[] {
   if (needle === '') return COMMANDS.filter((command) => command.group === undefined);
   return COMMANDS.filter(
     (command) =>
-      command.name.toLowerCase().includes(needle) || command.hint.toLowerCase().includes(needle),
+      command.name.toLowerCase().includes(needle) || command.aliases?.some((alias) => alias.includes(needle)) || command.hint.toLowerCase().includes(needle),
   );
 }

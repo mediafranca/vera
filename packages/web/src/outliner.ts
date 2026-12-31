@@ -10565,9 +10565,10 @@ function startEditing(
       return;
     }
 
-    if (acts === 'adjuntar') {
+    if (acts === 'adjuntar' || acts === 'imagen') {
       choosingAttachment = true;
       openAttachmentDialog({
+        imagesOnly: acts === 'imagen',
         select: (asset) => insertAttachment(asset, asset.originalName ?? asset.path.split('/').pop() ?? 'archivo'),
         upload: (files) => attach(files),
         close: () => { choosingAttachment = false; editor.focus(); },
@@ -10754,7 +10755,7 @@ function startEditing(
       toast(`no se pudo incorporar ${label} al bloque`);
       return false;
     }
-    toast(`adjuntado: ${label}`);
+    toast(`insertado: ${label}`);
     return true;
   }
 
