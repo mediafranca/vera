@@ -14034,7 +14034,7 @@ html[data-working-slow='true']::after {
   border: 1px solid var(--rule);
   border-radius: .45rem;
 }
-.media-detail-preview img { max-width: 100%; max-height: 58vh; object-fit: contain; }
+.media-detail-preview img { max-width: 100%; max-height: min(30vh, 17rem); object-fit: contain; }
 .media-detail-preview audio { width: min(100%, 38rem); }
 .media-detail-preview iframe { width: 100%; height: 52vh; border: 0; background: white; }
 .media-metadata-actions { display: flex; justify-content: flex-end; gap: .5rem; }
@@ -14995,3 +14995,30 @@ html[data-working-slow='true']::after {
 .attachment-library > button { display: flex; align-items: center; gap: .75rem; text-align: left; min-height: 44px; }
 .attachment-library img { width: 3rem; height: 3rem; object-fit: contain; }
 .attachment-dialog > button { margin-inline-end: .5rem; }
+
+/* La ficha de archivo es compacta; su aparición editorial tiene otro editor. */
+.media-metadata { box-sizing: border-box; max-height: calc(100dvh - 2rem); padding: 1rem; }
+.media-metadata form { gap: .75rem; }
+.media-metadata-content { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
+.media-metadata-fields { display: grid; gap: .65rem; min-width: 0; }
+.media-metadata .media-detail-preview { min-height: 0; max-height: min(35vh, 20rem); }
+.media-metadata .media-detail-preview iframe { height: 32vh; }
+.media-composition-links { display: grid; gap: .35rem; }
+.media-composition-links p { margin: 0; font-size: .82rem; color: var(--text-dim); }
+.media-composition-links button { min-height: 2.75rem; }
+.media-metadata-actions { position: sticky; bottom: -1rem; background: var(--bg-raised); padding-block: .6rem; flex-wrap: wrap; }
+.editorial-image:hover > .image-layout-edit,
+.editorial-image:focus-within > .image-layout-edit { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 44rem) {
+  .media-metadata-content { grid-template-columns: minmax(0, 1fr); }
+  .media-metadata .media-detail-preview img { max-height: 22vh; }
+}
+.media-composition-links button {
+  padding: .45rem .7rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}

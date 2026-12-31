@@ -250,3 +250,11 @@ local; al insertar el recurso se conserva el resultado antes de enviarlo. La
 confirmación retira ese mismo borrador, no deja resucitar el prefijo `/ins`.
 Volver de edición a lectura reconecta los controles de composición de imagen y
 recalcula el ancho del bloque, igual que en el primer montaje.
+
+
+La ficha de archivo distribuye miniatura y metadatos en dos columnas en escritorio,
+con campos breves y acciones visibles; en móvil se apilan y la miniatura se acota.
+«Disposición en la página» conduce al editor de composición de cada aparición
+visible. El editor se abre sobre la ficha sin perder sus metadatos sin guardar.
+Desde el catálogo, los usos enlazan a sus páginas. Pulsar la imagen para abrir
+la ficha no abre simultáneamente el editor Markdown del bloque.

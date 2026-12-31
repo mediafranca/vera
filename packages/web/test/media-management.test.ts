@@ -37,3 +37,11 @@ describe('gestión de archivos desde su incrustación y su catálogo', () => {
     assert.match(dialog, /asset\.mediaType\.split\(';'\)\[0\]/);
   });
 });
+
+
+it('conecta la ficha con la composición sin perder sus metadatos', () => {
+  assert.match(dialog, /Componer imagen/);
+  assert.match(dialog, /pencil.click\(\)/);
+  assert.match(dialog, /media-metadata-content/);
+  assert.match(dialog, /description.rows = 2/);
+});

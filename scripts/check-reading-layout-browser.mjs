@@ -18,18 +18,21 @@ const page = {
     {stableId:'block:last',parent:'block:root',position:2,content:'Continuidad después del medio.'},
     {stableId:'block:image',parent:'block:root',position:3,content:'![Imagen de prueba](/probe.svg)'},
   ],
-  assets:[],blockRefs:[],folded:[],spokenOrigins:[],authorship:{},backlinks:[],references:[],crossingsIn:[],crossingsOut:[],
+  assets:[{path:'/probe.svg',url:'/probe.svg',mediaType:'image/svg+xml'}],blockRefs:[],folded:[],spokenOrigins:[],authorship:{},backlinks:[],references:[],crossingsIn:[],crossingsOut:[],
   glosses:{'block:prose':{content:'Glosa lateral de lectura.',createdAt:1,updatedAt:1},'block:table':{content:'Glosa del medio.',createdAt:1,updatedAt:1}},
 };
 const entry = `
 import {renderOutliner} from './packages/web/src/outliner.ts';
 import {openAttachmentDialog} from './packages/web/src/attachment-dialog.ts';
 import {api} from './packages/web/src/api.ts';
+import {openMediaDetails} from './packages/web/src/media-dialog.ts';
+window.testAsset=()=>openMediaDetails({url:'/probe.svg',path:'/probe.svg',mediaType:'image/svg+xml',usages:[]});
 const page=${JSON.stringify(page)};
 window.mount=()=>renderOutliner(document.querySelector('#text'),structuredClone(page),{onOpen(){},onNavigate(){},onReload(){},onChanged(){}});
 window.mount();
 const previewRole = new URLSearchParams(location.search).get('preview');
 if (previewRole) requestAnimationFrame(() => {
+  if(previewRole==='asset'){window.testAsset();return;}
   document.querySelector('[data-id="block:image"] .image-layout-edit').click();
   const dialog = document.querySelector('dialog.image-layout-dialog');
   dialog.querySelector('input[value="'+previewRole+'"]').click();
@@ -109,6 +112,18 @@ frame.onload=async()=>{try{
  [...d.querySelectorAll('.attachment-library button')].find(b=>b.textContent==='Existente.png').click();
  await imageChosen;await wait();
 
+ frame.style.width='1366px';frame.style.height='768px';await wait();
+ q('[data-id="block:image"] .editorial-image img').click();await wait();
+ if(q('[data-id="block:image"] textarea.editor'))throw Error('File preview also opened source editor');
+ const assetDialog=q('dialog.media-metadata[open]');
+ if(rect(assetDialog).height>744||rect(assetDialog).bottom>768)throw Error('Asset modal exceeds viewport');
+ if(rect(assetDialog.querySelector('.media-metadata-actions')).bottom>768)throw Error('Asset actions outside viewport');
+ const description=assetDialog.querySelector('textarea');description.value='Descripción sin guardar';
+ const compose=[...assetDialog.querySelectorAll('button')].find(b=>b.textContent==='Componer imagen');
+ if(!compose)throw Error('Asset has no route to image layout');compose.click();await wait();
+ const layout=q('dialog.image-layout-dialog[open]');if(!layout)throw Error('Asset composition route failed');
+ layout.close();await wait();if(description.value!=='Descripción sin guardar')throw Error('Metadata draft lost');
+ assetDialog.close();frame.style.width='1920px';frame.style.height='1000px';await wait();
  // Exercise the actual command editor, not only the standalone chooser.
  w.mount();await wait();
  q('[data-id="block:last"] .body').click();await wait();
@@ -182,7 +197,7 @@ try{
    try {
      const shot = spawn(process.env.CHROME_PATH??'/usr/bin/google-chrome', [
        '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',
-       `--user-data-dir=${shotProfile}`, '--window-size=1920,1600', '--virtual-time-budget=2500',
+       `--user-data-dir=${shotProfile}`, `--window-size=${process.env.VERA_READING_WINDOW??'1920,1600'}`, '--virtual-time-budget=2500',
        `--screenshot=${process.env.VERA_READING_SCREENSHOT}`,
        `http://127.0.0.1:${server.address().port}/frame${process.env.VERA_READING_PREVIEW ? '?preview='+process.env.VERA_READING_PREVIEW : ''}`,
      ], {stdio:'ignore'});

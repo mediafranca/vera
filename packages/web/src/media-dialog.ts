@@ -60,14 +60,14 @@ export function openMediaDetails(asset: MediaDetails): void {
   descriptionLabel.textContent = 'Descríbelo';
   const description = document.createElement('textarea');
   description.value = asset.description ?? '';
-  description.rows = 4;
+  description.rows = 2;
   description.placeholder = 'Qué contiene o por qué importa; se usa para buscarlo';
   descriptionLabel.append(description);
   const altLabel = document.createElement('label');
   altLabel.textContent = 'Texto alternativo';
   const alternativeText = document.createElement('textarea');
   alternativeText.value = asset.alternativeText ?? '';
-  alternativeText.rows = 3;
+  alternativeText.rows = 2;
   alternativeText.placeholder = 'Descripción breve de lo visible para quien no ve la imagen';
   altLabel.append(alternativeText);
   altLabel.hidden = !asset.mediaType.startsWith('image/');
@@ -88,6 +88,52 @@ export function openMediaDetails(asset: MediaDetails): void {
     : asset.mediaType.startsWith('audio/')
       ? 'audio/*'
       : asset.mediaType.split(';')[0] ?? '';
+
+  const composition = document.createElement('section');
+  composition.className = 'media-composition-links';
+  if (asset.mediaType.startsWith('image/')) {
+    const title = document.createElement('strong'); title.textContent = 'Disposición en la página';
+    const explanation = document.createElement('p');
+    explanation.textContent = 'El layout y el pie pertenecen a cada aparición, no al archivo global.';
+    composition.append(title, explanation);
+    const matches = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('figure.editorial-image')].filter(figure => {
+      const image = figure.querySelector<HTMLImageElement>('img');
+      return image?.src === new URL(asset.url, location.href).href && figure.querySelector('.image-layout-edit') !== null;
+    });
+    const controls = document.createElement('div'); composition.append(controls);
+    const renderCompositionTargets = (): void => {
+      controls.replaceChildren();
+      const figures = matches();
+      for (const [index, figure] of figures.entries()) {
+      const block = figure.closest<HTMLElement>('.block')?.dataset['id'];
+      const occurrence = figures.filter(f => f.closest<HTMLElement>('.block')?.dataset['id'] === block).indexOf(figure);
+      const compose = document.createElement('button'); compose.type = 'button';
+      compose.textContent = figures.length === 1 ? 'Componer imagen' : `Componer aparición ${index + 1}`;
+      compose.addEventListener('click', () => {
+        const current = matches().filter(f => f.closest<HTMLElement>('.block')?.dataset['id'] === block)[occurrence];
+        const pencil = current?.querySelector<HTMLButtonElement>('.image-layout-edit');
+        if (pencil) pencil.click();
+        else explanation.textContent = 'Esta aparición cambió. Abre la imagen desde su página para componerla.';
+      });
+      controls.append(compose);
+      }
+    };
+    renderCompositionTargets();
+    const observer = new MutationObserver(renderCompositionTargets);
+    const reading = document.querySelector('#text');
+    if (reading !== null) observer.observe(reading, { childList: true, subtree: true });
+    dialog.addEventListener('close', () => observer.disconnect());
+    if (matches().length === 0) {
+      explanation.textContent += ' Abre una de sus páginas y usa el lápiz de la imagen.';
+      void (asset.usages ? Promise.resolve(asset.usages) : api.media().then(files => files.find(file => file.url === asset.url)?.usages ?? [])).then(usages => {
+        if (!dialog.isConnected) return;
+        for (const usage of usages) {
+          const link = document.createElement('a'); link.href = `/p/${encodeURIComponent(usage.pageTitle)}`;
+          link.textContent = `Ir a ${usage.pageTitle}`; composition.append(link);
+        }
+      }).catch(() => { explanation.textContent = 'No se pudieron cargar los usos del archivo. Vuelve a su página para componer la imagen.'; });
+    }
+  }
 
   const actions = document.createElement('div');
   actions.className = 'media-metadata-actions';
@@ -150,7 +196,11 @@ export function openMediaDetails(asset: MediaDetails): void {
   save.type = 'submit';
   save.textContent = 'Guardar';
   actions.append(open, remove, replace, cancel, save);
-  form.append(head, preview, nameLabel, descriptionLabel, altLabel, replacement, actions);
+  const fields = document.createElement('div'); fields.className = 'media-metadata-fields';
+  fields.append(nameLabel, descriptionLabel, altLabel, composition);
+  const content = document.createElement('div'); content.className = 'media-metadata-content';
+  content.append(preview, fields);
+  form.append(head, content, replacement, actions);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     save.disabled = true;
