@@ -804,13 +804,13 @@ export interface EditorialImage {
 
 const IMAGE_LAYOUT_TITLE = /^vera-layout:(column|left|right|wide|bleed|small)(?:\|([\s\S]*))?$/;
 
-function editorialImageAt(source: string, start: number): EditorialImage | null {
+function editorialImageAt(source: string, start: number, includeInline = false): EditorialImage | null {
   const found = markdownLinkAt(source, start, true);
   if (found === null) return null;
   const before = source.lastIndexOf('\n', start - 1) + 1;
   const afterLine = source.indexOf('\n', found.end);
   const lineEnd = afterLine < 0 ? source.length : afterLine;
-  if (source.slice(before, start).trim() !== '' || source.slice(found.end, lineEnd).trim() !== '') return null;
+  if (!includeInline && (source.slice(before, start).trim() !== '' || source.slice(found.end, lineEnd).trim() !== '')) return null;
   const declared = found.title === null ? null : IMAGE_LAYOUT_TITLE.exec(found.title);
   return {
     alt: found.label,
@@ -824,8 +824,8 @@ function editorialImageAt(source: string, start: number): EditorialImage | null 
   };
 }
 
-/** Imágenes que ocupan una línea propia y por eso admiten composición editorial. */
-export function editorialImages(source: string): EditorialImage[] {
+/** Imágenes editoriales; includeInline incluye las insertadas dentro de un párrafo. */
+export function editorialImages(source: string, includeInline = false): EditorialImage[] {
   const images: EditorialImage[] = [];
   let offset = 0;
   let fence: string | null = null;
@@ -838,10 +838,15 @@ export function editorialImages(source: string): EditorialImage[] {
       continue;
     }
     if (fence === null) {
-      const withinLine = line.indexOf('![');
-      if (withinLine >= 0) {
-        const image = editorialImageAt(source, offset + withinLine);
+      let withinLine = line.indexOf('![');
+      while (withinLine >= 0) {
+        const code = [...line.matchAll(/(`+)[\s\S]*?\1/g)].some(match => withinLine >= match.index && withinLine < match.index + match[0].length);
+        let slashes = 0;
+        for (let i = withinLine - 1; i >= 0 && line[i] === '\\'; i--) slashes++;
+        if (code || slashes % 2 === 1) { withinLine = line.indexOf('![', withinLine + 2); continue; }
+        const image = editorialImageAt(source, offset + withinLine, includeInline);
         if (image !== null) images.push(image);
+        withinLine = line.indexOf('![', image === null ? withinLine + 2 : image.end - offset);
       }
     }
     offset += line.length + 1;
@@ -856,8 +861,6 @@ export function writeEditorialImage(image: Pick<EditorialImage, 'alt' | 'src' | 
   const alt = image.alt.replace(/\s*\n+\s*/g, ' ').replace(/\]/g, '\\]');
   const src = image.src.trim();
   const caption = image.caption.replace(/\s*\n+\s*/g, ' ').trim();
-  const needsTitle = image.layout !== 'column' || caption !== '';
-  if (!needsTitle) return `![${alt}](${src})`;
   const title = `vera-layout:${image.layout}${caption === '' ? '' : `|${caption}`}`
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"');
@@ -865,8 +868,15 @@ export function writeEditorialImage(image: Pick<EditorialImage, 'alt' | 'src' | 
 }
 
 function imageElement(url: string, alt: string, title: string | null): string {
-  const named = title === null ? '' : ` title="${quoteAttribute(escapeHtml(title))}"`;
-  return `<img src="${quoteAttribute(url)}" alt="${quoteAttribute(alt)}"${named} loading="lazy">`;
+  const declared = title === null ? null : IMAGE_LAYOUT_TITLE.exec(title);
+  if (declared === null) {
+    const named = title === null ? '' : ` title="${quoteAttribute(escapeHtml(title))}"`;
+    return `<img src="${quoteAttribute(url)}" alt="${quoteAttribute(alt)}"${named} loading="lazy">`;
+  }
+  const layout = declared[1];
+  const caption = declared[2] ?? '';
+  const visual = `<img src="${quoteAttribute(url)}" alt="${quoteAttribute(alt)}" loading="lazy">`;
+  return `<span class="editorial-image image-in-paragraph image-layout-${layout}">${visual}${caption === '' ? '' : `<span class="image-caption">${caption}</span>`}</span>`;
 }
 
 /** Un medio que no es imagen se ofrece como archivo, no se finge presentado. */

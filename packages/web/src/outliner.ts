@@ -4840,6 +4840,7 @@ function wireCataloguedMedia(container: HTMLElement, page: PageView): void {
   }
 }
 
+const imageRoomObservers = new WeakMap<HTMLElement, () => void>();
 const glossCleanups = new WeakMap<HTMLElement, (() => void)[]>();
 
 export function renderOutliner(
@@ -5167,9 +5168,40 @@ export function renderOutliner(
    * intención del documento, no metadatos globales del binario.
    */
   const wireImageLayoutEditors = (root: HTMLElement, block: BlockView): void => {
-    const images = editorialImages(block.content);
-    const figures = [...root.querySelectorAll<HTMLElement>('figure.editorial-image')];
+    const images = editorialImages(block.content, true);
+    if (images.length > 0) {
+      const body = root.closest<HTMLElement>('.body') ?? root;
+      imageRoomObservers.get(body)?.();
+      const measure = (): void => {
+        if (!body.isConnected) return;
+        const style = getComputedStyle(body);
+        const width = body.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        body.style.setProperty('--image-room-width', `${Math.max(0, width)}px`);
+      };
+      const observer = new ResizeObserver(measure); observer.observe(body); measure();
+      const dispose = (): void => observer.disconnect();
+      imageRoomObservers.set(body, dispose); disposeGlosses.push(dispose);
+    }
+    if (readOnly) return;
+    const used = new Set<HTMLImageElement>();
+    const figures = images.map(declared => {
+      let url: string;
+      try { url = new URL(options.resolveAsset?.(declared.src)?.url ?? declared.src, location.href).href; }
+      catch { return null; }
+      const visual = [...root.querySelectorAll<HTMLImageElement>('img')].find(image => !used.has(image) && image.src === url);
+      if (visual === undefined) return null;
+      used.add(visual);
+      let figure = visual.closest<HTMLElement>('.editorial-image');
+      if (figure === null) {
+        figure = document.createElement('span');
+        figure.className = 'editorial-image image-in-paragraph image-layout-inline';
+        const content = visual.closest('a') ?? visual;
+        content.replaceWith(figure); figure.append(content);
+      }
+      return figure;
+    });
     figures.forEach((figure, index) => {
+      if (figure === null) return;
       const declared = images[index];
       const visual = figure.querySelector<HTMLImageElement>('img');
       if (declared === undefined || visual === null || figure.querySelector('.image-layout-edit') !== null) return;
@@ -5183,7 +5215,7 @@ export function renderOutliner(
         event.preventDefault();
         event.stopPropagation();
         openImageLayoutDialog(visual.currentSrc || visual.src, declared, async (draft) => {
-          const current = editorialImages(block.content)[index];
+          const current = editorialImages(block.content, true)[index];
           if (current === undefined) return false;
           const written = writeEditorialImage(draft);
           const next = block.content.slice(0, current.start) + written + block.content.slice(current.end);
@@ -7255,7 +7287,7 @@ export function renderOutliner(
         removeInlineDerivedSources(text);
       }
       markMissingImages(text);
-      if (!readOnly) wireImageLayoutEditors(text, node.block);
+      wireImageLayoutEditors(text, node.block);
       body.append(text);
       markNativeRichPending(row, text);
 
@@ -10759,12 +10791,10 @@ function startEditing(
     const head = editor.value.slice(0, from);
     const tail = editor.value.slice(to);
     const image = asset.mediaType.startsWith('image/');
-    // Una imagen editorial ocupa su propia línea incluso si /ins iba tras un espacio.
-    const before = image ? (head.split('\n').at(-1)?.trim() ? '\n' : '')
-      : (from > 0 && !/\s$/.test(head) ? '\n' : '');
-    const after = image ? (tail.split('\n')[0]?.trim() ? '\n' : '')
-      : (to < editor.value.length && !/^\s/.test(tail) ? '\n' : '');
-    const separated = before + markdown + after;
+    // La inserción conserva el lugar de la imagen dentro del párrafo.
+    const before = from > 0 && !/\s$/.test(head) ? '\n' : '';
+    const after = to < editor.value.length && !/^\s/.test(tail) ? '\n' : '';
+    const separated = image ? markdown : before + markdown + after;
     editor.setRangeText(separated, from, to, 'end');
     session.type(editor.value);
     // Guardar el resultado local antes de la petición y de cualquier refresco:

@@ -15022,3 +15022,15 @@ html[data-working-slow='true']::after {
   text-align: left;
   cursor: pointer;
 }
+
+/* La aparición vive en el párrafo: float rodea la imagen con la misma prosa. */
+.image-in-paragraph { display: block; }
+.image-in-paragraph.image-layout-inline { display: inline-block; max-width: 100%; margin: 0; vertical-align: middle; }
+.image-in-paragraph.image-layout-inline > img { width: auto; max-width: 100%; }
+.image-in-paragraph.image-layout-left, .image-in-paragraph.image-layout-right { display: block; }
+.editorial-image .image-caption { display: block; margin-block-start: .45rem; color: var(--text-dim); font: .82rem/1.4 var(--font-ui); }
+.body-text:has(.image-in-paragraph) { display: flow-root; }
+.media-metadata-actions { justify-content: flex-end; }
+
+.image-in-paragraph.image-layout-wide { width: min(var(--image-room-width, 100%), calc(var(--content-width, 45em) * 1.4)); max-width: none; }
+.image-in-paragraph.image-layout-bleed { width: var(--image-room-width, 100%); max-width: none; }

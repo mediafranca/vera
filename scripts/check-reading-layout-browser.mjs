@@ -143,6 +143,24 @@ frame.onload=async()=>{try{
  q('[data-id="block:last"] .body').click();await wait();
  if(q('.draft-conflict'))throw Error('Insertion reopened as a draft conflict');
  q('[data-id="block:last"] textarea.editor').blur();await wait();
+ w.setImageSource('Voy a probar cómo es ![Imagen de prueba](/probe.svg) y sigo escribiendo.');await wait();
+ const inlineImage=q('[data-id="block:image"] .image-layout-edit');if(!inlineImage)throw Error('Inline image has no pencil');
+ inlineImage.click();await wait();
+ const inlineDialog=q('dialog.image-layout-dialog[open]');inlineDialog.querySelector('input[value="left"]').click();
+ inlineDialog.querySelector('form').requestSubmit();await wait();
+ const inlineSaved=w.lastEdit.content;
+ if(!inlineSaved.startsWith('Voy a probar cómo es ![')||!inlineSaved.endsWith(' y sigo escribiendo.')||inlineSaved.includes('\\n'))throw Error('Inline composition changed paragraph structure');
+ w.setImageSource(inlineSaved);await wait();
+ const floating=q('[data-id="block:image"] p > .image-in-paragraph');
+ if(!floating||w.getComputedStyle(floating).float!=='left')throw Error('Image does not float inside paragraph');
+ floating.querySelector('img').click();await wait();
+ const inlineAsset=q('dialog.media-metadata[open]');
+ if([...inlineAsset.querySelectorAll('a')].some(a=>a.textContent==='Abrir aparte'))throw Error('Removed external open action remains');
+ const inlineCompose=[...inlineAsset.querySelectorAll('button')].find(b=>b.textContent==='Componer imagen');if(!inlineCompose)throw Error('Inline asset lacks composition control');
+ inlineCompose.click();await wait();q('dialog.image-layout-dialog[open]').close();inlineAsset.close();await wait();
+ w.setImageSource(inlineSaved.replace('vera-layout:left', 'vera-layout:bleed'));await wait();
+ const bleed=q('[data-id="block:image"] p > .image-in-paragraph');
+ if(rect(bleed).width<=rect(bleed.parentElement).width+10)throw Error('Inline page-wide image stayed constrained to prose width');
  const compositions=[];
  for(const layout of ['column','small','left','right','wide','bleed']) for(const caption of [false,true]) for(const prose of [false,true]){
    const initial='![Imagen de prueba](/probe.svg)';

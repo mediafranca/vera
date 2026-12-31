@@ -8,7 +8,7 @@ const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8
 
 describe('editor editorial de imágenes', () => {
   it('abre desde un lápiz sobre cualquier aparición y guarda edit_block', () => {
-    assert.match(outliner, /figure\.editorial-image/);
+    assert.match(outliner, /\.editorial-image/);
     assert.match(outliner, /edit\.innerHTML = icon\('edit-2'\)/);
     assert.match(outliner, /openImageLayoutDialog\([\s\S]*kind: 'edit_block'/);
   });
