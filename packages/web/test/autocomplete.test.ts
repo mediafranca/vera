@@ -325,3 +325,16 @@ describe('embedSource', () => {
     assert.equal(embedSource({ address: 'https://ejemplo.cl', title: 'X', height: 80 }), null);
   });
 });
+
+
+describe('insertar, alias y medios externos', () => {
+  it('ofrece insertar como principal y conserva adjuntar sin duplicar el menú', () => {
+    assert.equal(actionOf('insertar'), 'adjuntar');
+    assert.equal(actionOf('adjuntar'), 'adjuntar');
+    assert.equal(actionOf('imagen'), 'imagen');
+    assert.ok(matchingCommands('').some(c => c.name === 'insertar'));
+    assert.ok(!matchingCommands('').some(c => c.name === 'adjuntar'));
+    assert.ok(matchingCommands('adjuntar').some(c => c.name === 'insertar'));
+    assert.equal(actionOf('incrustar'), 'incrustar');
+  });
+});

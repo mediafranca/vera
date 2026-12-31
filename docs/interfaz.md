@@ -222,7 +222,7 @@ El lápiz de una imagen abre seis disposiciones, texto alternativo y un control
 explícito para mostrar u omitir el pie. La vista previa permite mostrar texto de
 muestra o ver sólo la imagen; esa muestra nunca se guarda. La prosa que ya
 acompaña a la imagen en el bloque se conserva íntegra. El mismo Markdown gobierna pantalla y PDF, respetando las diferencias
-del soporte. **Adjuntar** ofrece buscar un archivo de la biblioteca o subir uno
+del soporte. **Insertar** ofrece buscar un archivo de la biblioteca o subir uno
 nuevo; reutilizar no crea una segunda copia del archivo.
 
 Prueba geométrica reproducible, aislada del corpus de producción:
@@ -238,3 +238,9 @@ imprimible; «Pequeña centrada» usa la mitad y conserva el centrado dentro de 
 Para acompañar una imagen con prosa propia, se edita el bloque y se escribe
 antes o después de la imagen, dejándola en su propia línea Markdown. El lápiz
 cambia su aparición sin reescribir esa prosa.
+
+
+`/insertar` es el comando principal para incorporar un archivo de la biblioteca
+o subir uno nuevo. `/adjuntar` es un alias que conduce al mismo gesto sin una
+segunda entrada en el menú inicial. `/imagen` filtra biblioteca y selector a
+imágenes. `/incrustar` conserva su recorrido independiente para fuentes externas.

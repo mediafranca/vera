@@ -2,13 +2,14 @@ import { api, type CatalogAsset } from './api.ts';
 
 /** One entrance to managed media: reuse an existing object or import a new one. */
 export function openAttachmentDialog(callbacks: {
+  imagesOnly?: boolean;
   select: (asset: CatalogAsset) => Promise<boolean>;
   upload: (files: File[]) => Promise<boolean>;
   close: () => void;
 }): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'attachment-dialog';
-  const heading = document.createElement('h2'); heading.textContent = 'Adjuntar un archivo';
+  const heading = document.createElement('h2'); heading.textContent = callbacks.imagesOnly ? 'Insertar una imagen' : 'Insertar un archivo';
   const search = document.createElement('input');
   search.type = 'search'; search.placeholder = 'Buscar en la biblioteca';
   search.setAttribute('aria-label', 'Buscar archivos existentes');
@@ -17,13 +18,13 @@ export function openAttachmentDialog(callbacks: {
   const list = document.createElement('div'); list.className = 'attachment-library';
   const upload = document.createElement('button'); upload.type = 'button'; upload.textContent = 'Subir archivo nuevo';
   const picker = document.createElement('input'); picker.type = 'file'; picker.multiple = true;
-  picker.accept = 'image/*,audio/*,application/pdf'; picker.hidden = true;
+  picker.accept = callbacks.imagesOnly ? 'image/*' : 'image/*,audio/*,application/pdf'; picker.hidden = true;
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar';
   let files: CatalogAsset[] = [];
   let busy = false;
   const draw = (): void => {
     const query = search.value.trim().toLocaleLowerCase();
-    const found = files.filter((asset) => `${asset.originalName ?? ''} ${asset.path} ${asset.description ?? ''}`.toLocaleLowerCase().includes(query));
+    const found = files.filter((asset) => (!callbacks.imagesOnly || asset.mediaType.startsWith('image/')) && `${asset.originalName ?? ''} ${asset.path} ${asset.description ?? ''}`.toLocaleLowerCase().includes(query));
     list.replaceChildren();
     status.textContent = found.length === 0 ? 'No hay archivos que coincidan. Puedes subir uno nuevo.' : `${found.length} archivos disponibles`;
     for (const asset of found) {
@@ -51,6 +52,7 @@ export function openAttachmentDialog(callbacks: {
   picker.addEventListener('change', () => {
     const chosen = [...(picker.files ?? [])];
     if (chosen.length === 0 || busy) return;
+    if (callbacks.imagesOnly && chosen.some(file => !file.type.startsWith('image/') && !/\.(avif|gif|jpe?g|png|svg|webp)$/i.test(file.name))) { status.textContent = 'Elige un archivo de imagen.'; return; }
     busy = true; upload.disabled = true;
     status.textContent = 'Guardando archivos…';
     void callbacks.upload(chosen).then((saved) => {
