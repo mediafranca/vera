@@ -52,6 +52,25 @@ describe('imágenes con intención editorial', () => {
     );
   });
 
+  it('conserva seis disposiciones con y sin pie y prosa acompañante', () => {
+    for (const layout of ['column', 'small', 'left', 'right', 'wide', 'bleed'] as const) {
+      for (const caption of ['', 'Un pie independiente']) {
+        for (const prose of [false, true]) {
+          const image = writeEditorialImage({ src: '../assets/prueba.png', alt: 'Prueba', layout, caption });
+          const source = prose ? `Antes **de la imagen**.\n\n${image}\n\nDespués [[del dibujo]].` : image;
+          const declared = editorialImages(source);
+          assert.equal(declared.length, 1);
+          assert.equal(declared[0]?.layout, layout);
+          assert.equal(declared[0]?.caption, caption);
+          const html = renderMarkdown(source);
+          assert.match(html, new RegExp(`image-layout-${layout}`));
+          assert.equal(html.includes('<figcaption>'), caption !== '');
+          assert.equal(html.includes('Antes <strong>de la imagen</strong>'), prose);
+        }
+      }
+    }
+  });
+
   it('no convierte una imagen dentro de una frase en figura de bloque', () => {
     const html = renderMarkdown('antes ![Salar](https://example.org/salar.jpg) después');
     assert.ok(!html.includes('editorial-image'));

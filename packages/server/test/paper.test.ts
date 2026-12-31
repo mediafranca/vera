@@ -40,6 +40,27 @@ describe('paperHtml', () => {
     assert.match(html, /\.b \.editorial-image\.image-layout-left \{ float: left;/);
   });
 
+  it('el papel conserva las seis disposiciones, el pie opcional y la prosa', () => {
+    for (const layout of ['column', 'small', 'left', 'right', 'wide', 'bleed']) {
+      for (const caption of ['', 'Pie de prueba']) {
+        for (const prose of ['', 'Prosa que acompaña.']) {
+          const title = `vera-layout:${layout}${caption === '' ? '' : `|${caption}`}`;
+          const content = `![Prueba](https://example.org/prueba.png "${title}")\n\n${prose}`;
+          const html = paperHtml({ title: 'Composición', blocks: [bloque('block:image', null, 0, content)] });
+          assert.match(html, new RegExp(`image-layout-${layout}`));
+          assert.equal(html.includes('<figcaption>Pie de prueba</figcaption>'), caption !== '');
+          if (prose !== '') assert.match(html, /Prosa que acompaña/);
+        }
+      }
+    }
+  });
+
+  it('ancho de texto significa toda la medida imprimible; pequeña es media medida centrada', () => {
+    const html = paperHtml({ title: 'Medidas', blocks: [] });
+    assert.match(html, /\.image-layout-column \{ width: 100%; \}/);
+    assert.match(html, /\.image-layout-small \{ width: 50%; margin-inline: auto; \}/);
+  });
+
   it('los bloques van en orden de lectura, cada hijo tras su padre', () => {
     const html = paperHtml({
       title: 'Orden',

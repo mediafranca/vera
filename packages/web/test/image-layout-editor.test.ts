@@ -13,13 +13,16 @@ describe('editor editorial de imágenes', () => {
     assert.match(outliner, /openImageLayoutDialog\([\s\S]*kind: 'edit_block'/);
   });
 
-  it('ofrece los cinco roles y un pie independiente', () => {
-    for (const role of ['column', 'left', 'right', 'wide', 'bleed']) {
+  it('ofrece seis roles, pie independiente y muestra de texto no persistida', () => {
+    for (const role of ['column', 'small', 'left', 'right', 'wide', 'bleed']) {
       assert.match(dialog, new RegExp(`value: '${role}'`));
     }
     assert.match(dialog, /Pie de foto \(opcional\)/);
     assert.match(dialog, /Texto alternativo/);
     assert.match(dialog, /Fuente o asset/);
+    assert.match(dialog, /Mostrar pie de foto/);
+    assert.match(dialog, /no se añade al documento/);
+    assert.match(dialog, /caption: showCaption.checked \? caption.value.trim\(\) : ''/);
   });
 
   it('degrada los flotantes a columna completa en móvil', () => {

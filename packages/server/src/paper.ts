@@ -455,7 +455,8 @@ h1.paper-title {
   break-inside: avoid;
   page-break-inside: avoid;
 }
-.b .editorial-image.image-layout-column { width: 72%; }
+.b .editorial-image.image-layout-column { width: 100%; }
+.b .editorial-image.image-layout-small { width: 50%; margin-inline: auto; }
 .b .editorial-image:is(.image-layout-left, .image-layout-right) { width: 42%; }
 .b .editorial-image.image-layout-left { float: left; margin: 0.2rem 1rem 0.8rem 0; }
 .b .editorial-image.image-layout-right { float: right; margin: 0.2rem 0 0.8rem 1rem; }

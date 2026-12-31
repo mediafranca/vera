@@ -655,25 +655,21 @@ html { scroll-padding-block: 4.5rem 1rem; }
   font: inherit;
 }
 .image-layout-close { margin-inline-start: auto; border: 0; background: none; color: var(--text-dim); font: 1.5rem/1 var(--font-ui); }
-.image-layout-preview {
+.image-layout-preview-stage {
+  --content-width: 28rem;
   box-sizing: border-box;
   min-height: 10rem;
   max-height: 42vh;
-  margin: 0 auto;
   padding: .75rem;
   overflow: auto;
   background: var(--bg);
   border: 1px solid var(--rule);
   border-radius: var(--radius-md);
 }
-.image-layout-preview.image-layout-column { width: 65%; }
-.image-layout-preview:is(.image-layout-left, .image-layout-right) { width: 42%; }
-.image-layout-preview.image-layout-left { margin-inline: 0 auto; }
-.image-layout-preview.image-layout-right { margin-inline: auto 0; }
-.image-layout-preview:is(.image-layout-wide, .image-layout-bleed) { width: 100%; }
-.image-layout-preview img { display: block; width: 100%; max-height: 34vh; object-fit: contain; }
-.image-layout-preview figcaption { margin-block-start: .4rem; color: var(--text-dim); font-size: .82rem; }
-.image-layout-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; border: 0; padding: 0; }
+.image-layout-preview-stage img { max-height: 30vh; object-fit: contain; }
+.image-layout-dialog .image-layout-switch { display: flex; align-items: center; gap: .5rem; }
+.image-layout-preview-stage .image-layout-sample-text { font-size: .9rem; }
+.image-layout-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; border: 0; padding: 0; }
 .image-layout-choices legend { margin-block-end: .45rem; font-weight: 600; }
 .image-layout-choices label {
   display: grid;
@@ -701,7 +697,6 @@ html { scroll-padding-block: 4.5rem 1rem; }
 @media (max-width: 44rem) {
   .image-layout-dialog { width: calc(100vw - 1rem); max-height: calc(100vh - 1rem); padding: .8rem; }
   .image-layout-choices { grid-template-columns: 1fr; }
-  .image-layout-preview { width: 100% !important; }
 }
 
 @keyframes librarian-mark-pulse {
@@ -5467,6 +5462,13 @@ pre.copyable-code {
 .editorial-image.image-layout-column {
   width: min(100%, var(--content-width, 45em));
   margin-inline: 0;
+}
+/* Centrar esta imagen dentro de la medida de lectura no centra su fila ni
+   mueve las aristas del árbol. El porcentaje también resuelve columnas cortas. */
+.editorial-image.image-layout-small {
+  width: min(50%, calc(var(--content-width, 45em) * 0.5));
+  margin-inline-start: min(25%, calc(var(--content-width, 45em) * 0.25));
+  margin-inline-end: 0;
 }
 .editorial-image.image-layout-left,
 .editorial-image.image-layout-right {
