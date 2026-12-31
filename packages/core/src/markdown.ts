@@ -790,7 +790,7 @@ export interface RenderOptions {
  * Intención editorial de una imagen. No es una medida CSS: pantalla, móvil y
  * papel traducen el mismo papel a la geometría que cada soporte permite.
  */
-export type ImageLayout = 'column' | 'left' | 'right' | 'wide' | 'bleed';
+export type ImageLayout = 'column' | 'left' | 'right' | 'wide' | 'bleed' | 'small';
 
 export interface EditorialImage {
   alt: string;
@@ -802,7 +802,7 @@ export interface EditorialImage {
   markdown: string;
 }
 
-const IMAGE_LAYOUT_TITLE = /^vera-layout:(column|left|right|wide|bleed)(?:\|([\s\S]*))?$/;
+const IMAGE_LAYOUT_TITLE = /^vera-layout:(column|left|right|wide|bleed|small)(?:\|([\s\S]*))?$/;
 
 function editorialImageAt(source: string, start: number): EditorialImage | null {
   const found = markdownLinkAt(source, start, true);

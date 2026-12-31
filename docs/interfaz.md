@@ -208,6 +208,8 @@ dibujos, Mermaid, p5.js y otros contenidos de disposición propia parten del
 margen de su bloque y pueden extenderse hacia la derecha, dentro del espacio
 disponible. Una imagen de columna también se alinea a ese margen; una imagen
 amplia crece hasta 1,4 veces la medida y una de página usa el ancho disponible.
+La pequeña centrada mide media columna y se centra dentro de la medida de
+lectura, sin mover la fila ni las guías del árbol.
 
 La glosa aparece a la derecha cuando cabe una columna legible, calculada contra
 la geometría real y los tokens elegidos, incluso en tableta. Sin espacio, en
@@ -216,8 +218,10 @@ inserta debajo del bloque**. El panel conserva enlaces y edición, se cierra
 con Escape o pulsando fuera y se limita a la pantalla disponible. Las glosas
 laterales reservan el alto necesario para evitar solaparse con la siguiente.
 
-El lápiz de una imagen abre sus cinco disposiciones, texto alternativo y pie
-opcional. El mismo Markdown gobierna pantalla y PDF, respetando las diferencias
+El lápiz de una imagen abre seis disposiciones, texto alternativo y un control
+explícito para mostrar u omitir el pie. La vista previa permite mostrar texto de
+muestra o ver sólo la imagen; esa muestra nunca se guarda. La prosa que ya
+acompaña a la imagen en el bloque se conserva íntegra. El mismo Markdown gobierna pantalla y PDF, respetando las diferencias
 del soporte. **Adjuntar** ofrece buscar un archivo de la biblioteca o subir uno
 nuevo; reutilizar no crea una segunda copia del archivo.
 
@@ -225,3 +229,12 @@ Prueba geométrica reproducible, aislada del corpus de producción:
 `npm run test:reading-layout`. Monta el outliner real en Chrome headless, recorre
 tres ciclos de 1920, 1366, 1024 y 390 px, alterna modos y comprueba la biblioteca.
 La verificación automatizada no sustituye una revisión en el Safari del iPad.
+
+
+La prueba `npm run test:image-pdf` genera un PDF sintético local con las 24
+combinaciones de seis disposiciones, pie presente/ausente y prosa presente/ausente.
+No escribe en el corpus. En papel, «Ancho del texto» usa toda la medida de prosa
+imprimible; «Pequeña centrada» usa la mitad y conserva el centrado dentro de ella.
+Para acompañar una imagen con prosa propia, se edita el bloque y se escribe
+antes o después de la imagen, dejándola en su propia línea Markdown. El lápiz
+cambia su aparición sin reescribir esa prosa.

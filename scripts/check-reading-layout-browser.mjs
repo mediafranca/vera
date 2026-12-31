@@ -28,6 +28,16 @@ import {api} from './packages/web/src/api.ts';
 const page=${JSON.stringify(page)};
 window.mount=()=>renderOutliner(document.querySelector('#text'),structuredClone(page),{onOpen(){},onNavigate(){},onReload(){}});
 window.mount();
+const previewRole = new URLSearchParams(location.search).get('preview');
+if (previewRole) requestAnimationFrame(() => {
+  document.querySelector('[data-id="block:image"] .image-layout-edit').click();
+  const dialog = document.querySelector('dialog.image-layout-dialog');
+  dialog.querySelector('input[value="'+previewRole+'"]').click();
+  dialog.querySelector('input[aria-label="Mostrar pie de foto"]').click();
+  const areas=dialog.querySelectorAll('textarea');areas[areas.length-1].value='Pie de foto independiente de la disposición.';
+  areas[areas.length-1].dispatchEvent(new Event('input'));
+});
+window.setImageSource=content=>{page.blocks.find(b=>b.stableId==='block:image').content=content;window.mount()};
 window.lastEdit=null; api.submit=async change=>{window.lastEdit=change;return {status:'accepted',subjectId:'block:image'}};
 window.testLibrary=async()=>{
   api.media=async()=>[{path:'../assets/existente.png',url:'/test.png',mediaType:'image/png',hash:'test',byteSize:10,originalName:'Existente.png',createdAt:1,usages:[]}];
@@ -84,6 +94,7 @@ frame.onload=async()=>{try{
  image.querySelector('.image-layout-edit').click(); await wait();
  const dialog=q('dialog.image-layout-dialog[open]'); if(!dialog) throw Error('Image pencil failed');
  dialog.querySelector('input[value="wide"]').click();
+ dialog.querySelector('input[aria-label="Mostrar pie de foto"]').click();
  const areas=dialog.querySelectorAll('textarea'); areas[areas.length-1].value='Pie de prueba';
  dialog.querySelector('form').requestSubmit(); await wait();
  if(!w.lastEdit?.content?.includes('vera-layout:wide|Pie de prueba')) throw Error('Image layout/caption did not save');
@@ -91,7 +102,38 @@ frame.onload=async()=>{try{
  const button=[...d.querySelectorAll('.attachment-library button')].find(b=>b.textContent==='Existente.png');
  if(!button) throw Error('Existing library file missing'); button.click();
  if(await chosen!=='../assets/existente.png') throw Error('Wrong library identity');
- await fetch('/result',{method:'POST',body:JSON.stringify({ok:true,measurements})});
+ const compositions=[];
+ for(const layout of ['column','small','left','right','wide','bleed']) for(const caption of [false,true]) for(const prose of [false,true]){
+   const initial='![Imagen de prueba](/probe.svg)';
+   w.setImageSource(prose?'Antes **de la imagen**.\\n\\n'+initial+'\\n\\nDespués [[del dibujo]].':initial);await wait();
+   const image=q('[data-id="block:image"] .editorial-image');
+   image.querySelector('.image-layout-edit').click();await wait();
+   const dialog=q('dialog.image-layout-dialog[open]');
+   dialog.querySelector('input[value="'+layout+'"]').click();
+   const sample=dialog.querySelector('input[aria-label="Vista previa con texto de muestra"]');
+   if(sample.checked!==prose)sample.click();
+   if(dialog.querySelector('.image-layout-sample-text').hidden===prose)throw Error('Text preview toggle failed');
+   const captionToggle=dialog.querySelector('input[aria-label="Mostrar pie de foto"]');
+   if(captionToggle.checked!==caption)captionToggle.click();
+   const areas=dialog.querySelectorAll('textarea');areas[areas.length-1].value='Pie elegido';
+   w.lastEdit=null;dialog.querySelector('form').requestSubmit();await wait();
+   const saved=w.lastEdit?.content??'';
+   if(saved.includes('Este texto es sólo una muestra'))throw Error('Sample prose leaked into source');
+   if(caption!==saved.includes('|Pie elegido'))throw Error('Caption is not independent');
+   if(prose&&(!saved.startsWith('Antes **de la imagen**.')||!saved.endsWith('Después [[del dibujo]].')))throw Error('Surrounding prose changed');
+   w.setImageSource(saved);await wait();
+   const rendered=q('[data-id="block:image"] .editorial-image');
+   if(!rendered.classList.contains('image-layout-'+layout))throw Error('Persisted role not rendered');
+   if(!!rendered.querySelector('figcaption')!==caption)throw Error('Rendered caption incorrect');
+   const box=rect(rendered),body=q('[data-id="block:image"] .body'),bodyBox=rect(body);
+   const left=bodyBox.left+parseFloat(w.getComputedStyle(body).paddingLeft);
+   if(layout==='column'&&Math.abs(box.width-720)>1)throw Error('Column image differs from paragraph width');
+   if(layout==='small'&&(Math.abs(box.width-360)>1||Math.abs(box.left-left-180)>1))throw Error('Small image not centred within reading measure');
+   const st=w.getComputedStyle(rendered);
+   if(parseFloat(st.marginTop)<20||parseFloat(st.marginBottom)<20)throw Error('Vertical breathing space lost');
+   compositions.push({layout,caption,prose,width:box.width});
+ }
+ await fetch('/result',{method:'POST',body:JSON.stringify({ok:true,measurements,compositions})});
 }catch(e){await fetch('/result',{method:'POST',body:JSON.stringify({ok:false,error:String(e),stack:e.stack})})}};
 </script></body></html>`;
 const server=createServer((req,res)=>{
@@ -99,7 +141,7 @@ const server=createServer((req,res)=>{
  if(req.url==='/bundle.js'){res.setHeader('content-type','text/javascript');res.end(js);return}
  if(req.url==='/styles.css'){res.setHeader('content-type','text/css');res.end(css);return}
  if(req.url==='/probe.svg'){res.setHeader('content-type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120"><rect width="400" height="120" fill="#285"/></svg>');return}
- if(req.url==='/frame'){res.setHeader('content-type','text/html');res.end(`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><style>:root{--content-width:45rem;--text-size:16px;--line-height:1.55;--bg:#fff;--bg-raised:#fafafa;--text:#222;--text-dim:#666;--accent:#17634d;--rule:#ddd}#vera-root{height:100vh}#text{min-width:0}</style><div id="vera-root" data-layout="text_only"><main id="text"></main></div><script type="module" src="/bundle.js"></script>`);return}
+ if(req.url.startsWith('/frame')){res.setHeader('content-type','text/html');res.end(`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><style>:root{--content-width:45rem;--text-size:16px;--line-height:1.55;--bg:#fff;--bg-raised:#fafafa;--text:#222;--text-dim:#666;--accent:#17634d;--rule:#ddd}#vera-root{height:100vh}#text{min-width:0}</style><div id="vera-root" data-layout="text_only"><main id="text"></main></div><script type="module" src="/bundle.js"></script>`);return}
  res.setHeader('content-type','text/html');res.end(harness);
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -116,7 +158,7 @@ try{
        '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',
        `--user-data-dir=${shotProfile}`, '--window-size=1920,1600', '--virtual-time-budget=2500',
        `--screenshot=${process.env.VERA_READING_SCREENSHOT}`,
-       `http://127.0.0.1:${server.address().port}/frame`,
+       `http://127.0.0.1:${server.address().port}/frame${process.env.VERA_READING_PREVIEW ? '?preview='+process.env.VERA_READING_PREVIEW : ''}`,
      ], {stdio:'ignore'});
      await new Promise((resolve,reject)=>{shot.once('exit',code=>code===0?resolve():reject(Error('Screenshot failed')));shot.once('error',reject)});
    } finally { rmSync(shotProfile,{recursive:true,force:true,maxRetries:10,retryDelay:100}); }
