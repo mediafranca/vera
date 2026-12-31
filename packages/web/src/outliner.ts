@@ -4833,6 +4833,7 @@ function wireCataloguedMedia(container: HTMLElement, page: PageView): void {
         : 'Previsualizar y editar metadatos';
       element.addEventListener(playable ? 'dblclick' : 'click', (event) => {
         event.preventDefault();
+        event.stopPropagation();
         openMediaDetails(asset);
       });
     }

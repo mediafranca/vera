@@ -67,6 +67,13 @@ contract NativeMediaSupport {
         -- belongs to this appearance in the Markdown document, whether its
         -- source is an internal asset or an external URL.
 
+    @guarantee FileDetailsLeadToAppearanceComposition
+        -- File details remain bounded by the viewport and keep actions reachable.
+        -- Visible image appearances offer their composition editor from the file
+        -- details and the image's own control. Composition belongs to the chosen
+        -- appearance, never to the shared asset. Opening it preserves unsaved
+        -- metadata, and opening file details does not also edit block source.
+
     @guarantee ImageAndAccompanyingWritingAreIndependent
         -- All image roles work alone or with authored prose in the same block,
         -- with or without a caption. Editing an image appearance preserves the
