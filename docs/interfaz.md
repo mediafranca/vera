@@ -262,3 +262,10 @@ la ficha no abre simultáneamente el editor Markdown del bloque.
 Las imágenes dentro de un párrafo ofrecen el mismo lápiz y acceso desde Archivo.
 Los flotantes rodean la imagen con la prosa de ese mismo párrafo; guardar su
 composición no introduce saltos ni separa el texto. Se retira «Abrir aparte».
+
+El lápiz de composición comparte las reglas y el control al pie del dibujo:
+aparece al pasar el ratón sobre el bloque o al enfocarlo con teclado. En dispositivos sin hover o de puntero táctil permanece visible;
+la elección depende de las capacidades de entrada, no del ancho de pantalla.
+
+El pie se controla con su texto: campo vacío, sin pie; campo con texto, pie visible.
+No tiene un checkbox independiente. El texto alternativo sigue siendo otro campo.
