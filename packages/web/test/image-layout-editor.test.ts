@@ -20,9 +20,9 @@ describe('editor editorial de imágenes', () => {
     assert.match(dialog, /Pie de foto \(opcional\)/);
     assert.match(dialog, /Texto alternativo/);
     assert.match(dialog, /Fuente o asset/);
-    assert.match(dialog, /Mostrar pie de foto/);
+    assert.doesNotMatch(dialog, /Mostrar pie de foto|showCaption/);
     assert.match(dialog, /no se añade al documento/);
-    assert.match(dialog, /caption: showCaption.checked \? caption.value.trim\(\) : ''/);
+    assert.match(dialog, /caption: caption.value.trim\(\)/);
   });
 
   it('degrada los flotantes a columna completa en móvil', () => {
@@ -30,5 +30,15 @@ describe('editor editorial de imágenes', () => {
       styles,
       /@media \(max-width: 44rem\)[\s\S]*?\.editorial-image:is\(\.image-layout-left, \.image-layout-right\)[\s\S]*?float: none;[\s\S]*?width: 100%;/,
     );
+  });
+});
+
+
+describe('descubrimiento del lápiz según dispositivo', () => {
+  it('reutiliza las reglas del dibujo para hover, foco y táctil', () => {
+    assert.match(styles, /:is\(\.drawn-edit, \.image-layout-edit\) \{[\s\S]*?opacity: 0;/);
+    assert.match(styles, /\.block:hover :is\(\.drawn-edit, \.image-layout-edit\)/);
+    assert.match(styles, /\.block:focus-within :is\(\.drawn-edit, \.image-layout-edit\)/);
+    assert.match(styles, /@media \(hover: none\), \(pointer: coarse\) \{\s*:is\(\.drawn-edit, \.image-layout-edit\) \{\s*opacity: 1;/);
   });
 });

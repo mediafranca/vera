@@ -50,7 +50,7 @@ export function openImageLayoutDialog(
   image.alt = initial.alt;
   const previewCaption = document.createElement('figcaption');
   previewCaption.textContent = initial.caption;
-  previewCaption.hidden = initial.caption === '';
+  previewCaption.hidden = initial.caption.trim() === '';
   preview.append(image, previewCaption);
   const previewText = document.createElement('p');
   previewText.className = 'image-layout-sample-text';
@@ -109,27 +109,17 @@ export function openImageLayoutDialog(
   alt.addEventListener('input', () => { image.alt = alt.value; });
   altLabel.append(alt);
 
-  const captionSwitch = document.createElement('label');
-  captionSwitch.className = 'image-layout-switch';
-  const showCaption = document.createElement('input');
-  showCaption.type = 'checkbox';
-  showCaption.checked = initial.caption !== '';
-  showCaption.setAttribute('aria-label', 'Mostrar pie de foto');
-  captionSwitch.append(showCaption, 'Mostrar pie de foto');
   const captionLabel = document.createElement('label');
   captionLabel.textContent = 'Pie de foto (opcional)';
   const caption = document.createElement('textarea');
   caption.rows = 2;
   caption.value = initial.caption;
-  caption.disabled = !showCaption.checked;
   caption.placeholder = 'Contexto, autoría o explicación que se leerá bajo la imagen';
   const updateCaption = (): void => {
-    caption.disabled = !showCaption.checked;
     previewCaption.textContent = caption.value;
-    previewCaption.hidden = !showCaption.checked || caption.value === '';
+    previewCaption.hidden = caption.value.trim() === '';
   };
   caption.addEventListener('input', updateCaption);
-  showCaption.addEventListener('change', updateCaption);
   captionLabel.append(caption);
 
   const actions = document.createElement('footer');
@@ -142,7 +132,7 @@ export function openImageLayoutDialog(
   save.textContent = 'Guardar';
   actions.append(cancel, save);
 
-  form.append(head, previewStage, textSwitch, choices, sourceLabel, altLabel, captionSwitch, captionLabel, actions);
+  form.append(head, previewStage, textSwitch, choices, sourceLabel, altLabel, captionLabel, actions);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const selected = form.querySelector<HTMLInputElement>('input[name="image-layout"]:checked');
@@ -153,7 +143,7 @@ export function openImageLayoutDialog(
       src: source.value.trim(),
       alt: alt.value.trim(),
       layout: selected.value as ImageLayout,
-      caption: showCaption.checked ? caption.value.trim() : '',
+      caption: caption.value.trim(),
     }).then((saved) => {
       if (saved) dialog.close();
       else {

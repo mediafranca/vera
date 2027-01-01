@@ -36,7 +36,6 @@ if (previewRole) requestAnimationFrame(() => {
   document.querySelector('[data-id="block:image"] .image-layout-edit').click();
   const dialog = document.querySelector('dialog.image-layout-dialog');
   dialog.querySelector('input[value="'+previewRole+'"]').click();
-  dialog.querySelector('input[aria-label="Mostrar pie de foto"]').click();
   const areas=dialog.querySelectorAll('textarea');areas[areas.length-1].value='Pie de foto independiente de la disposición.';
   areas[areas.length-1].dispatchEvent(new Event('input'));
 });
@@ -97,7 +96,6 @@ frame.onload=async()=>{try{
  image.querySelector('.image-layout-edit').click(); await wait();
  const dialog=q('dialog.image-layout-dialog[open]'); if(!dialog) throw Error('Image pencil failed');
  dialog.querySelector('input[value="wide"]').click();
- dialog.querySelector('input[aria-label="Mostrar pie de foto"]').click();
  const areas=dialog.querySelectorAll('textarea'); areas[areas.length-1].value='Pie de prueba';
  dialog.querySelector('form').requestSubmit(); await wait();
  if(!w.lastEdit?.content?.includes('vera-layout:wide|Pie de prueba')) throw Error('Image layout/caption did not save');
@@ -172,9 +170,9 @@ frame.onload=async()=>{try{
    const sample=dialog.querySelector('input[aria-label="Vista previa con texto de muestra"]');
    if(sample.checked!==prose)sample.click();
    if(dialog.querySelector('.image-layout-sample-text').hidden===prose)throw Error('Text preview toggle failed');
-   const captionToggle=dialog.querySelector('input[aria-label="Mostrar pie de foto"]');
-   if(captionToggle.checked!==caption)captionToggle.click();
-   const areas=dialog.querySelectorAll('textarea');areas[areas.length-1].value='Pie elegido';
+   const areas=dialog.querySelectorAll('textarea');areas[areas.length-1].value=caption?'Pie elegido':'';
+   areas[areas.length-1].dispatchEvent(new w.Event('input'));
+   if(!!dialog.querySelector('figcaption').hidden===caption)throw Error('Caption preview did not follow text');
    w.lastEdit=null;dialog.querySelector('form').requestSubmit();await wait();
    const saved=w.lastEdit?.content??'';
    if(saved.includes('Este texto es sólo una muestra'))throw Error('Sample prose leaked into source');

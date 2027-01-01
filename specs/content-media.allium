@@ -63,7 +63,8 @@ contract NativeMediaSupport {
         -- An image, standalone or within a paragraph, may declare one of six editorial roles: paragraph
         -- column, small centred within that reading column, left float, right
         -- float, wide or page width. Caption and
-        -- alternative text remain independent of that role. The declaration
+        -- alternative text remain independent of that role. Caption text alone
+        -- controls its presence: empty means absent, without a separate toggle. The declaration
         -- belongs to this appearance in the Markdown document, whether its
         -- source is an internal asset or an external URL.
 
@@ -74,6 +75,8 @@ contract NativeMediaSupport {
         -- appearance, never to the shared asset. Opening it preserves unsaved
         -- metadata, and opening file details does not also edit block source.
 
+    -- The composition pencil is revealed on hover or keyboard focus with a fine
+    -- hover pointer; on touch/no-hover input it remains visible.
     @guarantee ImageAndAccompanyingWritingAreIndependent
         -- Image composition preserves a paragraph containing the image: floats
         -- allow the same paragraph to wrap around it without splitting source.
